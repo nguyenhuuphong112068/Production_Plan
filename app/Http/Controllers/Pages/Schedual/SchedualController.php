@@ -2553,11 +2553,11 @@ class SchedualController extends Controller
 
         $multi_stage = $request->multiStage ?? false;
 
-        // Weighing Scheduler: chỉ xếp lô cân vào phòng cân, không đổ tiếp sang công đoạn sau
+        // Weighing Scheduler: chỉ xếp lô cân / Sự Kiện Khác vào phòng cân, không đổ tiếp sang công đoạn sau
         if (WeighingScheduler::active()) {
             $roomStage = DB::table('room')->where('id', $request->room_id)->value('stage_code');
             if (! WeighingScheduler::isWeighingStage($roomStage)
-                || WeighingScheduler::blocks(collect($request->products)->pluck('id'))) {
+                || WeighingScheduler::blocks(collect($request->products)->pluck('id'), true)) {
                 return WeighingScheduler::deny();
             }
             $multi_stage = false;
@@ -2722,7 +2722,7 @@ class SchedualController extends Controller
                             'start_clearning' => $start_clearning,
                             'end_clearning' => $end_clearning,
                             'resourceId' => $request->room_id,
-                            'title' => $product['title'] . '-' . $product['batch'],
+                            'title' => $this->orderPlanTitle($product['title'] ?? '', $product['batch'] ?? ''),
                             'schedualed' => 1,
                             'schedualed_by' => session('user')['fullName'],
                             'schedualed_at' => now(),
@@ -3488,16 +3488,11 @@ class SchedualController extends Controller
                 $allManualIds = array_merge($allManualIds, $ids);
             }
 
-            // Weighing Scheduler: mọi lịch thay đổi phải là công đoạn cân và đặt vào phòng cân
-            if (WeighingScheduler::active()) {
-                $targetRooms = collect($changes)->pluck('resourceId')->filter()->unique();
-                $badRoom = $targetRooms->isNotEmpty() && DB::table('room')->whereIn('id', $targetRooms)
-                    ->where(fn($q) => $q->whereNull('stage_code')->orWhereNotBetween('stage_code', [1, WeighingScheduler::MAX_STAGE]))
-                    ->exists();
-                if ($badRoom || WeighingScheduler::blocks($allManualIds)) {
-                    DB::rollBack();
-                    return WeighingScheduler::deny();
-                }
+            // Weighing Scheduler: mọi lịch thay đổi phải là công đoạn cân / Sự Kiện Khác đang ở phòng cân, và đặt vào phòng cân
+            if (WeighingScheduler::active()
+                && (WeighingScheduler::hasForeignRoom(collect($changes)->pluck('resourceId')) || WeighingScheduler::blocks($allManualIds))) {
+                DB::rollBack();
+                return WeighingScheduler::deny();
             }
 
             $sharedStart = null;
@@ -4006,7 +4001,8 @@ class SchedualController extends Controller
 
         $changes = $request->input('changes', []);
 
-        if (WeighingScheduler::blocks(collect($changes)->pluck('id'))) {
+        if (WeighingScheduler::active()
+            && (WeighingScheduler::hasForeignRoom(collect($changes)->pluck('resourceId')) || WeighingScheduler::blocks(collect($changes)->pluck('id')))) {
             return WeighingScheduler::deny();
         }
 
@@ -4105,7 +4101,9 @@ class SchedualController extends Controller
                 // lấy id trước dấu -
                 $stageCode = $item['stage_code'];
 
-                if ($stageCode <= 2 || $stageCode >= 8) {
+                // stage_code do client gửi: Weighing Scheduler luôn đi nhánh chỉ xóa đúng id (id đã kiểm tra ở trên),
+                // không bao giờ xóa lan tỏa sang công đoạn sau
+                if ($stageCode <= 2 || $stageCode >= 8 || WeighingScheduler::active()) {
 
                     // chỉ cóa cân k xóa các công đoạn khác
                     $targetIds = $targetIds->merge(explode(',', $rowId));
@@ -4120,7 +4118,8 @@ class SchedualController extends Controller
                             'start_clearning' => null,
                             'end_clearning' => null,
                             'resourceId' => null,
-                            'title' => null,
+                            // Sự Kiện Khác chỉ có tên ở cột title: giữ lại khi trả về danh sách chờ
+                            'title' => DB::raw('CASE WHEN stage_code = 9 THEN title ELSE NULL END'),
                             'title_clearning' => null,
                             'accept_quarantine' => 0,
                             'schedualed' => 0,
@@ -5034,18 +5033,46 @@ class SchedualController extends Controller
         ]);
     }
 
+    /** Tên Sự Kiện Khác trên Gantt = "<tên>-<số lô>"; thả lại sau khi xóa lịch thì không nối lặp số lô */
+    private function orderPlanTitle(?string $title, ?string $batch): string
+    {
+        $title = trim((string) $title);
+        $batch = trim((string) $batch);
+
+        if ($batch === '') {
+            return $title;
+        }
+
+        while (str_ends_with($title, '-' . $batch)) {
+            $title = substr($title, 0, -strlen('-' . $batch));
+        }
+
+        return $title . '-' . $batch;
+    }
+
     public function createOrderPlan(Request $request)
     {
+        // Weighing Scheduler: chỉ tạo sự kiện trong phân xưởng của mình
+        if (WeighingScheduler::active() && ! WeighingScheduler::inOwnDepartment()) {
+            return WeighingScheduler::deny('Chỉ được tạo Sự Kiện Khác ở phân xưởng của mình');
+        }
+
+        $title = trim((string) $request->title);
+        $number_of_batch = max(1, (int) ($request->number_of_batch ?? 1));
+
+        if ($title === '') {
+            return response()->json(['message' => 'Tên sự kiện không được để trống'], 422);
+        }
 
         try {
 
-            DB::transaction(function () use ($request) {
+            DB::transaction(function () use ($request, $title, $number_of_batch) {
 
                 $planMasterId = DB::table('plan_master')->insertGetId([
                     'plan_list_id' => 0,
                     'product_caterogy_id' => 0,
                     'level' => 4,
-                    'batch' => $request->batch,
+                    'batch' => trim((string) $request->batch) ?: 'NA',
                     'expected_date' => '2025-01-01',
                     'is_val' => false,
                     'only_parkaging' => false,
@@ -5055,8 +5082,6 @@ class SchedualController extends Controller
                     'created_at' => now(),
                     'prepared_by' => session('user')['fullName'],
                 ]);
-
-                $number_of_batch = $request->number_of_batch ?? 1;
 
                 for ($i = 1; $i <= $number_of_batch; $i++) {
 
@@ -5070,7 +5095,7 @@ class SchedualController extends Controller
                         'active' => 1,
                         'stage_code' => 9,
                         'deparment_code' => session('user.production_code'),
-                        'title' => $request->title,
+                        'title' => $title,
                         'yields' => $request->checkedClearning ? 0 : -1,
                         'created_by' => session('user')['fullName'],
                         'created_date' => now(),
@@ -5091,14 +5116,39 @@ class SchedualController extends Controller
 
     public function DeActiveOrderPlan(Request $request)
     {
+        $weighing = WeighingScheduler::active();
+
+        if ($weighing && ! WeighingScheduler::inOwnDepartment()) {
+            return WeighingScheduler::deny('Chỉ được xoá Sự Kiện Khác ở phân xưởng của mình');
+        }
+
+        // lấy ra danh sách id
+        $ids = collect($request->all())->pluck('id')->filter()->unique()->values();
+
+        if ($ids->isEmpty()) {
+            return response()->json(['message' => 'Chọn sự kiện cần xoá'], 422);
+        }
+
+        // Chỉ xoá Sự Kiện Khác còn trong danh sách chờ; Weighing Scheduler chỉ xoá sự kiện do chính mình tạo
+        $deletable = fn() => DB::table('stage_plan')
+            ->whereIn('id', $ids)
+            ->where('stage_code', WeighingScheduler::EVENT_STAGE)
+            ->where('deparment_code', session('user.production_code'))
+            ->where('active', 1)
+            ->where('finished', 0)
+            ->whereNull('start')
+            ->whereNull('actual_start')
+            ->when($weighing, fn($q) => $q->where('created_by', session('user')['fullName']));
+
+        if ($deletable()->count() !== $ids->count()) {
+            return response()->json(['message' => $weighing
+                ? 'Chỉ xoá được Sự Kiện Khác chưa xếp lịch và do chính bạn tạo'
+                : 'Chỉ xoá được Sự Kiện Khác chưa xếp lịch của phân xưởng đang xem'], $weighing ? 403 : 422);
+        }
 
         try {
 
-            $ids = collect($request->all())->pluck('id');
-            // lấy ra danh sách id
-
-            DB::table('stage_plan')
-                ->whereIn('id', $ids)
+            $deletable()
                 ->update([
                     'active' => 0,
                     'finished_by' => session('user')['fullName'] ?? 'System',
@@ -5328,9 +5378,9 @@ class SchedualController extends Controller
             ->where('sp.deparment_code', session('user.production_code'))
             ->when($submitType === 'production', function ($query) use ($weighingOnly) {
                 $query->where('sp.stage_code', '!=', 8);
-                // Weighing Scheduler chỉ submit lịch cân, lịch các công đoạn khác giữ nguyên chưa submit
+                // Weighing Scheduler chỉ submit lịch cân và Sự Kiện Khác ở phòng cân, lịch khác giữ nguyên chưa submit
                 if ($weighingOnly) {
-                    $query->whereBetween('sp.stage_code', [1, WeighingScheduler::MAX_STAGE]);
+                    WeighingScheduler::scope($query, 'sp');
                 }
             })
             ->when(in_array($submitType, $maintenanceTypes), function ($query) use ($submitType) {

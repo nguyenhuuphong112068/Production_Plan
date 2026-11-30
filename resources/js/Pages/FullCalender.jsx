@@ -28,6 +28,7 @@ import './calendar.css';
 import CalendarSearchBox from '../Components/CalendarSearchBox';
 import EventFontSizeInput from '../Components/EventFontSizeInput';
 import ModalSidebar from '../Components/ModalSidebar';
+import ExecLockButton from '../Components/ExecLockButton';
 import NoteModal from '../Components/NoteModal';
 import { wipControlSectionHtml, initWipControl, collectWipControl, hasWipLimits, runWipControl } from '../Plugins/WipControl';
 import { useLotLinks } from '../Plugins/LotLinks'; // LotLinks (thử nghiệm)
@@ -45,8 +46,11 @@ fcConfig.MAX_TIMELINE_SLOTS = 3000;
 const SCHEDULER_ROLES = ['Admin', 'Schedualer'];
 // Sắp lịch trung tâm cân: chỉ sửa / Submit lịch công đoạn cân - khớp App\Support\WeighingScheduler
 const WEIGH_SCHEDULER_ROLE = 'Weighing Scheduler';
-const WEIGH_ONLY_MSG = 'Nhóm quyền Weighing Scheduler chỉ được sắp lịch công đoạn cân';
+const WEIGH_ONLY_MSG = 'Nhóm quyền Weighing Scheduler chỉ được sắp lịch công đoạn cân và Sự Kiện Khác ở phòng cân';
 const isWeighStage = (code) => [1, 2].includes(Number(code));
+// Phạm vi người sắp lịch cân: công đoạn cân, hoặc Sự Kiện Khác (9) đang nằm ở phòng cân - khớp WeighingScheduler::covers
+const inWeighScope = (stageCode, roomStage) => isWeighStage(stageCode) || (Number(stageCode) === 9 && isWeighStage(roomStage));
+const eventInWeighScope = (ev, resource = ev?.getResources?.()[0]) => inWeighScope(ev?.extendedProps?.stage_code, resource?.extendedProps?.stage_code);
 // Mã định mức (quota.process_code) của lịch tại 1 phòng: "<BTP>_<TP>_<phòng>"; riêng Cân NL khác (stage 2) có thêm
 // hậu tố "_2" vì dùng chung phòng cân với Cân NL (dữ liệu cũ thiếu hậu tố thì vẫn nhận)
 const quotaCodesFor = (code, stageCode) => (Number(stageCode) === 2 ? [code + '_2', code] : [code]);
@@ -277,7 +281,7 @@ const ScheduleTest = () => {
   const [runningEvents, setRunningEvents] = useState([]);
 
   // Server tự bật Khóa TTSX khi người sắp lịch quên khóa mà sửa lịch thủ công (middleware AutoLockExecution, PXV1):
-  // nhắc người dùng và báo nút "Khóa TTSX" ở sidebar cập nhật (sự kiện execLockChanged).
+  // nhắc người dùng và báo nút "Khóa TTSX" trên Gantt (ExecLockButton) cập nhật (sự kiện execLockChanged).
   const remindExecAutoLock = useCallback((data) => {
     window.dispatchEvent(new CustomEvent('execLockChanged', { detail: data }));
     const remind = () => Swal.fire({
@@ -286,7 +290,7 @@ const ScheduleTest = () => {
       html: 'Bạn đang sắp lịch thủ công nhưng chưa bật <b>Khóa TTSX</b>. Phần mềm đã tự khóa '
         + '<b>Nhận / Trả phòng</b> ' + (data.scope === 'weigh' ? 'các <b>phòng cân</b>' : 'của phân xưởng')
         + ' để tịnh tuyến lịch không xung đột với lịch bạn đang sắp.'
-        + `<br><small>Khóa tự mở khi bạn không sắp lịch thêm 10 phút (hiện tại: ${data.expires_at}). Sắp lịch xong nhớ bấm <b>"Đang khóa TTSX"</b> ở sidebar lịch chờ sắp để mở khóa.</small>`,
+        + `<br><small>Khóa tự mở khi bạn không sắp lịch thêm 10 phút (hiện tại: ${data.expires_at}). Sắp lịch xong nhớ bấm <b>"Đang khóa TTSX"</b> phía trên Gantt (hoặc <b>Ctrl + L</b>) để mở khóa.</small>`,
       confirmButtonText: 'Đã hiểu',
     });
     // Không đè lên thông báo đang mở của thao tác vừa làm
@@ -343,7 +347,8 @@ const ScheduleTest = () => {
   });
   const [loading, setLoading] = useState(false);
   const [authorization, setAuthorization] = useState(false);
-  // Nhóm quyền chính "Weighing Scheduler" (sắp lịch trung tâm cân): chỉ sửa / xoá / Submit lịch công đoạn cân (1, 2).
+  // Nhóm quyền chính "Weighing Scheduler" (sắp lịch trung tâm cân): chỉ sửa / xoá / Submit lịch công đoạn cân (1, 2)
+  // và Sự Kiện Khác (9) ở phòng cân.
   // Server chặn lại lần nữa (RestrictWeighingScheduler + WeighingScheduler).
   const [weighOnly, setWeighOnly] = useState(false);
   // Nhãn cảnh báo trên thanh lọc (Sự Kiện Đen, Lịch chưa submit, Tồn BTP, Lịch trùng khuôn, Chỗ trùng giờ):
@@ -1254,8 +1259,8 @@ const ScheduleTest = () => {
       });
       return false
     }
-    if (weighOnly && (selectedRows.some(row => !isWeighStage(row.stage_code)) || !isWeighStage(resources.find(r => String(r.id) === String(resourceId))?.stage_code))) {
-      Swal.fire({ icon: 'warning', title: WEIGH_ONLY_MSG, text: 'Chỉ chọn lô công đoạn cân và thả vào phòng cân.' });
+    if (weighOnly && (selectedRows.some(row => !isWeighStage(row.stage_code) && Number(row.stage_code) !== 9) || !isWeighStage(resources.find(r => String(r.id) === String(resourceId))?.stage_code))) {
+      Swal.fire({ icon: 'warning', title: WEIGH_ONLY_MSG, text: 'Chỉ chọn lô công đoạn cân hoặc Sự Kiện Khác và thả vào phòng cân.' });
       return false
     }
     // Lấy định mức phòng trực tiếp từ bảng quota (dữ liệu mới nhất, không dùng biến quota đã load sẵn)
@@ -3445,10 +3450,13 @@ const ScheduleTest = () => {
     const isUnselected = !selectedEvents.some(ev => String(ev.id) === String(draggedEvent.id));
     const eventsToMove = isUnselected ? [draggedEvent] : selectedEvents.map(s => calendarApi.getEventById(s.id)).filter(Boolean);
 
-    // Weighing Scheduler: kéo theo nhóm mà có lịch ngoài công đoạn cân thì trả về chỗ cũ
-    if (weighOnly && eventsToMove.some(ev => !isWeighStage(ev.extendedProps?.stage_code))) {
+    // Weighing Scheduler: kéo theo nhóm mà có lịch ngoài phạm vi (inWeighScope) thì trả về chỗ cũ.
+    // Lúc này lịch đang kéo đã nằm ở phòng mới nên xét theo phòng cũ.
+    if (weighOnly && eventsToMove.some(ev => !(String(ev.id) === String(draggedEvent.id) && info.oldResource
+      ? eventInWeighScope(ev, info.oldResource)
+      : eventInWeighScope(ev)))) {
       info.revert();
-      Swal.fire({ icon: 'warning', title: WEIGH_ONLY_MSG, text: 'Bỏ chọn các lịch không phải công đoạn cân rồi kéo lại.' });
+      Swal.fire({ icon: 'warning', title: WEIGH_ONLY_MSG, text: 'Bỏ chọn các lịch khác rồi kéo lại.' });
       return false;
     }
 
@@ -6226,8 +6234,9 @@ const ScheduleTest = () => {
       });
       return; // Dừng hàm ở đây
     }
-    if (weighOnly && selectedEvents.some(ev => !isWeighStage(ev.stage_code))) {
-      Swal.fire({ icon: 'warning', title: WEIGH_ONLY_MSG, text: 'Bỏ chọn các lịch không phải công đoạn cân rồi xoá lại.' });
+    if (weighOnly && selectedEvents.some(ev => !inWeighScope(ev.stage_code,
+      calendarRef.current?.getApi().getEventById(ev.id)?.getResources?.()[0]?.extendedProps?.stage_code))) {
+      Swal.fire({ icon: 'warning', title: WEIGH_ONLY_MSG, text: 'Bỏ chọn các lịch khác rồi xoá lại.' });
       return;
     }
     e.stopPropagation();
@@ -6264,7 +6273,7 @@ const ScheduleTest = () => {
             Swal.fire({
               icon: 'error',
               title: 'Xóa lịch thất bại',
-              text: 'Vui lòng thử lại sau.',
+              text: error.response?.data?.message || 'Vui lòng thử lại sau.',
             });
             console.error("API error:", error.response?.data || error.message);
           });
@@ -6367,9 +6376,10 @@ const ScheduleTest = () => {
       return false;
     }
 
-    // Weighing Scheduler: chỉ kéo lịch cân, chỉ thả vào phòng cân
+    // Weighing Scheduler: chỉ kéo lịch cân / Sự Kiện Khác ở phòng cân, chỉ thả vào phòng cân. Thả từ danh sách KHSX
+    // thì sự kiện chưa có stage_code, chỉ có rows (các dòng đang tick) - handleEventReceive kiểm tra lại và báo lý do.
     if (weighOnly) {
-      if (!isWeighStage(draggedEvent.extendedProps?.stage_code)) return false;
+      if (!Array.isArray(draggedEvent.extendedProps?.rows) && !eventInWeighScope(draggedEvent)) return false;
       const roomStage = dropInfo.resource?.extendedProps?.stage_code;
       if (roomStage != null && !isWeighStage(roomStage)) return false;
     }
@@ -6434,7 +6444,7 @@ const ScheduleTest = () => {
     // 🔹 1. BẮT ĐẦU CHẶN LỖI LỊCH NGHIÊM TRỌNG (Gộp Frontend & Backend)
     const errorEvents = [...(validateResult.errors || [])];
     const allEvents = (api?.getEvents() || []).filter(evt => !evt.extendedProps?.is_running
-      && (!weighOnly || isWeighStage(evt.extendedProps?.stage_code))); // Weighing Scheduler: chỉ xét lịch cân
+      && (!weighOnly || eventInWeighScope(evt))); // Weighing Scheduler: chỉ xét lịch cân + Sự Kiện Khác ở phòng cân
 
     allEvents.forEach(evt => {
       if (moment(evt.start).isBefore(moment())) return; // Bỏ qua các sự kiện trong quá khứ
@@ -6936,7 +6946,7 @@ const ScheduleTest = () => {
             `;
     }
 
-    if (authorization && props.finished == 0 && props.tank == 0 && props.stage_code != 8 && (!weighOnly || isWeighStage(props.stage_code))) {
+    if (authorization && props.finished == 0 && props.tank == 0 && props.stage_code != 8 && (!weighOnly || eventInWeighScope(event))) {
       html += `
           <button 
             class="edit-single-event-btn"
@@ -7321,7 +7331,7 @@ const ScheduleTest = () => {
       `}</style>
 
       {/* Visual Indicator for Selected Events and Pending Changes */}
-      <div ref={topBarRef} className="flex gap-4 mb-2 align-items-center justify-content-between" style={{ minHeight: '20px' }}>
+      <div ref={topBarRef} className="flex gap-4 mb-2 align-items-center justify-content-between" style={{ minHeight: '20px', flexWrap: 'wrap', rowGap: '4px' }}>
         <div style={{ zIndex: 10, marginLeft: '20px', display: 'flex', gap: '10px' }}>
           <MultiSelect
             value={selectedStagesFilter || stageFilterOptions.map(o => o.value)}
@@ -7345,8 +7355,10 @@ const ScheduleTest = () => {
             className="w-full md:w-20rem"
             filter
           />
+          {/* Khóa / Mở khóa TTSX (Ctrl + L) */}
+          {authorization && <ExecLockButton />}
         </div>
-        <div className="flex gap-4 align-items-center justify-content-end">
+        <div className="flex align-items-center justify-content-end" style={{ flexWrap: 'wrap', columnGap: '1rem', rowGap: '4px', marginLeft: 'auto' }}>
           {showWarnBadges && blackViolationCount > 0 && (
             <div
               className="flex align-items-center gap-2 bg-purple-100 text-purple-800 px-3 py-1 border-round-2xl shadow-1 border-1 border-purple-200 cursor-pointer"

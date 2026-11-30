@@ -35,6 +35,8 @@ class RestrictWeighingScheduler
         'pages.Schedual.deActive',
         'pages.Schedual.submit',
         'pages.Schedual.weighing.apply',
+        'pages.Schedual.createOrderPlan',   // tạo "9. Sự Kiện Khác" trong phân xưởng của mình
+        'pages.Schedual.DeActiveOrderPlan', // chỉ xoá Sự Kiện Khác chưa xếp lịch do chính mình tạo
     ];
 
     public function handle(Request $request, Closure $next): Response

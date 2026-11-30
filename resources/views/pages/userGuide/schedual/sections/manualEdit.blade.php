@@ -4,8 +4,8 @@
     khi bấm lưu.
 </p>
 <p>
-    Tài khoản nhóm quyền chính <b>Weighing Scheduler</b> chỉ kéo / sửa / xoá được <b>lịch cân</b> và chỉ thả vào phòng cân;
-    chọn lẫn lịch công đoạn khác rồi kéo hoặc xoá thì phần mềm báo và giữ nguyên (xem <a href="#phan-quyen">Quyền Truy Cập</a>).
+    Tài khoản nhóm quyền chính <b>Weighing Scheduler</b> chỉ kéo / sửa / xoá được <b>lịch cân</b> và <b>Sự Kiện Khác ở
+    phòng cân</b>, chỉ thả vào phòng cân; chọn lẫn lịch khác rồi kéo hoặc xoá thì phần mềm báo và giữ nguyên (xem <a href="#phan-quyen">Quyền Truy Cập</a>).
 </p>
 
 <h3>Chọn lô</h3>
@@ -82,7 +82,8 @@
     <div>
         <b>Khóa TTSX:</b> khi bạn sửa lịch thủ công mà chưa bật khoá, phần mềm tự khoá Nhận / Trả phòng của phân xưởng
         (hiện áp dụng cho PXV1) để trang Thực Thi Sản Xuất không đổi lịch cùng lúc với bạn. Khoá tự mở sau 10 phút không
-        thao tác; sắp lịch xong nhớ bấm <b>Đang khóa TTSX</b> ở thanh trên của danh sách KHSX để mở khoá. Nhóm quyền
+        thao tác; sắp lịch xong nhớ bấm <b>Đang khóa TTSX</b> ở thanh trên cùng của Gantt (cạnh ô lọc phòng), hoặc
+        <span class="ug-key">Ctrl</span> + <span class="ug-key">L</span>, để mở khoá. Nhóm quyền
         <b>Weighing Scheduler</b> chỉ khoá <b>các phòng cân</b> của phân xưởng (nút hiện <b>Khóa TTSX cân</b>).
     </div>
 </div>

@@ -5,7 +5,7 @@
 </p>
 <p>
     Người lập lịch trung tâm cân dùng nhóm quyền <b>Weighing Scheduler</b>: làm được mọi thao tác ở mục này và Submit lịch cân,
-    nhưng không sửa được lịch các công đoạn khác (xem <a href="#phan-quyen">Quyền Truy Cập</a>).
+    thêm <b>Sự Kiện Khác</b> ở phòng cân, nhưng không sửa được lịch các công đoạn khác (xem <a href="#phan-quyen">Quyền Truy Cập</a>).
 </p>
 
 <h3>Lô nào cần chuẩn bị cân</h3>

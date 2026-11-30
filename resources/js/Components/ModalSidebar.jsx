@@ -14,6 +14,9 @@ import Swal from 'sweetalert2';
 import axios from "axios";
 
 
+// Form "Tạo Mới Sự Kiện" (9. Sự Kiện Khác) lúc mở / sau khi lưu
+const EMPTY_ORDER_PLAN = { checkedClearning: false, title: null, batch: "NA", level: 1 };
+
 const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
   setPercentShow, selectedRows, setSelectedRows, resources,
   type, currentPassword, lines, multiStage, setMultiStage,
@@ -35,7 +38,7 @@ const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
   useEffect(() => { setPageFirst(0); }, [stageFilter, percentShow, searchTerm]);
   const [showModalCreate, setShowModalCreate] = useState(false);
   const [showModalQuota, setShowModalQuota] = useState(false);
-  const [orderPlan, setOrderPlan] = useState({ checkedClearning: false, title: null, batch: "NA", level: 1 });
+  const [orderPlan, setOrderPlan] = useState(EMPTY_ORDER_PLAN);
   const [modalQuotaData, setModalQuotaData] = useState({ name: "", intermediate_code: "" });
   const [errorsModal, setErrorsModal] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -43,56 +46,6 @@ const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
   const [unQuota, setUnQuota] = useState(0);
   const [isShowLine, setIsShowLine] = useState(false);
   const [selectedLine, setSelectedLine] = useState("S16");
-
-  // Khóa thực thi sản xuất thủ công: chặn Nhận / Trả phòng (trang Thực Thi / Ghi Nhận Sản Xuất) của phân xưởng
-  // trong lúc sắp lịch thủ công, tránh tịnh tuyến lịch lúc Trả phòng xung đột. Lưu ở scheduling_locks (tự mở khi không sắp lịch thêm 10 phút).
-  const [execLock, setExecLock] = useState(null);
-  const [execLockSaving, setExecLockSaving] = useState(false);
-
-  useEffect(() => {
-    if (!visible || isMaintenance) return;
-    const load = () => axios.get('/Schedual/executionLock').then(res => setExecLock(res.data)).catch(() => setExecLock(null));
-    load();
-    // Khóa có thể tự mở (không hoạt động) hoặc do người khác bật / tắt: cập nhật lại mỗi phút
-    const timer = setInterval(load, 60000);
-    return () => clearInterval(timer);
-  }, [visible, isMaintenance]);
-
-  // Gantt báo server vừa tự bật khóa (người sắp lịch quên khóa mà sửa lịch thủ công)
-  useEffect(() => {
-    const onChange = e => setExecLock(e.detail);
-    window.addEventListener('execLockChanged', onChange);
-    return () => window.removeEventListener('execLockChanged', onChange);
-  }, []);
-
-  const handleToggleExecLock = () => {
-    if (!execLock || execLockSaving) return;
-    const lock = !execLock.locked;
-    // Weighing Scheduler: khóa chỉ áp cho các phòng cân (room.stage_code 1, 2) của phân xưởng
-    const scope = execLock.scope === 'weigh' ? 'các <b>phòng cân</b> của phân xưởng' : 'của phân xưởng';
-    Swal.fire({
-      icon: 'question',
-      title: lock ? 'Khóa thực thi sản xuất?' : 'Mở khóa thực thi sản xuất?',
-      html: lock
-        ? `Tạm dừng <b>Nhận phòng / Trả phòng</b> ở trang Thực Thi Sản Xuất và Nhận – Trả Phòng ${scope} trong lúc bạn sắp lịch thủ công, để tịnh tuyến lịch không xung đột.<br><small>Nếu quên tắt: tự mở khi không còn thao tác sắp lịch thủ công trong 10 phút.</small>`
-        : 'Cho phép Nhận phòng / Trả phòng trở lại.',
-      showCancelButton: true,
-      confirmButtonText: lock ? 'Khóa' : 'Mở khóa',
-      cancelButtonText: 'Hủy',
-      confirmButtonColor: lock ? '#dc2626' : '#16a34a',
-    }).then(r => {
-      if (!r.isConfirmed) return;
-      setExecLockSaving(true);
-      axios.put('/Schedual/executionLock', { locked: lock ? 1 : 0 })
-        .then(res => {
-          setExecLock(res.data);
-          Swal.fire({ toast: true, position: 'top-end', icon: 'success', titleText: res.data.message, timer: 3000, showConfirmButton: false });
-        })
-        .catch(err => Swal.fire({ icon: 'warning', title: 'Không thực hiện được', text: err.response?.data?.message || 'Có lỗi xảy ra' }))
-        .finally(() => setExecLockSaving(false));
-    });
-  };
-
 
   const columnWidths100 = {
     code: '8%',                // Mã sản phẩm
@@ -953,13 +906,13 @@ const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
 
   const handleCreateOrderPlan = () => {
 
-    if (orderPlan.title === null) {
+    if (!orderPlan.title?.trim()) {
       Swal.fire({
         title: 'Lỗi!',
-        text: 'Nội Dung Kế Hoạch Không Để Trống ',
+        text: 'Tên sự kiện không được để trống',
         icon: 'error',
         showConfirmButton: false,  // ẩn nút Đóng
-        timer: 500
+        timer: 1500
       });
 
       return
@@ -976,21 +929,20 @@ const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
         setShowModalCreate(false)
         Swal.fire({
           title: 'Thành công!',
-          text: 'Tạo Mới Kế Hoạch Khác',
+          text: 'Tạo Mới Sự Kiện Khác',
           icon: 'success',
           showConfirmButton: false,
           timer: 1500
-        }).then(() => {
-          setOrderPlan({});
-          setErrorsModal({})
         });
+        setOrderPlan(EMPTY_ORDER_PLAN);
+        setErrorsModal({})
 
       }
       ).catch(err => {
         Swal.fire({
           icon: 'error',
-          title: 'Lỗi',
-          timer: 1500
+          title: 'Không tạo được sự kiện',
+          text: err.response?.data?.message || err.response?.data?.error || 'Có lỗi xảy ra',
         });
         console.error("API error:", err.response?.data || err.message);
       }
@@ -998,6 +950,11 @@ const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
   }
 
   const handleDeActiveOrderPlan = () => {
+
+    if (!selectedRows || selectedRows.length === 0) {
+      Swal.fire({ icon: 'warning', title: 'Chọn sự kiện cần xoá', showConfirmButton: false, timer: 1500 });
+      return;
+    }
 
     axios.put('/Schedual/DeActiveOrderPlan', selectedRows)
       .then(res => {
@@ -1007,24 +964,21 @@ const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
           data = JSON.parse(data);
         }
         setPlan(data.plan);
-        setShowModalCreate(false)
+        setSelectedRows([]);
         Swal.fire({
           title: 'Thành công!',
           text: 'Xóa Sự Kiện Khác Thành Công',
           icon: 'success',
           showConfirmButton: false,
           timer: 1500
-        }).then(() => {
-          setOrderPlan({});
-          setErrorsModal({})
         });
 
       }
       ).catch(err => {
         Swal.fire({
           icon: 'error',
-          title: 'Lỗi',
-          timer: 1500
+          title: 'Không xoá được sự kiện',
+          text: err.response?.data?.message || err.response?.data?.error || 'Có lỗi xảy ra',
         });
         console.error("API error:", err.response?.data || err.message);
       }
@@ -1792,23 +1746,6 @@ const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
           <Row className="align-items-center">
             <Col md={4} className='d-flex justify-content-start'>
 
-              {!isMaintenance && execLock && (
-                <div
-                  className={`fc-event px-3 py-1 border rounded text-md text-center cursor-pointer mr-3 ${execLock.locked
-                    ? 'bg-red-100 border-red-500 text-red-700'
-                    : 'bg-gray-100 border-gray-400 text-gray-700'}`}
-                  title={execLock.locked
-                    ? `Đang khóa Nhận / Trả phòng${execLock.scope === 'weigh' ? ' các phòng cân' : ''} (bởi ${execLock.locked_by || '?'} lúc ${execLock.locked_at}, tự mở lúc ${execLock.expires_at} nếu không sắp lịch thêm). Bấm để mở khóa`
-                    : `Khóa Nhận / Trả phòng${execLock.scope === 'weigh' ? ' các phòng cân' : ''} ở trang Thực Thi Sản Xuất trong lúc sắp lịch thủ công`}
-                  onClick={handleToggleExecLock}
-                  style={{ whiteSpace: 'nowrap' }}
-                >
-                  {execLockSaving
-                    ? <i className="fas fa-spinner fa-spin fa-lg"></i>
-                    : (execLock.locked ? <><i className="fas fa-lock"></i> Đang khóa TTSX{execLock.scope === 'weigh' ? ' cân' : ''}</> : <><i className="fas fa-lock-open"></i> Khóa TTSX{execLock.scope === 'weigh' ? ' cân' : ''}</>)}
-                </div>
-              )}
-
               {percentShow === "100%" && stageFilter <= 7 ? (
                 <>
                   {unQuota > 0 && (
@@ -2207,7 +2144,7 @@ const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
               <Row className="mb-3">
                 <Form.Group as={Col} >
                   <Form.Label>Ghi chú</Form.Label>
-                  <Form.Control type="text" name='fullName' value={orderPlan.note ?? ""} onChange={(e) => setOrderPlan({ ...orderPlan, note: e.target.value })} placeholder="Bắt buộc" />
+                  <Form.Control type="text" name='fullName' value={orderPlan.note ?? ""} onChange={(e) => setOrderPlan({ ...orderPlan, note: e.target.value })} placeholder="Không bắt buộc" />
                 </Form.Group>
               </Row>
 

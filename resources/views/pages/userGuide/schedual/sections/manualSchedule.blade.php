@@ -68,5 +68,6 @@
 <div class="ug-callout">
     <i class="fas fa-calendar-plus"></i>
     <div><b>Sự kiện khác</b> (công đoạn 9): tạo ở danh sách KHSX bằng nút <i class="fas fa-plus"></i>, rồi thả vào phòng bất
-        kỳ như một lô. Sự kiện không cần định mức; kéo dãn thanh trên Gantt để đổi thời lượng.</div>
+        kỳ như một lô (nhóm quyền <b>Weighing Scheduler</b>: chỉ phòng cân). Sự kiện không cần định mức; kéo dãn thanh trên Gantt
+        để đổi thời lượng. Tên trên Gantt là <b>tên sự kiện - số lô</b>; xoá lịch thì sự kiện về danh sách KHSX và giữ nguyên tên.</div>
 </div>

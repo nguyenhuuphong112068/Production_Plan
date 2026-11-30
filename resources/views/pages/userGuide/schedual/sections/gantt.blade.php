@@ -60,6 +60,21 @@
     <a href="#sap-lich-can">sắp lịch cân bán tự động</a>.
 </p>
 
+<h3>Nút Khóa TTSX (phím tắt <span class="ug-key">Ctrl</span> + <span class="ug-key">L</span>)</h3>
+<p>
+    Nằm ở thanh trên cùng, bên phải hai ô lọc công đoạn và phòng; chỉ hiện với người được sắp lịch của phân xưởng đang xem.
+</p>
+<ul>
+    <li><i class="fas fa-lock-open"></i> <b>Khóa TTSX</b> (xám): đang mở. Bấm nút hoặc <span class="ug-key">Ctrl</span> + <span class="ug-key">L</span>, rồi chọn <b>Khóa</b> để chặn
+        Nhận / Trả phòng ở trang Thực Thi Sản Xuất trong lúc sắp lịch thủ công.</li>
+    <li><i class="fas fa-lock"></i> <b>Đang khóa TTSX</b> (đỏ): bấm nút hoặc <span class="ug-key">Ctrl</span> + <span class="ug-key">L</span>, rồi chọn <b>Mở khóa</b>. Rê chuột lên nút
+        để xem ai khoá, khoá lúc nào và giờ tự mở.</li>
+    <li>Nhóm quyền <b>Weighing Scheduler</b> thấy nút <b>Khóa TTSX cân</b>, chỉ khoá các phòng cân.</li>
+    <li>Phím tắt dùng được cả khi đang mở danh sách KHSX hoặc đang gõ trong ô tìm; không có tác dụng khi đang mở một hộp thoại.
+        Con trỏ đang ở thanh địa chỉ của trình duyệt thì bấm vào trang trước rồi mới dùng phím tắt.</li>
+</ul>
+<p>Cách khoá hoạt động và khi nào phần mềm tự khoá: xem <a href="#chinh-lich-tay">Chỉnh lịch trên Gantt</a>.</p>
+
 <div class="ug-callout">
     <i class="fas fa-info-circle"></i>
     <div>Phòng đang có lô đã <b>Nhận phòng</b> (trang Thực Thi Sản Xuất) hiện thêm thanh "phòng đang bận" chỉ để xem:

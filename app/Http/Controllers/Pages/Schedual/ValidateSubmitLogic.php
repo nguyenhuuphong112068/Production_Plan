@@ -30,9 +30,9 @@ trait ValidateSubmitLogic
             ->where('sp.deparment_code', $production)
             ->when($submitType === 'production', function ($query) {
                 $query->where('sp.stage_code', '!=', 8);
-                // Weighing Scheduler chỉ submit lịch cân
+                // Weighing Scheduler chỉ submit lịch cân và Sự Kiện Khác ở phòng cân
                 if (\App\Support\WeighingScheduler::active()) {
-                    $query->whereBetween('sp.stage_code', [1, \App\Support\WeighingScheduler::MAX_STAGE]);
+                    \App\Support\WeighingScheduler::scope($query, 'sp');
                 }
             })
             ->when(in_array($submitType, $maintenanceTypes), function ($query) use ($submitType) {
@@ -164,6 +164,8 @@ trait ValidateSubmitLogic
         // Các lô PC+THT làm chung phòng PC: hạn biệt trữ sau PC được chấm theo quarantine_blending
         $this->loadMergedPcThtPlanMasters($planMasterIdsToProcess);
 
+        $weighingRooms = \App\Support\WeighingScheduler::active() ? \App\Support\WeighingScheduler::weighingRoomIds() : null;
+
         $errors = [];
         // Chỉ những màu thực sự chặn submit. Lỗi khuôn (#ffd500ff: thiếu / sai / trùng khuôn)
         // là cảnh báo: vẫn hiện màu + sọc trên lịch nhưng không ngăn submit.
@@ -188,7 +190,7 @@ trait ValidateSubmitLogic
                 if ($plan->submit != 0 || $plan->start < $now) continue;
 
                 if ($submitType === 'production' && $plan->stage_code == 8) continue;
-                if (\App\Support\WeighingScheduler::active() && !\App\Support\WeighingScheduler::isWeighingStage($plan->stage_code)) continue;
+                if ($weighingRooms !== null && !\App\Support\WeighingScheduler::covers($plan->stage_code, $plan->resourceId, $weighingRooms)) continue;
                 if (in_array($submitType, $maintenanceTypes)) {
                     if ($plan->stage_code != 8) continue;
 
