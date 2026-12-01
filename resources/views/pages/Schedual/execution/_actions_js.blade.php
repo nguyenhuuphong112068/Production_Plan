@@ -105,8 +105,8 @@
                     });
                 }
                 const what = r.maintenance ? (receive ?
-                        `Đã đẩy <b>${r.count}</b> lô ra sau giờ dự kiến trả phòng bảo trì (thời lượng lý thuyết); khi Trả phòng lịch được chỉnh lại theo giờ thực tế.<br>` :
-                        `Bảo trì trả phòng ${r.delta < 0 ? 'sớm' : 'trễ'} <b>${Math.abs(r.delta)} phút</b> so với lịch lý thuyết.<br>Đã tịnh tuyến <b>${r.count}</b> lô liên quan.<br>`) :
+                        `Đã đẩy <b>${r.count}</b> lô ra sau giờ dự kiến trả phòng ${r.event ? 'sự kiện' : 'bảo trì'} (thời lượng lý thuyết); khi Trả phòng lịch được chỉnh lại theo giờ thực tế.<br>` :
+                        `${r.event ? 'Sự kiện' : 'Bảo trì'} trả phòng ${r.delta < 0 ? 'sớm' : 'trễ'} <b>${Math.abs(r.delta)} phút</b> so với lịch lý thuyết.<br>Đã tịnh tuyến <b>${r.count}</b> lô liên quan.<br>`) :
                     receive && !r.delta ?
                     `Đã đẩy <b>${r.count}</b> lô đang đè lên giờ giữ phòng ra sau giờ dự kiến trả phòng (thời lượng lý thuyết); khi Trả phòng lịch được chỉnh lại theo giờ thực tế.<br>` :
                     receive ?
@@ -125,7 +125,7 @@
             // Phòng cân chọn được nhiều lô cùng BTP (selected = danh sách id), phòng khác 1 lô / 1 lịch bảo trì
             let plans = [],
                 selected = [],
-                receiveMode = 'production', // 'production' = lô sản xuất, 'maintenance' = lịch BT / TI / HC
+                receiveMode = 'production', // 'production' = lô sản xuất, 'maintenance' = lịch BT / TI / HC, 'event' = sự kiện khác
                 changing = false, // modal đang dùng cho Đổi sản phẩm (Leader trở lên)
                 overlapping = false, // Nhận lô gói đầu (phòng đôi): 1 lô sản xuất cùng BTP với lô đang giữ phòng
                 splitting = false; // Đóng Gói: nhận thêm lô chia thị trường (cùng nhóm chia lô), chọn được nhiều lô
@@ -165,7 +165,8 @@
                 });
                 $('#execReceiveSubmit').html(changing ? '<i class="fas fa-exchange-alt"></i> Đổi sản phẩm' :
                     splitting ? '<i class="fas fa-globe-asia"></i> Nhận lô chia thị trường' : overlapping ? '<i class="fas fa-layer-group"></i> Nhận lô gói đầu' : mode === 'maintenance' ?
-                    '<i class="fas fa-tools"></i> Nhận phòng BT' : '<i class="fas fa-door-open"></i> Nhận phòng sản xuất');
+                    '<i class="fas fa-tools"></i> Nhận phòng BT' : mode === 'event' ?
+                    '<i class="fas fa-thumbtack"></i> Nhận phòng sự kiện' : '<i class="fas fa-door-open"></i> Nhận phòng sản xuất');
                 $('#execPlanSearch').val('');
                 $('#execPlanHint').text('');
                 plans = [];
@@ -178,10 +179,13 @@
                 if (mode !== receiveMode) setReceiveMode(mode);
             });
 
+            // Tên loại dòng trong danh sách theo chế độ nhận phòng
+            const MODE_NOUN = {production: 'lô', maintenance: 'lịch BT / TI / HC', event: 'sự kiện khác'};
+
             function loadPlans() {
                 const mode = receiveMode;
                 $('#execPlanList').html(
-                    `<div class="exec-plan-empty"><i class="fas fa-spinner fa-spin"></i> Đang tải ${mode === 'maintenance' ? 'lịch BT / TI / HC' : 'danh sách lô'}...</div>`);
+                    `<div class="exec-plan-empty"><i class="fas fa-spinner fa-spin"></i> Đang tải danh sách ${MODE_NOUN[mode]}...</div>`);
                 $.get(R.plans, {
                     room_id: ctx.room_id,
                     mode: mode,
@@ -205,23 +209,24 @@
             };
             // Chọn nhiều: phòng cân (lô cùng BTP) hoặc danh sách lịch bảo trì / hiệu chuẩn (Nhận phòng BT: mỗi dòng 1 thiết bị)
             const maintList = () => plans.length > 0 && plans.every(p => p.maintenance);
-            const multi = () => ctx.weighing || splitting || maintList();
+            // Sự kiện khác: mỗi lần 1 sự kiện, kể cả phòng cân
+            const multi = () => receiveMode !== 'event' && (ctx.weighing || splitting || maintList());
             const selectedMaint = () => plans.some(p => selected.includes(p.id) && p.maintenance);
 
             function renderPlans() {
                 const q = $('#execPlanSearch').val().toLowerCase().trim();
                 const rows = plans.filter(p => !q || `${p.product} ${p.batch || ''} ${p.codes} ${p.group || ''} ${p.market || ''} ${p.specification || ''}`.toLowerCase().includes(q));
                 if (!rows.length) {
-                    $('#execPlanHint').text(plans.length ? '' : (receiveMode === 'maintenance' ?
-                        'Phòng chưa có lịch BT / TI / HC nào được sắp lịch.' : 'Phòng chưa có lô nào được sắp lịch.'));
-                    $('#execPlanList').html(`<div class="exec-plan-empty">${receiveMode === 'maintenance' ? 'Không có lịch phù hợp.' : 'Không có lô phù hợp.'}</div>`);
+                    const noun = MODE_NOUN[receiveMode];
+                    $('#execPlanHint').text(plans.length ? '' : `Phòng chưa có ${noun} nào được sắp lịch.`);
+                    $('#execPlanList').html(`<div class="exec-plan-empty">Không có ${noun} phù hợp.</div>`);
                     return;
                 }
                 const scrollTop = $('#execPlanList').scrollTop();
                 const btp = selectedBtp();
                 // Số lô cùng lịch lý thuyết + cùng BTP (được chọn theo nhau)
                 const sameCount = key => key ? plans.filter(x => x.plan_key === key).length : 0;
-                $('#execPlanHint').html(splitting ?
+                $('#execPlanHint').html(receiveMode === 'event' ? 'Chọn <b>1</b> sự kiện khác đã sắp lịch vào phòng.' : splitting ?
                     (selected.length > 1 ? `Đã chọn <b>${selected.length}</b> lô chia thị trường` :
                         'Chia thị trường: chọn được 1 hay nhiều lô cùng nhóm chia lô với lô đang giữ phòng.') : overlapping ?
                     `Gói đầu: chỉ chọn được <b>1</b> lô cùng mã BTP <b>${esc(ctx.btp || '')}</b> với lô đang giữ phòng.` : maintList() ?
@@ -239,17 +244,18 @@
                         `<span class="exec-plan-same" title="Cùng nhóm lịch bảo trì">${sameCount(p.plan_key)} thiết bị cùng lịch</span>` :
                         `<span class="exec-plan-same" title="Cùng lịch lý thuyết và cùng BTP">${sameCount(p.plan_key)} lô cùng lịch</span>`) : '';
                     // Cỡ lô (sản lượng lý thuyết) bên phải, số lô nổi bật ngay dưới tên sản phẩm
-                    const side = p.maintenance ? `<span class="badge badge-info">${esc(p.type_label)}</span>` :
+                    const side = p.maintenance ? `<span class="badge badge-info">${esc(p.type_label)}</span>` : p.event ?
+                        `<span class="badge badge-${p.cleaning ? 'warning' : 'light'}">${p.cleaning ? 'Có vệ sinh sau' : 'Không vệ sinh'}</span>` :
                         `<div class="exec-plan-size-label">Cỡ lô</div><div class="exec-plan-size">${num(p.theory)} <small>${esc(p.unit)}</small></div>`;
                     // Phòng cân: loại NL ngay sau tên sản phẩm (cùng nhãn / màu với Gantt, App\Support\WeighKind)
                     const kind = p.weigh_kind ? `<span class="exec-plan-kind" style="background:${p.weigh_kind.color}"
                         title="Loại nguyên liệu cân">${p.weigh_kind.icon} ${esc(p.weigh_kind.label)}</span>` : '';
-                    const meta = p.maintenance ? `<div class="exec-plan-meta">${esc(p.group)}</div>` :
+                    const meta = p.maintenance || p.event ? (p.group ? `<div class="exec-plan-meta">${esc(p.group)}</div>` : '') :
                         `<div class="exec-plan-batch">Lô <b>${esc(p.batch)}</b></div><div class="exec-plan-meta">${esc(p.codes)}</div>`;
                     return `<label class="exec-plan ${on ? 'selected' : ''} ${off ? 'disabled' : ''}">
                         <input type="${multi() ? 'checkbox' : 'radio'}" name="execPlan" value="${p.id}" ${on ? 'checked' : ''} ${off ? 'disabled' : ''}>
                         <div class="exec-plan-main">
-                            <div class="exec-plan-name">${p.maintenance ? '<i class="fas fa-tools"></i> ' : ''}${esc(p.product)}${p.market ? ' - ' + esc(p.market) + (p.market_flags || []).map(u => `<img src="${esc(u)}" alt="" class="exec-plan-flag" title="Thị trường ${esc(p.market)}">`).join('') : ''}${p.specification ? `<span class="exec-plan-spec" title="Qui cách đóng gói">${esc(p.specification)}</span>` : ''}${kind}
+                            <div class="exec-plan-name">${p.maintenance ? '<i class="fas fa-tools"></i> ' : p.event ? '<i class="fas fa-thumbtack"></i> ' : ''}${esc(p.product)}${p.market ? ' - ' + esc(p.market) + (p.market_flags || []).map(u => `<img src="${esc(u)}" alt="" class="exec-plan-flag" title="Thị trường ${esc(p.market)}">`).join('') : ''}${p.specification ? `<span class="exec-plan-spec" title="Qui cách đóng gói">${esc(p.specification)}</span>` : ''}${kind}
                                 ${p.is_val ? ' <span class="badge badge-primary" title="Lô thẩm định">Thẩm định</span>' : ''}${p.is_return ? ' <span class="badge badge-danger" title="Lô thu hồi dư phẩm">Thu hồi dư phẩm</span>' : ''}${same}</div>
                             ${meta}
                             <div class="exec-plan-meta"><i class="far fa-calendar-alt"></i> Lịch: ${esc(p.start)} → ${esc(p.end)}</div>
@@ -330,9 +336,9 @@
             function confirmReceiveCleaning() {
                 Swal.fire({
                     icon: 'question',
-                    title: 'Nhận phòng ' + ctx.room + ' vệ sinh sau BT?',
-                    html: (ctx.plans.length ? 'Bảo trì: <b>' + ctx.plans.map(esc).join(', ') + '</b><br>' : '') +
-                        (ctx.since ? 'Kết thúc bảo trì lúc <b>' + esc(ctx.since) + '</b><br>' : '') +
+                    title: 'Nhận phòng ' + ctx.room + ' vệ sinh sau ' + (ctx.event ? 'sự kiện' : 'BT') + '?',
+                    html: (ctx.plans.length ? (ctx.event ? 'Sự kiện' : 'Bảo trì') + ': <b>' + ctx.plans.map(esc).join(', ') + '</b><br>' : '') +
+                        (ctx.since ? 'Kết thúc ' + (ctx.event ? 'sự kiện' : 'bảo trì') + ' lúc <b>' + esc(ctx.since) + '</b><br>' : '') +
                         '<small>Thời gian bắt đầu vệ sinh ghi theo giờ hệ thống lúc bấm nút. Vệ sinh xong bấm <b>Trả phòng</b>.</small>',
                     showCancelButton: true,
                     confirmButtonText: 'Nhận phòng vệ sinh',
@@ -381,7 +387,7 @@
                             (h.clean_start_at ? `<div class="mt-1"><small class="text-muted">Nhận VS</small> ${cell(h.clean_start_at, h.clean_start_by)}</div>` : '') : '';
                         return `<tr class="${open ? 'is-open' : ''}">
                             <td>${res.rows.length - i}</td>
-                            <td>${h.maintenance ? '<i class="fas fa-tools text-muted"></i> ' : ''}${h.labels.map(esc).join('<br>')}</td>
+                            <td>${h.maintenance ? '<i class="fas fa-tools text-muted"></i> ' : h.event ? '<i class="fas fa-thumbtack text-muted"></i> ' : ''}${h.labels.map(esc).join('<br>')}</td>
                             <td>${cell(h.received_at, h.received_by)}</td>
                             <td>${mid}</td>
                             <td>${open ? '<span class="h-open"><i class="fas fa-circle-notch fa-spin"></i> Đang giữ phòng</span>' : cell(h.released_at, h.released_by)}</td>

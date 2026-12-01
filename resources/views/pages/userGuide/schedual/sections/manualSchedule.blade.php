@@ -69,5 +69,8 @@
     <i class="fas fa-calendar-plus"></i>
     <div><b>Sự kiện khác</b> (công đoạn 9): tạo ở danh sách KHSX bằng nút <i class="fas fa-plus"></i>, rồi thả vào phòng bất
         kỳ như một lô (nhóm quyền <b>Weighing Scheduler</b>: chỉ phòng cân). Sự kiện không cần định mức; kéo dãn thanh trên Gantt
-        để đổi thời lượng. Tên trên Gantt là <b>tên sự kiện - số lô</b>; xoá lịch thì sự kiện về danh sách KHSX và giữ nguyên tên.</div>
+        để đổi thời lượng. Tên trên Gantt là <b>tên sự kiện - số lô</b>; xoá lịch thì sự kiện về danh sách KHSX và giữ nguyên tên.
+        Sự kiện đã xếp vào phòng thì tổ sản xuất <b>Nhận / Trả phòng</b> được ở chế độ <b>Sự kiện khác</b>
+        (xem <a href="#thuc-thi-san-xuat">Thực Thi Sản Xuất</a>). Công tắc <b>Có vệ sinh lại không</b> lúc tạo quyết định sau sự kiện có
+        bước Chờ vệ sinh hay không; không đổi được sau khi tạo.</div>
 </div>

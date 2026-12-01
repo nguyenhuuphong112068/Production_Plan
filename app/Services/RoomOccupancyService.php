@@ -20,6 +20,9 @@ use Illuminate\Support\Facades\Log;
  * - Phòng Bận = có lô của phòng đã có actual_start mà chưa có mốc trả phòng, và actual_start sau lần trả phòng gần
  *   nhất của phòng (lô cũ chưa từng xác nhận ✓✓ không giữ phòng mãi), chỉ tính lô nhận phòng từ TRACK_FROM.
  * - Lịch stage_code 8 không có vệ sinh (title_clearning NULL, lịch HC): mốc trả phòng là actual_end.
+ * - Sự Kiện Khác (stage_code 9, từ 30/11/2026, chế độ nhận phòng thứ ba): đi như lịch BT. Tạo sự kiện chọn "Có vệ sinh lại"
+ *   (yields = 0, xem hasCleaning) → Trả phòng sang Chờ VS Sau Sự Kiện → Nhận phòng vệ sinh → Trả phòng; không chọn
+ *   (yields = -1) → Trả phòng ghi actual_end là xong. Lần trả phòng cuối xác nhận hoàn thành luôn (finished = 1).
  * - Lịch stage_code 8 chọn theo phòng ban: EN nhận lịch BT/TI, QA nhận lịch HC, phòng ban khác chỉ nhận lô sản xuất.
  * - Bảng room_execution_log / room_execution_batch của bản cũ đã bỏ (26/11/2026).
  * - Sản lượng, KT sản xuất, vệ sinh vẫn xác nhận ở trang Xác nhận hoàn thành.
@@ -50,12 +53,25 @@ class RoomOccupancyService
 
     const MAINTENANCE_STAGE = 8;
 
+    /** "9. Sự Kiện Khác" (rây nguyên liệu, lấy mẫu, vệ sinh lại...) */
+    const EVENT_STAGE = 9;
+
+    /** Lịch không phải lô sản xuất (planDetails ->not_lot): trả phòng ghi actual_end, có / không có vệ sinh sau */
+    const NOT_LOT_STAGES = [self::MAINTENANCE_STAGE, self::EVENT_STAGE];
+
+    // Nhãn trạng thái khi phòng do sự kiện (stage_code 9) giữ, thay cho "... Sau BT"
+    const EVENT_STATE_LABELS = [
+        self::CLEAN_WAIT => 'Chờ VS Sau Sự Kiện',
+        self::CLEANING   => 'Đang VS Sau Sự Kiện',
+    ];
+
     const MAINTENANCE_TYPE_LABELS = ['BT' => 'Bảo trì', 'TI' => 'Tiện ích', 'HC' => 'Hiệu chuẩn'];
 
     // Modal Nhận phòng (12/10/2026, user quy định): nhân viên phân xưởng nhận cả lô sản xuất lẫn lịch BT / TI / HC, chọn
     // 1 trong 2 chế độ. EN / QA không còn Nhận / Trả phòng (ProductionExecutionController::canOperate).
     const RECEIVE_PRODUCTION = 'production';
     const RECEIVE_MAINTENANCE = 'maintenance';
+    const RECEIVE_EVENT = 'event'; // Sự Kiện Khác (stage_code 9), chọn 1 sự kiện (user yêu cầu 30/11/2026)
 
     // Hoàn tác (06/10/2026): chỉ thao tác MỚI NHẤT của phòng, do chính người đó bấm, trong 2 phút. Quyền = quyền của thao tác gốc.
     const UNDO_SECONDS = 120;
@@ -91,8 +107,10 @@ class RoomOccupancyService
     // tránh bấm Trả phòng ghi actual_end_clearning trễ nhiều ngày cho lô cũ
     const TRACK_FROM = '2026-10-05 00:00:00';
 
-    // Mốc trả phòng của 1 dòng stage_plan: lịch bảo trì không có vệ sinh (HC) xong ở actual_end, còn lại ở actual_end_clearning
-    private const RELEASE_SQL = 'CASE WHEN stage_code = ' . self::MAINTENANCE_STAGE . ' AND title_clearning IS NULL THEN actual_end ELSE actual_end_clearning END';
+    // Mốc trả phòng của 1 dòng stage_plan: lịch bảo trì không có vệ sinh (HC) và sự kiện không có vệ sinh xong ở actual_end,
+    // còn lại ở actual_end_clearning (cùng quy tắc với hasCleaning)
+    private const RELEASE_SQL = 'CASE WHEN stage_code = ' . self::MAINTENANCE_STAGE . ' AND title_clearning IS NULL THEN actual_end'
+        . ' WHEN stage_code = ' . self::EVENT_STAGE . ' AND COALESCE(yields, -1) < 0 THEN actual_end ELSE actual_end_clearning END';
 
     // Loại lịch bảo trì của 1 dòng stage_plan sp (cần left join quota_maintenance qm)
     private const MAINTENANCE_TYPE_SQL = "COALESCE(NULLIF(SUBSTRING_INDEX(qm.block, '-', 1), ''), 'BT')";
@@ -100,6 +118,37 @@ class RoomOccupancyService
     /* =========================================================
        ĐỌC TRẠNG THÁI
        ========================================================= */
+
+    /**
+     * Lịch BT / sự kiện có vệ sinh sau không. Sự kiện (stage_code 9): công tắc "Có vệ sinh lại không" lúc tạo lưu ở yields
+     * (0 = có, -1 = không); KHÔNG xét title_clearning (cột mặc định 'VS', xoá lịch thì thành NULL) hay start_clearning (luôn
+     * được ghi lúc thả lịch).
+     */
+    public static function hasCleaning(object $row): bool
+    {
+        return (int) $row->stage_code === self::EVENT_STAGE
+            ? (float) ($row->yields ?? -1) >= 0
+            : (bool) $row->title_clearning;
+    }
+
+    /** Sự kiện không có vệ sinh: bỏ giờ vệ sinh lý thuyết (khối ẩn trên Gantt, giờ thường đã cũ so với giờ sự kiện) */
+    public static function dropUnusedCleaning(?object $row): ?object
+    {
+        if ($row && (int) $row->stage_code === self::EVENT_STAGE && !self::hasCleaning($row)) {
+            $row->start_clearning = null;
+            $row->end_clearning = null;
+        }
+
+        return $row;
+    }
+
+    /** Nhãn trạng thái phòng; phòng do sự kiện giữ thì không ghi "Sau BT" */
+    private static function stateLabel(int $state, Collection $plans): string
+    {
+        return $plans->contains(fn($p) => $p->event)
+            ? (self::EVENT_STATE_LABELS[$state] ?? self::STATE_LABELS[$state])
+            : self::STATE_LABELS[$state];
+    }
 
     /** $roomIds: chỉ lấy các phòng này (trang Nhận – Trả Phòng: phòng người đăng nhập đang được phân công) */
     public function board(string $deparmentCode, ?array $roomIds = null): Collection
@@ -192,7 +241,7 @@ class RoomOccupancyService
 
             $room->st = (object) [
                 'state'   => $state,
-                'label'   => self::STATE_LABELS[$state],
+                'label'   => self::stateLabel($state, $plans),
                 'since'   => $this->sinceOf($state, $plans),
                 'plans'   => $plans,
                 // Phòng đôi gói đầu: đang Bận với lô sản xuất, còn chỗ cho lô cùng mã BTP
@@ -302,14 +351,15 @@ class RoomOccupancyService
 
         return $rows->map(function ($r) use ($details, $who) {
             $d = $details->get($r->id);
-            $maint = $d && $d->maintenance;
-            $cleanAfter = $maint && $r->title_clearning; // bảo trì có vệ sinh sau BT
+            $maint = $d && $d->not_lot;
+            $cleanAfter = $maint && $d->title_clearning; // bảo trì / sự kiện có vệ sinh sau
             $released = $maint && !$cleanAfter ? $r->actual_end : $r->actual_end_clearning;
 
             return (object) [
                 'id'             => $r->id,
                 'label'          => $d->label ?? ('#' . $r->id),
-                'maintenance'    => $maint,
+                'maintenance'    => $maint && $d->maintenance,
+                'event'          => $maint && $d->event,
                 'received_at'    => $r->actual_start,
                 'received_by'    => $who($r->id, 'Nhận phòng'),
                 // Bảo trì có vệ sinh: KT bảo trì + nhận phòng vệ sinh nằm giữa nhận và trả
@@ -340,7 +390,7 @@ class RoomOccupancyService
         if ($plans->isEmpty()) {
             return self::READY;
         }
-        if ($plans->contains(fn($p) => !$p->maintenance || !$p->actual_end)) {
+        if ($plans->contains(fn($p) => !$p->not_lot || !$p->actual_end)) {
             return self::BUSY;
         }
 
@@ -416,7 +466,8 @@ class RoomOccupancyService
         $open = $this->openPlans($roomIds, $this->releasedAt($roomIds));
         $planned = DB::table('stage_plan')
             ->whereIn('id', $open->flatten()->pluck('id')->all() ?: [0])
-            ->get(['id', 'start', 'end', 'end_clearning'])
+            ->get(['id', 'stage_code', 'yields', 'start', 'end', 'start_clearning', 'end_clearning'])
+            ->each(fn($p) => self::dropUnusedCleaning($p))
             ->keyBy('id');
 
         $now = now();
@@ -449,7 +500,7 @@ class RoomOccupancyService
         $cleaning = []; // stage_plan id => room id, đang vệ sinh sau BT
         foreach ($this->runningRooms($deparmentCode) as $roomId => $plans) {
             foreach ($plans as $p) {
-                if ($p->maintenance && $p->actual_end) {
+                if ($p->not_lot && $p->actual_end) {
                     if ($p->actual_start_clearning) {
                         $cleaning[$p->id] = $roomId;
                     }
@@ -495,8 +546,8 @@ class RoomOccupancyService
             ->where('actual_start', '<=', $to)
             ->whereRaw('(' . self::RELEASE_SQL . ') >= ?', [$from])
             ->where(fn($q) => $q
-                ->where(fn($q2) => $q2->where('stage_code', self::MAINTENANCE_STAGE)->where('finished', 0))
-                ->orWhere(fn($q2) => $q2->where('stage_code', '!=', self::MAINTENANCE_STAGE)->whereNull('actual_start_clearning')))
+                ->where(fn($q2) => $q2->whereIn('stage_code', self::NOT_LOT_STAGES)->where('finished', 0))
+                ->orWhere(fn($q2) => $q2->whereNotIn('stage_code', self::NOT_LOT_STAGES)->whereNull('actual_start_clearning')))
             ->selectRaw('id, (' . self::RELEASE_SQL . ') AS released_at')
             ->pluck('released_at', 'id');
 
@@ -564,7 +615,7 @@ class RoomOccupancyService
             && (int) ($room->max_parallel ?? 1) > 1
             && !in_array((int) $room->stage_code, self::GROUP_STAGES, true)
             && $plans->isNotEmpty()
-            && $plans->every(fn($p) => !$p->maintenance)
+            && $plans->every(fn($p) => !$p->not_lot)
             && $plans->count() < (int) $room->max_parallel;
     }
 
@@ -578,7 +629,7 @@ class RoomOccupancyService
     private static function splitGroup(object $room, int $state, Collection $plans): ?int
     {
         if ($state !== self::BUSY || (int) $room->stage_code !== self::SPLIT_STAGE || $plans->isEmpty()
-            || $plans->contains(fn($p) => $p->maintenance || !$p->pack_group)) {
+            || $plans->contains(fn($p) => $p->not_lot || !$p->pack_group)) {
             return null;
         }
         $groups = $plans->pluck('pack_group')->unique();
@@ -641,6 +692,8 @@ class RoomOccupancyService
                 'sp.actual_end_clearning',
                 'sp.start_clearning',
                 'sp.Theoretical_yields',
+                'sp.yields', // sự kiện (stage_code 9): có / không có vệ sinh sau (hasCleaning)
+                'pm.note as plan_note',
                 'pn.name as product_name',
                 DB::raw('COALESCE(pm.actual_batch, pm.batch) AS batch'),
                 'pm.is_val',
@@ -660,6 +713,14 @@ class RoomOccupancyService
 
         foreach ($rows as $row) {
             $row->maintenance = (int) $row->stage_code === self::MAINTENANCE_STAGE;
+            $row->event = (int) $row->stage_code === self::EVENT_STAGE;
+            $row->not_lot = $row->maintenance || $row->event;
+            if ($row->event) {
+                // Tên trên Gantt = "<tên>-<số lô>", số lô bỏ trống lưu là NA
+                $row->title = trim(preg_replace('/(-NA)+$/', '', (string) $row->title)) ?: 'Sự kiện khác';
+                $row->title_clearning = self::hasCleaning($row) ? ($row->title_clearning ?: 'VS') : null;
+                self::dropUnusedCleaning($row);
+            }
             if ($row->maintenance) {
                 // Tiêu đề lịch bảo trì là của cả nhóm thiết bị, có <br/> cho Gantt:
                 // "PDS-205, PDS-275 _ MÁY RÂY RUNG :<br/> - PDS-205<br/> - PDS-275<br/> Ngày tới hạn: 12/10/2026"
@@ -681,8 +742,8 @@ class RoomOccupancyService
                     ? (float) $row->number_parkaging
                     : $row->theory * $percent;
             }
-            $row->label = $row->maintenance
-                ? $row->equipment_label
+            $row->label = $row->not_lot
+                ? ($row->event ? $row->title : $row->equipment_label)
                 : ($row->batch ? ($row->product_name ?? $row->title) . ' - ' . $row->batch : $row->title);
         }
 
@@ -735,22 +796,23 @@ class RoomOccupancyService
     /**
      * Lô / lịch bảo trì nhận phòng được: đã sắp lịch vào phòng, chưa nhận phòng, chưa hoàn thành.
      * Phòng cân (Cân NL / Cân NL Khác) nhận cả lô của 2 công đoạn và lô chưa gán phòng.
-     * $mode: RECEIVE_PRODUCTION = lô sản xuất của công đoạn phòng; RECEIVE_MAINTENANCE = lịch BT / TI / HC (stage_code 8).
+     * $mode: RECEIVE_PRODUCTION = lô sản xuất của công đoạn phòng; RECEIVE_MAINTENANCE = lịch BT / TI / HC (stage_code 8);
+     * RECEIVE_EVENT = Sự Kiện Khác (stage_code 9).
      */
     public static function receiveMode(?string $mode): string
     {
-        return $mode === self::RECEIVE_MAINTENANCE ? self::RECEIVE_MAINTENANCE : self::RECEIVE_PRODUCTION;
+        return in_array($mode, [self::RECEIVE_MAINTENANCE, self::RECEIVE_EVENT], true) ? $mode : self::RECEIVE_PRODUCTION;
     }
 
     private function candidateQuery(object $room, ?string $mode)
     {
         $weighing = in_array((int) $room->stage_code, self::GROUP_STAGES, true);
-        $maintenance = self::receiveMode($mode) === self::RECEIVE_MAINTENANCE;
+        $mode = self::receiveMode($mode);
 
         $q = DB::table('stage_plan as sp');
-        if ($maintenance) {
-            $q->where('sp.stage_code', self::MAINTENANCE_STAGE);
-            $weighing = false; // lịch bảo trì luôn đã gán phòng
+        if ($mode !== self::RECEIVE_PRODUCTION) {
+            $q->where('sp.stage_code', $mode === self::RECEIVE_EVENT ? self::EVENT_STAGE : self::MAINTENANCE_STAGE);
+            $weighing = false; // lịch bảo trì / sự kiện luôn đã gán phòng
         } else {
             $q->whereIn('sp.stage_code', $weighing ? self::GROUP_STAGES : [(int) $room->stage_code]);
         }
@@ -799,7 +861,8 @@ class RoomOccupancyService
     /**
      * Nhận phòng: ghi actual_start = giờ hệ thống cho lô / lịch bảo trì đã chọn. Chọn nhiều: phòng cân (lô cùng mã BTP)
      * hoặc nhiều lịch bảo trì (mỗi dòng 1 thiết bị). Lô nhận ở phòng cân mà chưa gán phòng thì gán vào phòng này.
-     * $mode: RECEIVE_PRODUCTION (lô sản xuất) / RECEIVE_MAINTENANCE (lịch BT / TI / HC), chọn trong modal Nhận phòng.
+     * $mode: RECEIVE_PRODUCTION (lô sản xuất) / RECEIVE_MAINTENANCE (lịch BT / TI / HC) / RECEIVE_EVENT (1 sự kiện khác), chọn
+     * trong modal Nhận phòng.
      * Sau khi lưu: lô sản xuất bắt đầu trễ từ 30 phút thì tịnh tuyến chỉ đẩy trễ (ScheduleRerouteService::rerouteOnReceive);
      * reroute = null khi không dịch lô nào.
      *
@@ -857,7 +920,11 @@ class RoomOccupancyService
                         . $held->pluck('intermediate_code')->filter()->unique()->implode(', ') . ')');
                 }
             }
-            $maintenance = $plans->where('stage_code', self::MAINTENANCE_STAGE)->count();
+            // Lịch bảo trì / sự kiện: cùng cách giữ phòng và tịnh tuyến (NOT_LOT_STAGES)
+            $maintenance = $plans->whereIn('stage_code', self::NOT_LOT_STAGES)->count();
+            if (count($stagePlanIds) > 1 && $plans->contains('stage_code', self::EVENT_STAGE)) {
+                throw new ProductionExecutionException('❌ Sự kiện khác: mỗi lần chỉ nhận phòng cho 1 sự kiện');
+            }
             if ($maintenance && $maintenance !== $plans->count()) {
                 throw new ProductionExecutionException('❌ Không nhận chung lịch bảo trì với lô sản xuất');
             }
@@ -928,8 +995,8 @@ class RoomOccupancyService
         return DB::transaction(function () use ($roomId, $stagePlanIds) {
             [$room, , $old] = $this->lockState($roomId, [self::BUSY]);
 
-            if ($old->contains(fn($p) => $p->maintenance)) {
-                throw new ProductionExecutionException('❌ Phòng đang giữ lịch bảo trì, không đổi sản phẩm được');
+            if ($old->contains(fn($p) => $p->not_lot)) {
+                throw new ProductionExecutionException('❌ Phòng đang giữ lịch bảo trì / sự kiện khác, không đổi sản phẩm được');
             }
             if ($old->count() > 1 && !in_array((int) $room->stage_code, self::GROUP_STAGES, true)) {
                 throw new ProductionExecutionException('❌ Phòng đang giữ ' . $old->count() . ' lô (gói đầu / chia thị trường), không đổi sản phẩm được: Hoàn tác hoặc Trả phòng rồi nhận lại');
@@ -992,6 +1059,7 @@ class RoomOccupancyService
      * - Đang VS Sau BT: ghi actual_end_clearning cho các lịch bảo trì → Sẵn Sàng.
      * Lịch BT / TI / HC không có trang Xác nhận hoàn thành: lần trả phòng cuối (HC: trả phòng; BT / TI: trả phòng vệ sinh
      * sau BT) coi như xác nhận hoàn thành tạm thời như nút ✅ ở Lịch HC-BT (finished = 1, finished_date, finished_by).
+     * Sự Kiện Khác (stage_code 9) đi như lịch BT: có vệ sinh → Chờ VS Sau Sự Kiện, không vệ sinh → xong và finished = 1.
      * Sau khi lưu, nếu công tắc tịnh tuyến của phân xưởng đang bật thì dịch lịch lý thuyết theo giờ trả phòng của lô sản xuất
      * (ScheduleRerouteService::rerouteOnRelease). Lỗi tịnh tuyến không làm hỏng việc trả phòng đã lưu.
      *
@@ -1031,8 +1099,8 @@ class RoomOccupancyService
 
             $now = now();
             foreach ($plans as $p) {
-                $column = $state === self::CLEANING || !$p->maintenance ? 'actual_end_clearning' : 'actual_end';
-                $finish = !$cleanAfterHc && $p->maintenance && ($state === self::CLEANING || !$p->title_clearning);
+                $column = $state === self::CLEANING || !$p->not_lot ? 'actual_end_clearning' : 'actual_end';
+                $finish = !$cleanAfterHc && $p->not_lot && ($state === self::CLEANING || !$p->title_clearning);
                 DB::table('stage_plan')->where('id', $p->id)->update([$column => $now]
                     + ($cleanAfterHc ? ['title_clearning' => 'VS-II'] : [])
                     + ($finish ? [
@@ -1052,17 +1120,17 @@ class RoomOccupancyService
             // Tịnh tuyến: Trả phòng lô sản xuất; Trả phòng lần cuối của lịch bảo trì (VS sau BT, hoặc HC không vệ sinh) thì
             // lấy 1 dòng bảo trì (giờ kết thúc lý thuyết muộn nhất) làm lô gốc. Trả phòng phần bảo trì còn chờ vệ sinh không
             // tịnh tuyến (lô sau đã được đẩy lúc Nhận phòng bảo trì / quét quá giờ, 28/11/2026).
-            $maintenanceFinal = $plans->isNotEmpty() && $plans->every(fn($p) => $p->maintenance)
+            $maintenanceFinal = $plans->isNotEmpty() && $plans->every(fn($p) => $p->not_lot)
                 && ($state === self::CLEANING || (!$cleanAfterHc && $plans->every(fn($p) => !$p->title_clearning)));
             $rerouteIds = $maintenanceFinal
                 ? $plans->sortByDesc(fn($p) => $p->end_clearning ?? $p->end)->take(1)->pluck('id')->all()
-                : $plans->where('maintenance', false)->pluck('id')->all();
+                : $plans->where('not_lot', false)->pluck('id')->all();
 
             return [
                 '✅ Đã trả phòng ' . $room->code . ' lúc ' . $now->format('H:i')
-                    . ($plans->count() === 1 && !$plans->first()->maintenance ? ' cho ' . $plans->first()->label : '')
+                    . ($plans->count() === 1 && !$plans->first()->not_lot ? ' cho ' . $plans->first()->label : '')
                     . ($splitLots ? ' cho ' . $plans->count() . ' lô chia thị trường' : '')
-                    . ($after === self::CLEAN_WAIT ? ' · phòng chuyển sang ' . self::STATE_LABELS[self::CLEAN_WAIT] : '')
+                    . ($after === self::CLEAN_WAIT ? ' · phòng chuyển sang ' . self::stateLabel(self::CLEAN_WAIT, $plans) : '')
                     . ($after === self::BUSY ? ' · phòng vẫn Bận với lô gói đầu' : ''),
                 $room->deparment_code,
                 [$rerouteIds, $maintenanceFinal ? 'rerouteOnMaintenanceRelease' : 'rerouteOnRelease'],
@@ -1087,7 +1155,8 @@ class RoomOccupancyService
 
         $result = ['trigger' => in_array($method, ['rerouteOnReceive', 'rerouteOnMaintenanceReceive'], true) ? 'receive' : 'release',
             'count' => 0, 'delta' => 0, 'cleaning_moved' => false, 'error' => false,
-            'maintenance' => in_array($method, ['rerouteOnMaintenanceRelease', 'rerouteOnMaintenanceReceive'], true)];
+            'maintenance' => in_array($method, ['rerouteOnMaintenanceRelease', 'rerouteOnMaintenanceReceive'], true),
+            'event' => (int) DB::table('stage_plan')->where('id', $stagePlanIds[0])->value('stage_code') === self::EVENT_STAGE];
         foreach ($stagePlanIds as $id) {
             try {
                 $r = $method === 'rerouteOnRelease'
@@ -1125,7 +1194,7 @@ class RoomOccupancyService
                     'Phòng ' . $room->code . ' · actual_start_clearning ' . $now->format('Y-m-d H:i:s') . ' · ' . $p->label);
             }
 
-            return '✅ Đã nhận phòng ' . $room->code . ' vệ sinh sau BT lúc ' . $now->format('H:i');
+            return '✅ Đã nhận phòng ' . $room->code . ' vệ sinh sau ' . ($plans->contains(fn($p) => $p->event) ? 'sự kiện' : 'BT') . ' lúc ' . $now->format('H:i');
         });
     }
 
@@ -1164,13 +1233,14 @@ class RoomOccupancyService
                     . (self::UNDO_SECONDS / 60) . ' phút. Đã tải lại thông tin phòng.', 409);
             }
 
-            $plans = DB::table('stage_plan')->whereIn('id', $undo->plan_ids)->get(['id', 'stage_code', 'finished', 'actual_end', 'actual_start_clearning', 'title', 'title_clearning', 'start_clearning']);
+            $plans = DB::table('stage_plan')->whereIn('id', $undo->plan_ids)->get(['id', 'stage_code', 'finished', 'actual_end', 'actual_start_clearning', 'title', 'title_clearning', 'start_clearning', 'yields']);
             $labels = $this->planDetails($undo->plan_ids)->pluck('label', 'id');
             $note = '';
 
             foreach ($plans as $p) {
                 $name = $labels[$p->id] ?? $p->title;
                 $maint = (int) $p->stage_code === self::MAINTENANCE_STAGE;
+                $notLot = in_array((int) $p->stage_code, self::NOT_LOT_STAGES, true);
 
                 switch ($undo->action) {
                     case 'Nhận phòng':
@@ -1187,8 +1257,8 @@ class RoomOccupancyService
                         if ($p->actual_start_clearning) {
                             throw new ProductionExecutionException("❌ Lô \"$name\" đã xác nhận vệ sinh (✓✓), không hoàn tác Trả phòng được", 409);
                         }
-                        $update = [$maint ? 'actual_end' : 'actual_end_clearning' => null]
-                            + ($maint && !$p->title_clearning ? self::UNFINISH : [])
+                        $update = [$notLot ? 'actual_end' : 'actual_end_clearning' => null]
+                            + ($notLot && !self::hasCleaning($p) ? self::UNFINISH : [])
                             // HC trả phòng có chọn vệ sinh sau HC: VS-II ghi lúc trả phòng (lịch BT luôn có start_clearning) → gỡ
                             + ($maint && $p->title_clearning && !$p->start_clearning ? ['title_clearning' => null] : []);
                         $note .= $this->undoReroute((int) $p->id, self::REROUTE_AUDIT);
@@ -1264,7 +1334,7 @@ class RoomOccupancyService
         $plans = $this->planDetails($ids)->values();
         $state = $this->stateOf($plans);
         if (!in_array($state, $expected, true)) {
-            throw new ProductionExecutionException('⚠️ Phòng đang ' . self::STATE_LABELS[$state]
+            throw new ProductionExecutionException('⚠️ Phòng đang ' . self::stateLabel($state, $plans)
                 . ' (có thể do người khác vừa thao tác). Đã tải lại thông tin phòng.', 409);
         }
 

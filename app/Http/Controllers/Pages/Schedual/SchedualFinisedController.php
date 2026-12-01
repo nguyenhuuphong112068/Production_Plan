@@ -97,6 +97,9 @@ class SchedualFinisedController extends Controller
                         ->where('sp.active', 1)
                         ->where('sp.deparment_code', $production)
 
+                        // 🔹 Chỉ hiển thị lô đã Nhận phòng (trang Thực Thi Sản Xuất / Nhận – Trả Phòng)
+                        ->whereNotNull('sp.actual_start')
+
                         // 🔹 finished logic
                         ->where(function ($q) {
                                 $q->where('sp.finished', 0)
@@ -104,13 +107,6 @@ class SchedualFinisedController extends Controller
                                                 $q2->where('sp.finished', 1)
                                                         ->whereNull('sp.actual_start_clearning');
                                         });
-                        })
-
-                        // 🔹 loại trừ bản ghi lỗi
-                        ->whereNot(function ($q) {
-                                $q->where('sp.finished', 1)
-                                        ->whereNull('sp.actual_start')
-                                        ->whereNull('sp.start');
                         })
 
                         // 🔹 Lô cần xác nhận hoàn thành (chưa xác nhận SX mà lịch lý thuyết đã kết thúc)
@@ -138,6 +134,8 @@ class SchedualFinisedController extends Controller
                         )
                         ->leftJoin('room', 'stage_plan.stage_code', '=', 'room.stage_code')
                         ->where('stage_plan.deparment_code', $production)
+                        // Sự Kiện Khác (9): Trả phòng ở trang Thực Thi Sản Xuất tự xác nhận hoàn thành, không có ở trang này
+                        ->where('stage_plan.stage_code', '!=', 9)
                         ->distinct()
                         ->orderBy('stage_plan.stage_code')
                         ->get();

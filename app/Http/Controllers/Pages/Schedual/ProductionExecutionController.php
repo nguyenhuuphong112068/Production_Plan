@@ -136,7 +136,7 @@ class ProductionExecutionController extends Controller
 
         /**
          * Lô / lịch bảo trì nhận phòng được (modal Nhận phòng), theo chế độ chọn trong modal (?mode=): "production" = lô sản
-         * xuất, "maintenance" = lịch BT / TI / HC.
+         * xuất, "maintenance" = lịch BT / TI / HC, "event" = Sự Kiện Khác (stage_code 9).
          */
         public function plans(Request $request)
         {
@@ -165,10 +165,13 @@ class ProductionExecutionController extends Controller
                 return response()->json($list->map(fn($p) => [
                         'id'          => $p->id,
                         // Lịch bảo trì: mỗi dòng 1 thiết bị → tên thiết bị; tiêu đề nhóm + ngày tới hạn ở dòng phụ
-                        'product'     => $p->maintenance ? $p->equipment_label : ($p->product_name ?? $p->title),
+                        'product'     => $p->not_lot ? $p->label : ($p->product_name ?? $p->title),
                         'maintenance' => $p->maintenance,
+                        'event'       => $p->event,
+                        'cleaning'    => $p->event && $p->title_clearning, // sự kiện có vệ sinh sau
                         'type_label'  => $p->maintenance ? (RoomOccupancyService::MAINTENANCE_TYPE_LABELS[$p->maintenance_type] ?? $p->maintenance_type) : null,
-                        'group'       => $p->maintenance ? $p->title . ($p->due ? ' · Tới hạn ' . $p->due : '') : null,
+                        'group'       => $p->maintenance ? $p->title . ($p->due ? ' · Tới hạn ' . $p->due : '')
+                                : ($p->event && !in_array(trim((string) $p->plan_note), ['', 'NA'], true) ? $p->plan_note : null),
                         'market'      => $p->stage_code == 7 ? $p->market : null,
                         // Cờ quốc gia sau mã thị trường (public/img/flags)
                         'market_flags' => $p->stage_code == 7 ? MarketFlag::urls($p->market) : [],
@@ -178,7 +181,7 @@ class ProductionExecutionController extends Controller
                         'codes'       => trim(($p->intermediate_code ?? '') . ' / ' . ($p->finished_product_code ?? ''), ' /'),
                         'btp'         => $p->intermediate_code,
                         // Chọn theo nhau: Cân NL - lô cùng lịch lý thuyết + cùng BTP; bảo trì - thiết bị cùng nhóm lịch
-                        'plan_key'    => !$p->start ? null : ($p->maintenance
+                        'plan_key'    => !$p->start || $p->event ? null : ($p->maintenance
                                 ? 'M|' . $p->start . '|' . $p->end . '|' . $p->title
                                 : $p->start . '|' . $p->end . '|' . $p->intermediate_code),
                         'start'       => $fmt($p->start),
@@ -208,6 +211,7 @@ class ProductionExecutionController extends Controller
                         'rows'  => $this->service->history($room->id)->map(fn($h) => [
                                 'labels'         => $h->labels,
                                 'maintenance'    => $h->maintenance,
+                                'event'          => $h->event,
                                 'received_at'    => $fmt($h->received_at),
                                 'received_by'    => $h->received_by,
                                 'maint_end_at'   => $fmt($h->maint_end_at),

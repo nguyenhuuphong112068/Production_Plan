@@ -30,6 +30,18 @@ const ExecLockButton = () => {
 
   const weigh = execLock?.scope === 'weigh';
 
+  const save = (lock) => {
+    setSaving(true);
+    axios.put('/Schedual/executionLock', { locked: lock ? 1 : 0 })
+      .then(res => {
+        setExecLock(res.data);
+        Swal.fire({ toast: true, position: 'top-end', icon: 'success', titleText: res.data.message, timer: 3000, showConfirmButton: false });
+      })
+      .catch(err => { Swal.fire({ icon: 'warning', title: 'Không thực hiện được', text: err.response?.data?.message || 'Có lỗi xảy ra' }); })
+      .finally(() => setSaving(false));
+  };
+
+  // Bấm nút: hỏi xác nhận trước
   const handleToggle = () => {
     if (!execLock || saving) return;
     const lock = !execLock.locked;
@@ -45,24 +57,17 @@ const ExecLockButton = () => {
       cancelButtonText: 'Hủy',
       confirmButtonColor: lock ? '#dc2626' : '#16a34a',
     }).then(r => {
-      if (!r.isConfirmed) return;
-      setSaving(true);
-      axios.put('/Schedual/executionLock', { locked: lock ? 1 : 0 })
-        .then(res => {
-          setExecLock(res.data);
-          Swal.fire({ toast: true, position: 'top-end', icon: 'success', titleText: res.data.message, timer: 3000, showConfirmButton: false });
-        })
-        .catch(err => Swal.fire({ icon: 'warning', title: 'Không thực hiện được', text: err.response?.data?.message || 'Có lỗi xảy ra' }))
-        .finally(() => setSaving(false));
+      if (r.isConfirmed) save(lock);
     });
   };
 
+  // Ctrl + L: khóa / mở khóa ngay, không hỏi xác nhận (thông báo kết quả ở góc màn hình).
   // preventDefault luôn chạy (kể cả khi đang gõ trong ô nhập): Ctrl + L mặc định của trình duyệt là nhảy lên thanh địa chỉ.
   // Đang mở hộp thoại thì bỏ qua để không đè mất hộp thoại đó (toast góc màn hình không tính).
   useHotkeys('ctrl+l', (e) => {
     e.preventDefault();
     if (e.repeat || document.querySelector('.swal2-modal, .modal-backdrop')) return;
-    handleToggle();
+    if (execLock && !saving) save(!execLock.locked);
   },
     { enableOnFormTags: true, enableOnContentEditable: true }
   );
@@ -79,8 +84,8 @@ const ExecLockButton = () => {
         : 'bg-gray-100 text-gray-800 border-gray-300'}`}
       onClick={handleToggle}
       title={execLock.locked
-        ? `Đang khóa Nhận / Trả phòng${rooms} (bởi ${execLock.locked_by || '?'} lúc ${execLock.locked_at}, tự mở lúc ${execLock.expires_at} nếu không sắp lịch thêm). Bấm hoặc Ctrl + L để mở khóa`
-        : `Khóa Nhận / Trả phòng${rooms} ở trang Thực Thi Sản Xuất trong lúc sắp lịch thủ công (Ctrl + L)`}
+        ? `Đang khóa Nhận / Trả phòng${rooms} (bởi ${execLock.locked_by || '?'} lúc ${execLock.locked_at}, tự mở lúc ${execLock.expires_at} nếu không sắp lịch thêm). Bấm, hoặc Ctrl + L (không hỏi lại), để mở khóa`
+        : `Khóa Nhận / Trả phòng${rooms} ở trang Thực Thi Sản Xuất trong lúc sắp lịch thủ công (Ctrl + L: khóa ngay, không hỏi lại)`}
       style={{ cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap', alignSelf: 'center' }}
     >
       <i className={`fas ${saving ? 'fa-spinner fa-spin' : (execLock.locked ? 'fa-lock' : 'fa-lock-open')}`}></i>

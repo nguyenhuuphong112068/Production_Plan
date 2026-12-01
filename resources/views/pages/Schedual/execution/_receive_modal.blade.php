@@ -1,5 +1,6 @@
 {{-- Modal Nhận phòng (chọn lô / lịch bảo trì). Dùng chung trang Thực Thi Sản Xuất và Nhận – Trả Phòng; JS ở _actions_js.
-     2 chế độ (12/10/2026): Nhận phòng sản xuất (lô của công đoạn phòng) / Nhận phòng BT (lịch BT / TI / HC của phòng). --}}
+     3 chế độ: Nhận phòng sản xuất (lô của công đoạn phòng) / Nhận phòng BT (lịch BT / TI / HC của phòng) / Sự kiện khác
+     (stage_code 9 đã sắp vào phòng, từ 30/11/2026). --}}
 <div class="modal fade exec-modal" id="execReceiveModal" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-xl" role="document">
         <div class="modal-content">
@@ -16,6 +17,10 @@
                     <button type="button" class="btn btn-outline-info" data-mode="maintenance"
                         title="Lịch Bảo trì / Tiện ích / Hiệu chuẩn đã sắp vào phòng">
                         <i class="fas fa-tools"></i> Nhận phòng BT
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary" data-mode="event"
+                        title="Sự kiện khác (công đoạn 9) đã sắp vào phòng: rây nguyên liệu, lấy mẫu, vệ sinh lại...">
+                        <i class="fas fa-thumbtack"></i> Sự kiện khác
                     </button>
                 </div>
                 <input type="search" id="execPlanSearch" class="form-control mb-2"

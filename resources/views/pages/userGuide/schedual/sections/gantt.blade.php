@@ -65,11 +65,12 @@
     Nằm ở thanh trên cùng, bên phải hai ô lọc công đoạn và phòng; chỉ hiện với người được sắp lịch của phân xưởng đang xem.
 </p>
 <ul>
-    <li><i class="fas fa-lock-open"></i> <b>Khóa TTSX</b> (xám): đang mở. Bấm nút hoặc <span class="ug-key">Ctrl</span> + <span class="ug-key">L</span>, rồi chọn <b>Khóa</b> để chặn
+    <li><i class="fas fa-lock-open"></i> <b>Khóa TTSX</b> (xám): đang mở. Bấm nút, chọn <b>Khóa</b> để chặn
         Nhận / Trả phòng ở trang Thực Thi Sản Xuất trong lúc sắp lịch thủ công.</li>
-    <li><i class="fas fa-lock"></i> <b>Đang khóa TTSX</b> (đỏ): bấm nút hoặc <span class="ug-key">Ctrl</span> + <span class="ug-key">L</span>, rồi chọn <b>Mở khóa</b>. Rê chuột lên nút
+    <li><i class="fas fa-lock"></i> <b>Đang khóa TTSX</b> (đỏ): đang khoá. Bấm nút, chọn <b>Mở khóa</b>. Rê chuột lên nút
         để xem ai khoá, khoá lúc nào và giờ tự mở.</li>
     <li>Nhóm quyền <b>Weighing Scheduler</b> thấy nút <b>Khóa TTSX cân</b>, chỉ khoá các phòng cân.</li>
+    <li><span class="ug-key">Ctrl</span> + <span class="ug-key">L</span>: khoá / mở khoá <b>ngay, không hỏi lại</b>; kết quả báo ở góc trên bên phải.</li>
     <li>Phím tắt dùng được cả khi đang mở danh sách KHSX hoặc đang gõ trong ô tìm; không có tác dụng khi đang mở một hộp thoại.
         Con trỏ đang ở thanh địa chỉ của trình duyệt thì bấm vào trang trước rồi mới dùng phím tắt.</li>
 </ul>

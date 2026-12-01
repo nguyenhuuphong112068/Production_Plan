@@ -31,16 +31,17 @@
                     giới hạn thời gian. Trả phòng sớm hơn mốc đã đẩy thì lô sau
                     vẫn giữ mốc đó (chênh dưới 1 giờ). Chưa quá giờ thì vẫn đẩy lô nhận lệch thứ tự đang đè lên khoảng giữ phòng
                     (như dòng Nhận phòng lệch thứ tự).</td></tr>
-            <tr><td>Bấm <b>Nhận phòng BT</b> (lịch Bảo trì / Hiệu chuẩn / Tiện ích)</td>
+            <tr><td>Bấm <b>Nhận phòng BT</b> (lịch Bảo trì / Hiệu chuẩn / Tiện ích) hoặc nhận phòng <b>Sự kiện khác</b></td>
                 <td><b>Chỉ đẩy lui</b>: phòng coi như bận từ lúc nhận phòng tới <b>giờ dự kiến trả phòng</b> = giờ nhận phòng +
-                    thời lượng lịch BT theo lý thuyết (gồm vệ sinh sau BT). Lô sản xuất chưa Nhận phòng nằm đè lên khoảng này (kể cả
+                    thời lượng lịch BT / sự kiện theo lý thuyết (gồm vệ sinh sau, nếu có). Lô sản xuất chưa Nhận phòng nằm đè lên khoảng này (kể cả
                     lô vốn đã chồng giờ với lịch BT trên lịch lý thuyết) được đẩy ra sau giờ đó, các lô sau và công đoạn sau dịch theo.</td></tr>
-            <tr><td><b>Tự động mỗi giờ</b> (cùng lần quét trên): phòng <b>đang mở</b> bởi lịch BT / HC / TI</td>
+            <tr><td><b>Tự động mỗi giờ</b> (cùng lần quét trên): phòng <b>đang mở</b> bởi lịch BT / HC / TI hoặc sự kiện khác</td>
                 <td><b>Chỉ đẩy lui</b>: còn lô đè lên khoảng bảo trì dự kiến thì đẩy ra sau; quá giờ dự kiến trả phòng từ
                     <b>30 phút</b> mà chưa Trả phòng thì coi bảo trì xong lúc giờ quét và đẩy các lô sau tới giờ quét, giờ sau đẩy tiếp.</td></tr>
-            <tr><td>Bấm <b>Trả phòng</b> lần cuối của lịch BT (Trả phòng vệ sinh sau BT, hoặc Trả phòng HC không vệ sinh)</td>
+            <tr><td>Bấm <b>Trả phòng</b> lần cuối của lịch BT / sự kiện khác (Trả phòng vệ sinh sau BT / sự kiện, hoặc Trả phòng HC /
+                    sự kiện không vệ sinh)</td>
                 <td>Dịch <b>2 chiều</b> theo giờ trả phòng, so với mốc các lô đã được đẩy theo lúc Nhận phòng BT / quét quá giờ.
-                    Trả phòng phần bảo trì còn chờ vệ sinh thì chưa dịch.</td></tr>
+                    Trả phòng phần bảo trì / sự kiện còn chờ vệ sinh thì chưa dịch.</td></tr>
             <tr><td>Bấm ✓ / ✓✓ ở Xác Nhận Hoàn Thành</td><td>Không dịch lịch.</td></tr>
         </tbody>
     </table>

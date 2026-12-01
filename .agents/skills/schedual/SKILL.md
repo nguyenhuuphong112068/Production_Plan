@@ -664,7 +664,7 @@ Hàm phụ trợ dùng chung:
 
 ### 6.3. Phòng Đang Nhận Phòng Bận Tới Giờ Dự Kiến Kết Thúc (`heldUntil`)
 
-`loadRoomAvailability()` thêm khối `[received, expectedEnd]` từ `RoomOccupancyService::heldUntil()` (cache trong `$this->heldUntil`): lô đã Nhận phòng (actual_start ≥ TRACK_FROM) chưa Trả phòng → bận tới `actual_start + thời lượng kế hoạch`, nhưng không sớm hơn now. Trước đó phòng bị coi trống từ now khi lô chạy quá giờ.
+`loadRoomAvailability()` thêm khối `[received, expectedEnd]` từ `RoomOccupancyService::heldUntil()` (cache trong `$this->heldUntil`): lô đã Nhận phòng (actual_start ≥ TRACK_FROM) chưa Trả phòng → bận tới `actual_start + thời lượng kế hoạch`, nhưng không sớm hơn now. Trước đó phòng bị coi trống từ now khi lô chạy quá giờ. Từ 30/11/2026 Sự Kiện Khác (stage 9) cũng Nhận / Trả phòng được nên cũng giữ phòng theo `heldUntil`; có vệ sinh sau hay không xét `yields >= 0` (`RoomOccupancyService::hasCleaning`), KHÔNG xét `title_clearning` (cột mặc định 'VS').
 
 ### 6.4. Chiến Dịch: Mốc Sớm Nhất Lấy Từ MỌI Lô
 

@@ -387,7 +387,8 @@
 
 
                             <td>
-                                @if (!$data->actual_start && $stageCode == 1)
+                                {{-- Số lô thực tế nhập tới khi bấm ✓ lần đầu (không xét actual_start: lô trên trang đều đã Nhận phòng) --}}
+                                @if (!$data->finished && $stageCode == 1)
                                     <input style="color: red" type="text"
                                         class="time actual_batch {{ $data->need_confirm ? 'font-weight-bold' : '' }}"
                                         id = "actual_batch" name="actual_batch" value = "{{ $data->batch }}"

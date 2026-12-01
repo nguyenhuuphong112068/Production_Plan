@@ -263,7 +263,8 @@ class RerouteOverdueBatches extends Command
                 $stamp,
                 $department,
                 $rooms[$roomId],
-                ($hold['maintenance'] ? '[BT] ' : '') . $this->label($hold['id']),
+                ($hold['maintenance'] ? (DB::table('stage_plan')->where('id', $hold['id'])->value('stage_code') == RoomOccupancyService::EVENT_STAGE ? '[SK] ' : '[BT] ') : '')
+                    . $this->label($hold['id']),
                 $hold['id'],
                 Carbon::createFromTimestamp($hold['projected'], date_default_timezone_get())->format('H:i d/m'),
                 $r['delta_minutes'],

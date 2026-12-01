@@ -17,7 +17,7 @@
                                 <th style="width: 36px">#</th>
                                 <th>Lô / lịch</th>
                                 <th>Nhận phòng</th>
-                                <th>Kết thúc BT / Nhận VS</th>
+                                <th>Kết thúc BT, SK / Nhận VS</th>
                                 <th>Trả phòng</th>
                                 <th style="width: 110px">Giữ phòng</th>
                             </tr>

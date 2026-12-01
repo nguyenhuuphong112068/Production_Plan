@@ -9,21 +9,22 @@
     <li>Ô tìm phòng / sản phẩm / số lô ở đầu trang; nút <i class="fas fa-sync-alt"></i> tải lại trạng thái các phòng.</li>
     <li>Phòng bận hiện lô đang chạy, thời gian <i>tính từ lúc nhận phòng</i>, nhãn <i>Thẩm định</i> và <i>Thu hồi dư phẩm</i> nếu có.</li>
     <li>Thẻ hiện người được phân công tại phòng lúc này theo <b>Lịch Công Tác › Sản Xuất</b>.</li>
-    <li>Nút <i class="fas fa-history"></i> <b>Lịch sử nhận trả phòng</b>: các lần Nhận phòng, Kết thúc BT / Nhận VS, Trả phòng, thời gian giữ phòng.</li>
+    <li>Nút <i class="fas fa-history"></i> <b>Lịch sử nhận trả phòng</b>: các lần Nhận phòng, Kết thúc BT, SK / Nhận VS, Trả phòng, thời gian giữ phòng.</li>
 </ul>
 
 <h3>Nhận phòng</h3>
 <ol class="ug-steps">
     <li>Bấm <b>Nhận phòng</b> trên thẻ phòng Sẵn Sàng.</li>
-    <li>Chọn chế độ <b>Nhận phòng sản xuất</b> (lô sản xuất) hoặc <b>Nhận phòng BT</b> (lịch Bảo trì / Tiện ích / Hiệu chuẩn đã sắp
-        vào phòng). Lọc <i>Tất cả công đoạn</i> hoặc từng công đoạn; ô tìm sản phẩm, số lô, thiết bị, mã.
+    <li>Chọn chế độ <b>Nhận phòng sản xuất</b> (lô sản xuất), <b>Nhận phòng BT</b> (lịch Bảo trì / Tiện ích / Hiệu chuẩn đã sắp
+        vào phòng) hoặc <b>Sự kiện khác</b> (công đoạn 9: rây nguyên liệu, lấy mẫu, vệ sinh lại... đã sắp vào phòng; mỗi lần chọn
+        1 sự kiện, bên phải ghi <i>Có vệ sinh sau</i> / <i>Không vệ sinh</i>). Lọc <i>Tất cả công đoạn</i> hoặc từng công đoạn; ô tìm sản phẩm, số lô, thiết bị, mã.
         Lô mà công đoạn kế tiếp đã xác nhận hoàn thành không hiện trong danh sách. Ở phòng cân, sau tên sản phẩm có nhãn loại
         nguyên liệu: <b>🧪 NL PC</b> / <b>🧪 NL THT</b>, <b>💊 Nang rỗng</b>, <b>🖌️ NL BP</b>, <b>📦 NL ĐG</b> (cùng nhãn trên
         Gantt, xem <a href="#sap-lich-can">Sắp lịch cân bán tự động</a>). Ở phòng Đóng gói, sau mã thị trường có cờ quốc gia
         (thị trường không phải quốc gia như Tender, ALDE... không có cờ), tiếp theo là qui cách đóng gói của mã TP
         (vd. <i>240 hộp x 3 vỉ x 10 viên</i>).</li>
     <li>Chọn lô / lịch rồi bấm <b>Nhận phòng</b>. Phòng chuyển sang Bận. Nhận phòng trễ so với lịch thì các lô sau được đẩy trễ
-        theo; Nhận phòng BT thì lô sản xuất đang đè lên khoảng bảo trì dự kiến được đẩy ra sau (xem
+        theo; Nhận phòng BT / sự kiện khác thì lô sản xuất đang đè lên khoảng bảo trì / sự kiện dự kiến được đẩy ra sau (xem
         <a href="#tinh-tuyen-lich">Tịnh tuyến lịch</a>).</li>
 </ol>
 
@@ -35,9 +36,13 @@
         → vệ sinh xong bấm Trả phòng. Phòng chỉ giữ lịch hiệu chuẩn (HC): hộp Trả phòng hỏi
         <b>Có vệ sinh phòng sau Hiệu chuẩn không?</b> — chọn <b>Không</b> thì xong, phòng về Sẵn Sàng; chọn <b>Có</b> thì phòng
         chuyển sang chờ vệ sinh và làm tiếp như lịch BT.</li>
+    <li>Sự kiện khác: sự kiện lúc tạo chọn <b>Có vệ sinh lại không: Có</b> thì đi như lịch BT — Trả phòng kết thúc sự kiện → phòng
+        <b>Chờ VS Sau Sự Kiện</b> → bấm <b>Nhận phòng vệ sinh sau sự kiện</b> → vệ sinh xong bấm Trả phòng. Chọn <b>Không</b> thì
+        Trả phòng một lần là xong, phòng về Sẵn Sàng. Lần Trả phòng cuối tự xác nhận hoàn thành sự kiện, không cần qua trang
+        Xác Nhận Hoàn Thành.</li>
     <li>Bấm nhầm: nút <b>Hoàn tác</b> trên thẻ, chỉ trong <b>2 phút</b> sau thao tác.</li>
     <li>Nhận nhầm lô: <b>Leader trở lên</b> bấm <b>Đổi sản phẩm</b> trên thẻ phòng đang bận, chọn lô đúng. Lô mới giữ nguyên giờ
-        nhận phòng cũ, lô cũ trở về chưa nhận phòng. Không đổi được khi phòng giữ lịch bảo trì hoặc lô đã được xác nhận
+        nhận phòng cũ, lô cũ trở về chưa nhận phòng. Không đổi được khi phòng giữ lịch bảo trì, sự kiện khác hoặc lô đã được xác nhận
         ở trang Xác nhận hoàn thành.</li>
     <li>Phòng đôi làm chiến dịch gói đầu (S3, S7+S8, S10+S11 — đặt ở Dữ Liệu Gốc → Phòng Sản Xuất, ô <b>Số lô giữ phòng cùng lúc</b>):
         phòng đang Bận với 1 lô có thêm nút <b>Nhận lô gói đầu</b>, chỉ chọn được <b>1 lô cùng mã BTP</b>, tối đa <b>2 lô</b> cùng lúc.

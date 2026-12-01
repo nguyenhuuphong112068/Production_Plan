@@ -67,6 +67,9 @@ class ScheduleRerouteService
     /** Lịch bảo trì - hiệu chuẩn: cố định, không dịch. */
     public const MAINTENANCE_STAGE = 8;
 
+    /** Lịch giữ phòng không phải lô sản xuất (BT-HC-TI, Sự Kiện Khác từ 30/11/2026): Nhận / Trả phòng tịnh tuyến như nhau */
+    public const HOLD_STAGES = RoomOccupancyService::NOT_LOT_STAGES;
+
     public const TYPE_OF_CHANGE_UNDO = 'Hoàn tác tịnh tuyến';
 
     /** Nút ✓ "Xác nhận sản xuất": đã có giờ kết thúc sản xuất, vệ sinh chưa làm. */
@@ -141,6 +144,10 @@ class ScheduleRerouteService
     public const MAINTENANCE_RECEIVE_REASON_PREFIX = 'Tịnh tuyến theo Nhận phòng bảo trì';
 
     public const MAINTENANCE_OVERRUN_REASON_PREFIX = 'Tịnh tuyến tự động: bảo trì chưa Trả phòng';
+
+    public const EVENT_RECEIVE_REASON_PREFIX = 'Tịnh tuyến theo Nhận phòng sự kiện';
+
+    public const EVENT_OVERRUN_REASON_PREFIX = 'Tịnh tuyến tự động: sự kiện chưa Trả phòng';
 
     public const SOURCE_CLEANING_REASON = 'Dời vệ sinh của chính lô ra sau giờ kết thúc sản xuất thực tế';
 
@@ -262,8 +269,8 @@ class ScheduleRerouteService
      */
     public function rerouteOnMaintenanceRelease(int $stagePlanId): array
     {
-        $source = DB::table('stage_plan')->where('id', $stagePlanId)->first();
-        if (! $source || (int) $source->stage_code !== self::MAINTENANCE_STAGE || ! $source->start || ! $source->end) {
+        $source = $this->findRow($stagePlanId);
+        if (! $source || ! self::isHoldStage($source->stage_code) || ! $source->start || ! $source->end) {
             return $this->emptyResult();
         }
         $released = $source->actual_end_clearning ?? ((int) $source->finished === 1 ? $source->actual_end : null);
@@ -282,13 +289,13 @@ class ScheduleRerouteService
      */
     public function rerouteOnMaintenanceReceive(int $stagePlanId): array
     {
-        $source = DB::table('stage_plan')->where('id', $stagePlanId)->first();
+        $source = $this->findRow($stagePlanId);
         if (! self::isHeldMaintenance($source)) {
             return $this->emptyResult();
         }
 
         return RerouteLock::run($source->deparment_code, function () use ($source) {
-            $fresh = DB::table('stage_plan')->where('id', $source->id)->first();
+            $fresh = $this->findRow($source->id);
             if (! self::isHeldMaintenance($fresh)) {
                 return $this->emptyResult();
             }
@@ -299,10 +306,22 @@ class ScheduleRerouteService
         });
     }
 
-    /** Lịch bảo trì đã Nhận phòng, chưa Trả phòng lần cuối, có phòng và giờ lý thuyết */
+    /** Lịch BT-HC-TI hoặc Sự Kiện Khác */
+    private static function isHoldStage($stage): bool
+    {
+        return in_array((int) $stage, self::HOLD_STAGES, true);
+    }
+
+    /** Dòng stage_plan; sự kiện không có vệ sinh thì bỏ giờ vệ sinh lý thuyết (khối ẩn, giờ không còn đúng) */
+    private function findRow($id): ?object
+    {
+        return RoomOccupancyService::dropUnusedCleaning(DB::table('stage_plan')->where('id', $id)->first());
+    }
+
+    /** Lịch bảo trì / sự kiện khác đã Nhận phòng, chưa Trả phòng lần cuối, có phòng và giờ lý thuyết */
     private static function isHeldMaintenance(?object $row): bool
     {
-        return $row && (int) $row->stage_code === self::MAINTENANCE_STAGE && (int) $row->active === 1
+        return $row && self::isHoldStage($row->stage_code) && (int) $row->active === 1
             && (int) $row->finished === 0 && $row->actual_start && ! $row->actual_end_clearning
             && $row->resourceId && $row->start && $row->end;
     }
@@ -348,7 +367,7 @@ class ScheduleRerouteService
     {
         $siblings = DB::table('stage_plan')
             ->where('resourceId', $source->resourceId)
-            ->where('stage_code', self::MAINTENANCE_STAGE)
+            ->where('stage_code', $source->stage_code)
             ->where('actual_start', $source->actual_start)
             ->pluck('id')
             ->push($source->id)
@@ -361,7 +380,8 @@ class ScheduleRerouteService
             ->whereNull('l.undone_at')
             ->where('l.created_at', '>=', $source->actual_start)
             ->orderByDesc('l.id')
-            ->first(['l.source_delta_minutes', 'sp.end', 'sp.end_clearning']);
+            ->first(['l.source_delta_minutes', 'sp.stage_code', 'sp.yields', 'sp.end', 'sp.start_clearning', 'sp.end_clearning']);
+        RoomOccupancyService::dropUnusedCleaning($log);
 
         return $log ? Carbon::parse($log->end_clearning ?? $log->end)->getTimestamp() + (int) $log->source_delta_minutes * 60 : null;
     }
@@ -409,8 +429,8 @@ class ScheduleRerouteService
      */
     public function rerouteOverrun(int $stagePlanId): array
     {
-        $row = DB::table('stage_plan')->where('id', $stagePlanId)->first();
-        $maintenance = $row && (int) $row->stage_code === self::MAINTENANCE_STAGE;
+        $row = $this->findRow($stagePlanId);
+        $maintenance = $row && self::isHoldStage($row->stage_code);
         $source = $maintenance ? (self::isHeldMaintenance($row) ? $row : null) : $this->loadSource($stagePlanId, false);
         if (! $source || ! $source->resourceId) {
             return $this->emptyResult();
@@ -419,7 +439,7 @@ class ScheduleRerouteService
         // Không chờ khóa, như rerouteOverdue
         return RerouteLock::run($source->deparment_code, function () use ($source, $maintenance) {
             // Đọc lại sau khi có khóa: phòng có thể vừa được Trả phòng
-            $fresh = DB::table('stage_plan')->where('id', $source->id)->first();
+            $fresh = $this->findRow($source->id);
             $now = now()->getTimestamp();
             $hold = $fresh ? (self::overrunHolds([(int) $fresh->resourceId], $now)[(int) $fresh->resourceId] ?? null) : null;
             if (! $hold || $hold['id'] !== (int) $fresh->id) {
@@ -444,7 +464,7 @@ class ScheduleRerouteService
      * (RoomOccupancyService::heldUntil) và tịnh tuyến khi Nhận phòng. Phòng đôi / phòng cân giữ nhiều lô: lấy lô trả phòng muộn
      * nhất.
      *
-     * Phòng đang mở bởi lịch BT/HC/TI (từ 28/11/2026): luôn trả về (maintenance = true), giờ dự kiến trả phòng theo
+     * Phòng đang mở bởi lịch BT/HC/TI (từ 28/11/2026) hoặc Sự Kiện Khác (từ 30/11/2026): luôn trả về (maintenance = true), giờ dự kiến trả phòng theo
      * maintenanceProjectedFinish, overrun = đã quá giờ đó từ RECEIVE_MIN_LATE_SECONDS. rerouteOverrun đẩy lô đang đè lên
      * khoảng bảo trì kể cả khi chưa quá giờ (không có lô đè thì không ghi gì).
      *
@@ -460,8 +480,9 @@ class ScheduleRerouteService
 
         $plans = DB::table('stage_plan')
             ->whereIn('id', $open->flatten()->pluck('id')->all())
-            ->get(['id', 'stage_code', 'active', 'finished', 'resourceId', 'start', 'end', 'start_clearning', 'end_clearning',
+            ->get(['id', 'stage_code', 'yields', 'active', 'finished', 'resourceId', 'start', 'end', 'start_clearning', 'end_clearning',
                 'actual_start', 'actual_end', 'actual_start_clearning', 'actual_end_clearning'])
+            ->each(fn($p) => RoomOccupancyService::dropUnusedCleaning($p))
             ->keyBy('id');
 
         $result = [];
@@ -473,7 +494,7 @@ class ScheduleRerouteService
                 if (! $p) {
                     continue;
                 }
-                if ((int) $p->stage_code === self::MAINTENANCE_STAGE) {
+                if (self::isHoldStage($p->stage_code)) {
                     if (! self::isHeldMaintenance($p)) {
                         continue;
                     }
@@ -599,7 +620,7 @@ class ScheduleRerouteService
     {
         return RerouteLock::run($source->deparment_code, function () use ($source, $trigger, $baselineFinish, $actualTs) {
             // Đọc lại lô gốc sau khi có khóa: lần tịnh tuyến trước có thể vừa dời vệ sinh của chính lô này
-            $fresh = DB::table('stage_plan')->where('id', $source->id)->first();
+            $fresh = $this->findRow($source->id);
 
             return $this->runUnlocked($fresh ?: $source, $trigger, $actualTs, $baselineFinish);
         });
@@ -616,7 +637,10 @@ class ScheduleRerouteService
         ))->subDay();
         $windowEnd = $this->at(max($theoryFinish, $actualTs))->addDays(self::WINDOW_DAYS);
 
-        $this->roomOnly = in_array((int) $source->stage_code, self::SKIP_STAGES, true) ? (int) $source->resourceId : null;
+        // Lịch BT / sự kiện ở phòng cân: xét theo công đoạn của phòng (như runMaintenanceUnlocked), không theo stage_code 8 / 9
+        $scopeStage = self::isHoldStage($source->stage_code)
+            ? (int) DB::table('room')->where('id', $source->resourceId)->value('stage_code') : (int) $source->stage_code;
+        $this->roomOnly = in_array($scopeStage, self::SKIP_STAGES, true) ? (int) $source->resourceId : null;
         if ($this->roomOnly === 0) {
             return $this->emptyResult();
         }
@@ -857,7 +881,8 @@ class ScheduleRerouteService
         }
 
         // Lô cân (SKIP_STAGES) vẫn là lô gốc được: runUnlocked chỉ tịnh tuyến trong phòng của nó
-        if ((int) $source->stage_code === self::MAINTENANCE_STAGE) {
+        // Lịch BT / sự kiện đi đường riêng (rerouteOnMaintenance*, runMaintenanceUnlocked)
+        if (self::isHoldStage($source->stage_code)) {
             return null;
         }
 
@@ -1029,6 +1054,7 @@ class ScheduleRerouteService
                 'sp.code',
                 'sp.predecessor_code',
                 'sp.stage_code',
+                'sp.yields',
                 'sp.resourceId',
                 'sp.title',
                 'sp.finished',
@@ -1051,6 +1077,7 @@ class ScheduleRerouteService
 
         foreach ($rows as $r) {
             $stage = (int) $r->stage_code;
+            RoomOccupancyService::dropUnusedCleaning($r);
 
             $movable = (int) $r->finished === 0
                 && ! $r->actual_start
@@ -1077,7 +1104,7 @@ class ScheduleRerouteService
 
             // Lịch bảo trì đang giữ phòng (đã Nhận phòng, chưa Trả phòng lần cuối): phòng bận tới giờ dự kiến trả phòng,
             // và không lô nào được chồng lên khối này, kể cả chồng giờ có sẵn trên lịch lý thuyết (28/11/2026)
-            $held = $stage === self::MAINTENANCE_STAGE && self::isHeldMaintenance($r);
+            $held = self::isHeldMaintenance($r); // lịch BT hoặc sự kiện khác
             if ($held && $finish !== null) {
                 $finish = max($finish, self::maintenanceProjectedFinish($r));
             }
@@ -1828,9 +1855,10 @@ class ScheduleRerouteService
         $maintenance = (int) $source->stage_code === self::MAINTENANCE_STAGE;
         // Tiêu đề nhóm "<thiết bị> : - <từng thiết bị> ... Ngày tới hạn ..." → chỉ lấy phần trước dấu ':'
         $device = trim(Str::before(strip_tags(str_replace(['<br/>', '<br>'], ' ', (string) $source->title)), ':'));
-        $batch = $maintenance
+        $event = (int) $source->stage_code === RoomOccupancyService::EVENT_STAGE;
+        $batch = $maintenance || $event
             ? (in_array($trigger, [self::TRIGGER_MAINTENANCE_RECEIVE, self::TRIGGER_MAINTENANCE_OVERRUN], true) || ! $source->actual_end_clearning
-                ? 'BT ' : 'VS sau ') . $device
+                ? ($event ? 'Sự kiện ' : 'BT ') : ($event ? 'VS sau sự kiện ' : 'VS sau ')) . ($event ? trim((string) $source->title) : $device)
             : ($info->product_name ?? $source->title) . ($info && $info->batch ? ' - lô ' . $info->batch : '');
         $where = implode(', ', array_filter([$info->stage_name ?? null, ($info->room_code ?? null) ? 'phòng ' . $info->room_code : null]));
         $confirmedAt = Carbon::parse($source->finished_date ?? now())->format('H:i d/m/Y');
@@ -1839,7 +1867,10 @@ class ScheduleRerouteService
         if ($trigger === self::TRIGGER_MAINTENANCE_RECEIVE || $trigger === self::TRIGGER_MAINTENANCE_OVERRUN) {
             $received = Carbon::parse($source->actual_start)->format('H:i d/m/Y');
             $until = $this->at(Carbon::parse($source->end_clearning ?? $source->end)->getTimestamp() + $deltaSeconds)->format('H:i d/m/Y');
-            $text = ($trigger === self::TRIGGER_MAINTENANCE_RECEIVE ? self::MAINTENANCE_RECEIVE_REASON_PREFIX : self::MAINTENANCE_OVERRUN_REASON_PREFIX)
+            $prefix = $trigger === self::TRIGGER_MAINTENANCE_RECEIVE
+                ? ($event ? self::EVENT_RECEIVE_REASON_PREFIX : self::MAINTENANCE_RECEIVE_REASON_PREFIX)
+                : ($event ? self::EVENT_OVERRUN_REASON_PREFIX : self::MAINTENANCE_OVERRUN_REASON_PREFIX);
+            $text = $prefix
                 . ": {$batch}" . ($where !== '' ? " ({$where})" : '') . ", nhận phòng lúc {$received}, phòng bận tới {$until}"
                 . ($trigger === self::TRIGGER_MAINTENANCE_OVERRUN ? ', quét lúc ' . now()->format('H:i d/m/Y') : '');
 
@@ -1927,7 +1958,7 @@ class ScheduleRerouteService
             'stage' => 'công đoạn trước',
             'spread' => 'cùng phòng, giãn lô trùng giờ',
             'maintenance' => 'phòng đang bảo trì, đẩy ra sau giờ dự kiến trả phòng',
-            'held' => 'lô đang giữ phòng, đẩy ra sau giờ dự kiến trả phòng',
+            'held' => 'lô / sự kiện đang giữ phòng, đẩy ra sau giờ dự kiến trả phòng',
             default => 'cùng phòng',
         };
 

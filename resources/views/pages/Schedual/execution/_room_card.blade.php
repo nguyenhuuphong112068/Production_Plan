@@ -10,8 +10,11 @@
     $cleanWait = $st->state === $ROS::CLEAN_WAIT; // bảo trì xong, chờ nhận phòng vệ sinh
     $cleaning = $st->state === $ROS::CLEANING;    // đang vệ sinh sau bảo trì
     $maint = $plan && $plan->maintenance;
+    $event = $plan && $plan->event;       // Sự Kiện Khác (stage_code 9): giữ phòng như bảo trì, vệ sinh sau nếu có chọn
+    $notLot = $maint || $event;
+    $afterWhat = $event ? 'sự kiện' : 'bảo trì';
     // Phòng đôi gói đầu đang giữ nhiều lô sản xuất (room.max_parallel), khác phòng cân nhận chung nhiều lô
-    $multiLot = $busy && !$maint && $plans->count() > 1 && !in_array((int) $room->stage_code, $ROS::GROUP_STAGES, true);
+    $multiLot = $busy && !$notLot && $plans->count() > 1 && !in_array((int) $room->stage_code, $ROS::GROUP_STAGES, true);
     // Đóng Gói giữ nhiều lô chia thị trường (cùng plan_master.main_parkaging_id): Trả phòng chung 1 lần cho mọi lô
     $splitLots = $multiLot && (int) $room->stage_code === $ROS::SPLIT_STAGE
         && $plans->pluck('pack_group')->filter()->unique()->count() === 1 && $plans->every(fn($p) => $p->pack_group);
@@ -39,13 +42,13 @@
 
     if ($plan) {
         $markets = (int) $plan->stage_code === 7 ? $plans->pluck('market')->filter()->unique()->implode(', ') : '';
-        $title = $maint ? $plan->title : ($plan->product_name ?? $plan->title) . ($markets !== '' ? ' - ' . $markets : '');
+        $title = $notLot ? $plan->title : ($plan->product_name ?? $plan->title) . ($markets !== '' ? ' - ' . $markets : '');
     }
     if ($busy || $cleaning) {
         // Thời lượng theo lịch: lô sản xuất BĐ → hết vệ sinh (không có vệ sinh thì tới KT); bảo trì BĐ → KT bảo trì;
         // vệ sinh sau bảo trì BĐ → KT vệ sinh theo lịch
         $planStart = $cleaning ? $plans->min(fn($p) => $p->start_clearning ?? $p->end) : $plan->start;
-        $planEnd = $cleaning ? $plans->max('end_clearning') : ($maint ? $plans->max('end') : $plans->max(fn($p) => $p->end_clearning ?? $p->end));
+        $planEnd = $cleaning ? $plans->max('end_clearning') : ($notLot ? $plans->max('end') : $plans->max(fn($p) => $p->end_clearning ?? $p->end));
         $planned = $planStart && $planEnd ? max(0, (int) \Carbon\Carbon::parse($planStart)->diffInSeconds(\Carbon\Carbon::parse($planEnd), false)) : 0;
         $pct = $planned ? min(100, round($sinceSec / $planned * 100)) : 0;
     }
@@ -57,10 +60,12 @@
         'state'    => $st->state,
         'weighing' => in_array((int) $room->stage_code, $ROS::GROUP_STAGES, true),
         // Đóng Gói: thêm thị trường để phân biệt các lô chia thị trường (thường cùng số lô)
-        'plans'    => $plans->map(fn($p) => $p->label . ((int) $p->stage_code === 7 && $p->market && !$p->maintenance ? ' - ' . $p->market : ''))->values(),
+        'plans'    => $plans->map(fn($p) => $p->label . ((int) $p->stage_code === 7 && $p->market && !$p->not_lot ? ' - ' . $p->market : ''))->values(),
         'since'    => $st->since ? $fmt($st->since) : null,
         // Trạng thái sau khi Trả phòng (hộp xác nhận): bảo trì có vệ sinh → Chờ VS Sau BT
-        'after'    => $ROS::STATE_LABELS[$busy && $maint && $plans->every(fn($p) => $p->title_clearning) ? $ROS::CLEAN_WAIT : $ROS::READY],
+        'after'    => $busy && $notLot && $plans->every(fn($p) => $p->title_clearning)
+            ? ($event ? $ROS::EVENT_STATE_LABELS : $ROS::STATE_LABELS)[$ROS::CLEAN_WAIT] : $ROS::STATE_LABELS[$ROS::READY],
+        'event'    => (bool) $event,
         // Chỉ giữ lịch HC (không có vệ sinh): hộp Trả phòng hỏi có vệ sinh phòng sau HC không
         'hc_only'  => $busy && $plans->isNotEmpty() && $plans->every(fn($p) => $p->maintenance && $p->maintenance_type === 'HC' && !$p->title_clearning),
         // Phòng đôi gói đầu: còn chỗ nhận thêm lô cùng BTP; đang giữ nhiều lô thì Trả phòng chọn từng lô
@@ -108,12 +113,14 @@
                 <div class="exec-live">
                     @if (!$busy)
                         <div class="exec-live-label">
-                            <i class="fas fa-broom"></i> Vệ sinh sau bảo trì{{ $plan->title_clearning ? ' (' . $plan->title_clearning . ')' : '' }}
+                            <i class="fas fa-broom"></i> Vệ sinh sau {{ $afterWhat }}{{ $plan->title_clearning ? ' (' . $plan->title_clearning . ')' : '' }}
                         </div>
                     @endif
                     <div class="exec-live-product">
                         @if ($maint)
                             <i class="fas fa-tools"></i>
+                        @elseif ($event)
+                            <i class="fas fa-thumbtack"></i>
                         @endif
                         {{ $title }}
                         @if ($plan->is_val)
@@ -134,6 +141,8 @@
                                 </div>
                             @endforeach
                         </div>
+                    @elseif ($event)
+                        <div class="exec-live-batch">Sự kiện khác · {{ $plan->title_clearning ? 'có vệ sinh sau sự kiện' : 'không vệ sinh' }}</div>
                     @elseif ($plans->count() > 1)
                         <div class="exec-live-batch"><b>{{ $plans->count() }} lô</b> {{ $splitLots ? 'chia thị trường' : ($multiLot ? 'gói đầu' : 'cân chung') }} · {{ $plan->intermediate_code }}</div>
                         <div class="exec-group">
@@ -153,12 +162,12 @@
 
                     @if ($cleanWait)
                         <div class="exec-live-foot">
-                            <span>Kết thúc bảo trì <b>{{ $fmt($st->since) }}</b> · chờ <b class="js-since" data-since="{{ $iso($st->since) }}"></b></span>
+                            <span>Kết thúc {{ $afterWhat }} <b>{{ $fmt($st->since) }}</b> · chờ <b class="js-since" data-since="{{ $iso($st->since) }}"></b></span>
                         </div>
                     @else
                     <div class="exec-live-stats">
                         <div class="exec-live-stat">
-                            <div class="exec-live-label" title="Tính từ lúc nhận phòng">{{ $cleaning ? 'Thời gian vệ sinh' : ($maint ? 'Thời gian bảo trì' : 'Thời gian sử dụng phòng') }}</div>
+                            <div class="exec-live-label" title="Tính từ lúc nhận phòng">{{ $cleaning ? 'Thời gian vệ sinh' : ($notLot ? 'Thời gian ' . $afterWhat : 'Thời gian sử dụng phòng') }}</div>
                             <div class="exec-live-big {{ $sinceSec >= 86400 ? 'long' : '' }} js-clock"
                                 data-since="{{ $iso($st->since) }}" data-base="0" data-planned="{{ $planned }}">{{ $clock($sinceSec) }}</div>
                             {{-- So với thời lượng giữ phòng theo lịch; cùng quy tắc với JS clocks() --}}
@@ -221,7 +230,7 @@
                 $undoLeft = $undo ? (int) now()->diffInSeconds($undo->until, false) : 0;
                 $canUndo = $undoLeft > 0 && user_has_permission($uid, $undo->permission, 'boolean');
                 // Đổi sản phẩm: phòng Bận với lô sản xuất (không phải bảo trì), chỉ Leader trở lên
-                $canChange = $busy && !$maint && !$multiLot && $plans->every(fn($p) => !$p->actual_end) && \App\Http\Controllers\Pages\Schedual\ProductionExecutionController::canChangeProduct();
+                $canChange = $busy && !$notLot && !$multiLot && $plans->every(fn($p) => !$p->actual_end) && \App\Http\Controllers\Pages\Schedual\ProductionExecutionController::canChangeProduct();
             @endphp
             @if ($canChange || ((($st->overlap ?? false) || ($st->split ?? 0)) && $canReceive) || (($busy || $cleaning) && $canRelease) || ($cleanWait && $canReceiveCleaning) || (!$busy && !$cleaning && !$cleanWait && $canReceive) || $canUndo)
                 <div class="exec-room-actions">
@@ -240,7 +249,7 @@
                     @elseif ($cleanWait)
                         @if ($canReceiveCleaning)
                             <button type="button" class="btn btn-exec btn-exec-clean js-act" data-act="receive_cleaning">
-                                <i class="fas fa-broom"></i> Nhận phòng vệ sinh sau BT
+                                <i class="fas fa-broom"></i> Nhận phòng vệ sinh sau {{ $event ? 'sự kiện' : 'BT' }}
                             </button>
                         @endif
                     @elseif ($canReceive)

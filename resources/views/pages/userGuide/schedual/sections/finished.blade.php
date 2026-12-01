@@ -1,12 +1,18 @@
 <p>
     Xác nhận lô đã hoàn thành ở từng công đoạn, kèm thời gian thực tế, sản lượng và số thùng. Chọn công đoạn ở ô lọc (Cân NL, Cân
-    NL Khác / Xử lý Bao Bì, Pha Chế, Trộn Hoàn Tất, Định Hình, Bao Phim, Đóng Gói), chọn khoảng ngày bằng « ».
+    NL Khác / Xử lý Bao Bì, Pha Chế, Trộn Hoàn Tất, Định Hình, Bao Phim, Đóng Gói).
+</p>
+<p>
+    Trang <b>chỉ hiện lô đã Nhận phòng</b>. Lô chưa hiện trong danh sách thì <b>Nhận phòng</b> trước ở trang
+    <a href="#thuc-thi-san-xuat">Thực Thi Sản Xuất</a>, rồi tải lại trang này.
+    <b>Sự kiện khác</b> (công đoạn 9) không có ở trang này: Trả phòng lần cuối tự xác nhận hoàn thành.
 </p>
 @include('pages.userGuide.shared.shot', ['src' => 'img/userGuide/schedual/xac-nhan-hoan-thanh.png', 'caption' => 'Màn hình Lịch Sản Xuất › Xác Nhận Hoàn Thành'])
 
 <h3>Trên mỗi dòng lô</h3>
 @include('pages.userGuide.shared.fields', ['fields' => [
-    ['Phòng Sản Xuất', true, 'Phòng thực tế đã chạy (đổi được nếu chạy khác phòng lịch).'],
+    ['Số lô', false, 'Ở công đoạn Cân NL nhập được <b>số lô thực tế</b> (chữ đỏ) tới khi bấm ✓ lần đầu. Các công đoạn khác chỉ hiển thị.'],
+    ['Phòng Sản Xuất', true, 'Phòng đã Nhận phòng (chỉ hiển thị, không đổi được).'],
     ['Thời gian sản xuất', true, 'Ba ô có nhãn màu ở đầu: <b>Nhận phòng</b> (xanh dương, mặc định lấy giờ Nhận phòng), <b>BĐCM</b> (xanh lá, lúc bắt đầu tạo ra sản lượng), <b>Kết thúc ca/lô</b> (cam, hết ca / hết ngày làm việc / kết lô). Rê chuột vào nhãn để xem giải thích. Ô nền xám có <i class="fas fa-lock"></i> là đã khoá (giờ đã ghi ở trang Thực Thi Sản Xuất hoặc lô chưa sắp lịch).'],
     ['Sản Lượng Thực Tế', true, 'Sản lượng của lô ở công đoạn này.'],
     ['Số Thùng', false, ''],
