@@ -341,7 +341,9 @@
 
                         {{-- Chưa có lịch lý thuyết (chưa sắp lịch) thì khóa toàn bộ dòng, trừ Cân NL / Cân NL Khác (stage 1, 2) --}}
                         @php
+                            // Lô đã ✓ nhưng mất lịch lý thuyết / phòng về sau (lost_schedule) thì không khóa: xác nhận tiếp được
                             $unscheduled =
+                                !$data->lost_schedule &&
                                 !in_array((int) $data->stage_code, [1, 2], true) &&
                                 (empty($data->start) || empty($data->resourceId));
                             $locked = $unscheduled ? 'disabled' : '';
@@ -411,7 +413,7 @@
 
 
                             <td>
-                                @if ($data->actual_start)
+                                @if ($data->actual_start && !($data->lost_schedule && !$data->resourceId))
                                     <span>
                                         {{ $data->room_name . ' - ' . $data->room_code }}
                                     </span>
@@ -421,7 +423,7 @@
                                         <option value="">-- Phòng Sản Xuất --</option>
                                         @foreach ($room_stages as $room_stage)
                                             <option value="{{ $room_stage->id }}"
-                                                {{ ($data->resourceId ?? null) == $room_stage->id ? 'selected' : '' }}>
+                                                {{ ($data->resourceId ?? $data->suggest_room) == $room_stage->id ? 'selected' : '' }}>
                                                 {{ $room_stage->code . ' - ' . $room_stage->name }}</option>
                                         @endforeach
                                     </select>

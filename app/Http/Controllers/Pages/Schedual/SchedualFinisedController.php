@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages\Schedual;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Pages\AuditTrail\AuditTrialController;
 use App\Services\SchedulingLock;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -118,6 +119,11 @@ class SchedualFinisedController extends Controller
 
                 foreach ($datas as $data) {
                         $data->need_confirm = !$data->finished && $data->end && $data->end < $now;
+                        $data->lost_schedule = self::lostSchedule($data);
+                }
+                $suggestRooms = $this->suggestedRooms($datas->filter(fn($d) => $d->lost_schedule && !$d->resourceId));
+                foreach ($datas as $data) {
+                        $data->suggest_room = $suggestRooms[$data->id] ?? null;
                 }
 
                 //dd ($datas);
@@ -170,6 +176,44 @@ class SchedualFinisedController extends Controller
                         //'quarantine_room' => $quarantine_room
 
                 ]);
+        }
+
+        /**
+         * Lô đã xác nhận sản xuất (✓, finished = 1) nhưng mất lịch lý thuyết / phòng do Xoá lịch về sau (lỗi cũ trước 13/10/2026):
+         * vẫn mở để xác nhận tiếp (user yêu cầu 01/12/2026), thiếu phòng thì chọn lại. Công đoạn cân (1, 2) vốn không bị khóa.
+         * Lô chưa ✓ mà chưa sắp lịch vẫn khóa như cũ.
+         */
+        private static function lostSchedule(object $plan): bool
+        {
+                return in_array((int) $plan->stage_code, [3, 4, 5, 6, 7], true)
+                        && (int) $plan->finished === 1 && $plan->actual_start
+                        && (!$plan->start || !$plan->resourceId);
+        }
+
+        /**
+         * Phòng gợi ý cho lô mất phòng: phòng ở phiên bản lịch gần nhất trước lúc bấm ✓ (không có thì phiên bản cuối cùng).
+         *
+         * @return array<int, int> stage_plan id => room id
+         */
+        private function suggestedRooms($plans): array
+        {
+                if ($plans->isEmpty()) {
+                        return [];
+                }
+
+                $history = DB::table('stage_plan_history')
+                        ->whereIn('stage_plan_id', $plans->pluck('id')->all())
+                        ->whereNotNull('resourceId')
+                        ->orderBy('id')
+                        ->get(['stage_plan_id', 'resourceId', 'schedualed_at'])
+                        ->groupBy('stage_plan_id');
+
+                return $plans->mapWithKeys(function ($p) use ($history) {
+                        $rows = $history->get($p->id, collect());
+                        $row = $rows->filter(fn($h) => $h->schedualed_at && $h->schedualed_at <= $p->finished_date)->last() ?? $rows->last();
+
+                        return [$p->id => $row ? (int) $row->resourceId : null];
+                })->filter()->all();
         }
 
         /**
@@ -272,7 +316,8 @@ class SchedualFinisedController extends Controller
                 =============================== */
 
                 $current = DB::table('stage_plan')->where('id', $request->id)
-                        ->first(['stage_code', 'resourceId', 'actual_start', 'actual_end', 'actual_end_clearning']);
+                        ->first(['stage_code', 'deparment_code', 'finished', 'start', 'resourceId', 'actual_start', 'actual_end', 'actual_end_clearning']);
+                $lostSchedule = $current && self::lostSchedule($current);
                 $lockedEndCleaning = false;
                 if ($current) {
                         if ($current->actual_start) {
@@ -349,9 +394,15 @@ class SchedualFinisedController extends Controller
                         return response()->json(['message' => '❌ Chọn Phòng Sản Xuất!'], 422);
 
                 // Lô chưa có lịch lý thuyết (chưa sắp lịch) thì không được xác nhận hoàn thành, trừ Cân NL / Cân NL Khác (stage 1, 2)
+                // và trừ lô đã ✓ mà mất lịch lý thuyết / phòng về sau (lostSchedule): được xác nhận tiếp
                 $plan = DB::table('stage_plan')->where('id', $request->id)->first(['stage_code', 'start', 'resourceId']);
-                if (!$plan || (!in_array((int) $plan->stage_code, [1, 2], true) && (!$plan->start || !$plan->resourceId)))
+                if (!$plan || (!$lostSchedule && !in_array((int) $plan->stage_code, [1, 2], true) && (!$plan->start || !$plan->resourceId)))
                         return response()->json(['message' => '❌ Không được xác nhận hoàn thành do chưa sắp lịch'], 422);
+
+                // Lô mất phòng: phòng chọn lại phải là phòng của đúng phân xưởng + công đoạn
+                if ($lostSchedule && !$current->resourceId && !DB::table('room')->where('id', $request->resourceId)->where('active', 1)
+                        ->where('deparment_code', $current->deparment_code)->where('stage_code', $current->stage_code)->exists())
+                        return response()->json(['message' => '❌ Phòng sản xuất không thuộc phân xưởng / công đoạn của lô'], 422);
 
                 /* ===============================
                 2.5 VALIDATE TRÙNG GIỜ (OVERLAP) - CHẶN LƯU NẾU TRÙNG
@@ -474,7 +525,9 @@ class SchedualFinisedController extends Controller
                         $actualStartYield,
                         $yields_batch_qty,
                         $stage_code,
-                        $newYield
+                        $newYield,
+                        $lostSchedule,
+                        $current
                 ) {
                         /* ===============================
                         1. LẤY TỔNG YIELD TRƯỚC ĐÓ
@@ -501,6 +554,11 @@ class SchedualFinisedController extends Controller
                                 $updateData['actual_end_clearning']   = $actualEndCleaning;
                         }
 
+                        // Lô mất lịch chỉ xác nhận vệ sinh (BĐCM = Kết thúc, không ghi thêm sản lượng): giữ nguyên sản lượng đã ghi
+                        if ($lostSchedule && !$actualStartYield) {
+                                unset($updateData['yields'], $updateData['yields_batch_qty']);
+                        }
+
                         if ((int)$stage_code <= 2) {
                                 $updateData['quarantine_room_code'] = 'W14';
                         }
@@ -509,6 +567,13 @@ class SchedualFinisedController extends Controller
                                 ->where('id', $request->id)
                                 ->update($updateData);
 
+
+                        if ($lostSchedule) {
+                                AuditTrialController::log('Xác nhận lô mất lịch lý thuyết', 'stage_plan', $request->id,
+                                        'Phòng ' . ($current->resourceId ?: 'NULL'),
+                                        'Phòng ' . $request->resourceId . ' · ' . ($request->actionType === 'finised'
+                                                ? 'VS ' . $actualStartCleaning . ' → ' . $actualEndCleaning : 'ghi nhận sản xuất'));
+                        }
 
                         // mới
                         if ($request->actionType != 'finised' || !empty($actualStartYield)) {

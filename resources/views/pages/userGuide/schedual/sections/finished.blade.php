@@ -12,13 +12,19 @@
 <h3>Trên mỗi dòng lô</h3>
 @include('pages.userGuide.shared.fields', ['fields' => [
     ['Số lô', false, 'Ở công đoạn Cân NL nhập được <b>số lô thực tế</b> (chữ đỏ) tới khi bấm ✓ lần đầu. Các công đoạn khác chỉ hiển thị.'],
-    ['Phòng Sản Xuất', true, 'Phòng đã Nhận phòng (chỉ hiển thị, không đổi được).'],
+    ['Phòng Sản Xuất', true, 'Phòng đã Nhận phòng (chỉ hiển thị, không đổi được). Riêng lô mất lịch lý thuyết và mất phòng thì chọn lại được.'],
     ['Thời gian sản xuất', true, 'Ba ô có nhãn màu ở đầu: <b>Nhận phòng</b> (xanh dương, mặc định lấy giờ Nhận phòng), <b>BĐCM</b> (xanh lá, lúc bắt đầu tạo ra sản lượng), <b>Kết thúc ca/lô</b> (cam, hết ca / hết ngày làm việc / kết lô). Rê chuột vào nhãn để xem giải thích. Ô nền xám có <i class="fas fa-lock"></i> là đã khoá (giờ đã ghi ở trang Thực Thi Sản Xuất hoặc lô chưa sắp lịch).'],
     ['Sản Lượng Thực Tế', true, 'Sản lượng của lô ở công đoạn này.'],
     ['Số Thùng', false, ''],
     ['Ghi Chú', false, ''],
     ['Thời gian vệ sinh', false, '<b>BĐVS</b> (xanh ngọc, lúc bắt đầu vệ sinh) và <b>Trả phòng</b> (tím). Trả phòng = lúc Trả phòng ở trang Thực Thi Sản Xuất (chỉ hiển thị, không sửa).'],
 ]])
+
+<h3>Lô mất lịch lý thuyết</h3>
+<p>Lô công đoạn Pha Chế → Đóng Gói <b>đã ghi nhận sản xuất</b> (<i class="fas fa-check"></i>) nhưng lịch lý thuyết hoặc phòng bị xoá về
+    sau vẫn xác nhận tiếp được: kiểm tra <b>Phòng Sản Xuất</b> (phần mềm chọn sẵn phòng trong
+    lịch sử lịch), nhập <b>BĐVS</b> và <b>Trả phòng</b> rồi bấm <b>Ghi Nhận Toàn Bộ</b>. Để <b>BĐCM</b> bằng <b>Kết thúc ca/lô</b> thì sản
+    lượng đã ghi giữ nguyên. Lô chưa ghi nhận sản xuất mà chưa sắp lịch vẫn bị khoá (nhãn đỏ).</p>
 
 <h3>Hai nút xác nhận</h3>
 <ul>
