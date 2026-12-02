@@ -71,6 +71,11 @@
         // Phòng đôi gói đầu: còn chỗ nhận thêm lô cùng BTP; đang giữ nhiều lô thì Trả phòng chọn từng lô
         'overlap'  => (bool) ($st->overlap ?? false),
         'btp'      => $plan->intermediate_code ?? null,
+        // Gói đầu: khoá N ký tự đầu tên sản phẩm của các lô đang giữ (lô nhận thêm cùng BTP hoặc trùng khoá tên với mọi lô)
+        'held_btp' => $plans->pluck('intermediate_code')->values(),
+        'held_name_key' => $plans->map(fn($p) => $ROS::overlapNameKey($p->product_name ?? null))->values(),
+        'name_prefix' => $ROS::OVERLAP_NAME_PREFIX,
+        'name_label' => $plan->product_name ?? null,
         // Đóng Gói: số lô chia thị trường còn nhận thêm được; đang giữ nhiều lô chia thì Trả phòng ghi chung cho mọi lô
         'split'    => (int) ($st->split ?? 0),
         'split_lots' => $splitLots,
@@ -259,7 +264,7 @@
                     @endif
                     @if (($st->overlap ?? false) && $canReceive)
                         <button type="button" class="btn btn-exec btn-exec-go js-act" data-act="overlap"
-                            title="Phòng đôi: nhận thêm 1 lô cùng mã BTP {{ $plan->intermediate_code }} khi lô đang chạy chưa trả phòng">
+                            title="Phòng đôi: nhận thêm 1 lô cùng mã BTP {{ $plan->intermediate_code }} hoặc tên sản phẩm trùng {{ $ROS::OVERLAP_NAME_PREFIX }} ký tự đầu khi lô đang chạy chưa trả phòng">
                             <i class="fas fa-layer-group"></i> Nhận lô gói đầu
                         </button>
                     @endif

@@ -619,6 +619,29 @@ class RoomOccupancyService
             && $plans->count() < (int) $room->max_parallel;
     }
 
+    // Gói đầu (02/12/2026): ngoài cùng mã BTP, lô có tên sản phẩm (tên BTP) trùng nhau N ký tự đầu cũng nhận chồng được,
+    // vd Optifen® 400 và Optifen® 600. So không phân biệt hoa thường; tên ngắn hơn N ký tự thì chỉ xét mã BTP.
+    const OVERLAP_NAME_PREFIX = 7;
+
+    /** Khoá so tên của lô gói đầu: N ký tự đầu tên sản phẩm (chữ thường), null nếu tên ngắn hơn N ký tự */
+    public static function overlapNameKey(?string $name): ?string
+    {
+        $name = mb_strtolower(trim((string) $name));
+
+        return mb_strlen($name) >= self::OVERLAP_NAME_PREFIX ? mb_substr($name, 0, self::OVERLAP_NAME_PREFIX) : null;
+    }
+
+    /** 2 lô (dòng planDetails) nhận chung phòng đôi gói đầu được: cùng mã BTP, hoặc tên sản phẩm trùng N ký tự đầu */
+    private static function overlapMatches(object $a, object $b): bool
+    {
+        if ($a->intermediate_code && $a->intermediate_code === $b->intermediate_code) {
+            return true;
+        }
+        $key = self::overlapNameKey($a->product_name ?? null);
+
+        return $key !== null && $key === self::overlapNameKey($b->product_name ?? null);
+    }
+
     // Công đoạn được nhận thêm lô chia thị trường (cùng plan_master.main_parkaging_id) khi phòng đang Bận
     const SPLIT_STAGE = 7;
 
@@ -893,6 +916,7 @@ class RoomOccupancyService
                 }
             }
             // Phòng Bận chỉ nhận thêm được lô gói đầu ở phòng đôi (room.max_parallel): 1 lô, cùng mã BTP với lô đang giữ
+            // hoặc tên sản phẩm trùng OVERLAP_NAME_PREFIX ký tự đầu
             $overlap = $state === self::BUSY && !$split;
             if ($overlap) {
                 if (!self::canOverlap($room, $state, $held)) {
@@ -910,14 +934,11 @@ class RoomOccupancyService
                 throw new ProductionExecutionException('❌ Lô / lịch không hợp lệ, đã hoàn thành hoặc đã được nhận phòng', 409);
             }
             if ($overlap) {
-                $btp = DB::table('stage_plan as sp')
-                    ->join('finished_product_category as fpc', 'sp.product_caterogy_id', '=', 'fpc.id')
-                    ->whereIn('sp.id', array_merge($stagePlanIds, $held->pluck('id')->all()))
-                    ->distinct()
-                    ->count('fpc.intermediate_code');
-                if ($btp > 1) {
-                    throw new ProductionExecutionException('❌ Gói đầu: lô nhận thêm phải cùng mã bán thành phẩm (BTP) với lô đang giữ phòng ('
-                        . $held->pluck('intermediate_code')->filter()->unique()->implode(', ') . ')');
+                $new = $this->planDetails($stagePlanIds)->first();
+                if (!$new || !$held->every(fn($h) => self::overlapMatches($new, $h))) {
+                    throw new ProductionExecutionException('❌ Gói đầu: lô nhận thêm phải cùng mã bán thành phẩm (BTP) hoặc tên sản phẩm trùng '
+                        . self::OVERLAP_NAME_PREFIX . ' ký tự đầu với lô đang giữ phòng ('
+                        . $held->map(fn($h) => trim(($h->product_name ?? '') . ' · ' . ($h->intermediate_code ?? ''), ' ·'))->unique()->implode(', ') . ')');
                 }
             }
             // Lịch bảo trì / sự kiện: cùng cách giữ phòng và tịnh tuyến (NOT_LOT_STAGES)

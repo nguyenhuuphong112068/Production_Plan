@@ -150,7 +150,7 @@
                     '<br><i class="far fa-clock"></i> Giờ nhận phòng ghi theo giờ hệ thống lúc bấm nút · bây giờ <b class="js-now"></b>' +
                     '<br><i class="fas fa-sign-out-alt"></i> Trả phòng sẽ ghi chung giờ trả phòng cho mọi lô đang giữ' :
                     overlap ?
-                    '<i class="fas fa-layer-group"></i> Đang giữ: <b>' + ctx.plans.map(esc).join(', ') + '</b> · chỉ nhận lô cùng mã BTP <b>' + esc(ctx.btp || '') + '</b>' +
+                    '<i class="fas fa-layer-group"></i> Đang giữ: <b>' + ctx.plans.map(esc).join(', ') + '</b> · chỉ nhận lô ' + overlapRule() +
                     '<br><i class="far fa-clock"></i> Giờ nhận phòng ghi theo giờ hệ thống lúc bấm nút · bây giờ <b class="js-now"></b>' :
                     '<i class="far fa-clock"></i> Thời gian nhận phòng ghi theo giờ hệ thống lúc bấm nút · bây giờ <b class="js-now"></b>');
                 setReceiveMode('production');
@@ -202,6 +202,13 @@
                 });
             }
 
+            // Gói đầu (phòng đôi): lô nhận thêm phải hợp với MỌI lô đang giữ - cùng mã BTP, hoặc tên sản phẩm trùng
+            // ctx.name_prefix ký tự đầu (khoá tính ở server: RoomOccupancyService::overlapNameKey), vd Optifen® 400 / 600
+            const overlapOk = p => (ctx.held_btp || []).every((btp, i) => (btp && p.btp === btp) ||
+                (p.name_key && p.name_key === (ctx.held_name_key || [])[i]));
+            const overlapRule = () => 'cùng mã BTP <b>' + esc(ctx.btp || '') + '</b>' + (ctx.name_label ?
+                ' hoặc tên trùng ' + (ctx.name_prefix || 7) + ' ký tự đầu với <b>' + esc(ctx.name_label) + '</b>' : '');
+
             // Mã BTP của các lô đang chọn (phòng cân chỉ nhận chung các lô cùng BTP)
             const selectedBtp = () => {
                 const first = plans.find(x => x.id === selected[0]);
@@ -229,7 +236,7 @@
                 $('#execPlanHint').html(receiveMode === 'event' ? 'Chọn <b>1</b> sự kiện khác đã sắp lịch vào phòng.' : splitting ?
                     (selected.length > 1 ? `Đã chọn <b>${selected.length}</b> lô chia thị trường` :
                         'Chia thị trường: chọn được 1 hay nhiều lô cùng nhóm chia lô với lô đang giữ phòng.') : overlapping ?
-                    `Gói đầu: chỉ chọn được <b>1</b> lô cùng mã BTP <b>${esc(ctx.btp || '')}</b> với lô đang giữ phòng.` : maintList() ?
+                    `Gói đầu: chỉ chọn được <b>1</b> lô ${overlapRule()} với lô đang giữ phòng.` : maintList() ?
                     (selected.length > 1 ? `Đã chọn <b>${selected.length}</b> thiết bị` :
                         'Chọn được nhiều thiết bị; thiết bị cùng nhóm lịch được chọn theo nhau (bỏ chọn được).') :
                     ctx.weighing ?
@@ -238,7 +245,7 @@
                 $('#execPlanList').html(rows.map(p => {
                     const on = selected.includes(p.id);
                     // Không chọn chung lịch bảo trì với lô sản xuất; phòng cân không chọn chung lô khác BTP
-                    const off = overlapping ? (p.maintenance || p.btp !== ctx.btp) : multi() && selected.length && !on &&
+                    const off = overlapping ? (p.maintenance || !overlapOk(p)) : multi() && selected.length && !on &&
                         (selectedMaint() ? !p.maintenance : (p.maintenance || p.btp !== btp));
                     const same = multi() && sameCount(p.plan_key) > 1 ? (p.maintenance ?
                         `<span class="exec-plan-same" title="Cùng nhóm lịch bảo trì">${sameCount(p.plan_key)} thiết bị cùng lịch</span>` :

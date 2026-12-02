@@ -180,6 +180,8 @@ class ProductionExecutionController extends Controller
                         'batch'       => $p->batch,
                         'codes'       => trim(($p->intermediate_code ?? '') . ' / ' . ($p->finished_product_code ?? ''), ' /'),
                         'btp'         => $p->intermediate_code,
+                        // Gói đầu: tên trùng N ký tự đầu với lô đang giữ phòng cũng nhận chồng được (khác mã BTP)
+                        'name_key'    => $p->not_lot ? null : RoomOccupancyService::overlapNameKey($p->product_name),
                         // Chọn theo nhau: Cân NL - lô cùng lịch lý thuyết + cùng BTP; bảo trì - thiết bị cùng nhóm lịch
                         'plan_key'    => !$p->start || $p->event ? null : ($p->maintenance
                                 ? 'M|' . $p->start . '|' . $p->end . '|' . $p->title

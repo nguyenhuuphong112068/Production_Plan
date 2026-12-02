@@ -45,7 +45,8 @@
         nhận phòng cũ, lô cũ trở về chưa nhận phòng. Không đổi được khi phòng giữ lịch bảo trì, sự kiện khác hoặc lô đã được xác nhận
         ở trang Xác nhận hoàn thành.</li>
     <li>Phòng đôi làm chiến dịch gói đầu (S3, S7+S8, S10+S11 — đặt ở Dữ Liệu Gốc → Phòng Sản Xuất, ô <b>Số lô giữ phòng cùng lúc</b>):
-        phòng đang Bận với 1 lô có thêm nút <b>Nhận lô gói đầu</b>, chỉ chọn được <b>1 lô cùng mã BTP</b>, tối đa <b>2 lô</b> cùng lúc.
+        phòng đang Bận với 1 lô có thêm nút <b>Nhận lô gói đầu</b>, chỉ chọn được <b>1 lô cùng mã BTP</b> hoặc <b>tên sản phẩm trùng 7 ký tự đầu</b>
+        (vd đang giữ Optifen® 400 thì nhận thêm được Optifen® 600; không phân biệt hoa thường), tối đa <b>2 lô</b> cùng lúc.
         Khi giữ 2 lô, <b>Trả phòng</b> hỏi trả lô nào (mặc định lô nhận trước), phòng vẫn Bận với lô còn lại; trả lô cuối thì về
         Sẵn Sàng. Phòng giữ 2 lô thì không Đổi sản phẩm được — dùng Hoàn tác hoặc Trả phòng lô nhầm.</li>
     <li>Đóng Gói lô chia thị trường (1 lô chia nhiều thị trường ở Kế Hoạch Sản Xuất): sau khi Nhận phòng 1 lô, nếu còn lô cùng
