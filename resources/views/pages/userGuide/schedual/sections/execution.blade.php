@@ -44,11 +44,14 @@
     <li>Nhận nhầm lô: <b>Leader trở lên</b> bấm <b>Đổi sản phẩm</b> trên thẻ phòng đang bận, chọn lô đúng. Lô mới giữ nguyên giờ
         nhận phòng cũ, lô cũ trở về chưa nhận phòng. Không đổi được khi phòng giữ lịch bảo trì, sự kiện khác hoặc lô đã được xác nhận
         ở trang Xác nhận hoàn thành.</li>
-    <li>Phòng đôi làm chiến dịch gói đầu (S3, S7+S8, S10+S11 — đặt ở Dữ Liệu Gốc → Phòng Sản Xuất, ô <b>Số lô giữ phòng cùng lúc</b>):
-        phòng đang Bận với 1 lô có thêm nút <b>Nhận lô gói đầu</b>, chỉ chọn được <b>1 lô cùng mã BTP</b> hoặc <b>tên sản phẩm trùng 7 ký tự đầu</b>
-        (vd đang giữ Optifen® 400 thì nhận thêm được Optifen® 600; không phân biệt hoa thường), tối đa <b>2 lô</b> cùng lúc.
-        Khi giữ 2 lô, <b>Trả phòng</b> hỏi trả lô nào (mặc định lô nhận trước), phòng vẫn Bận với lô còn lại; trả lô cuối thì về
-        Sẵn Sàng. Phòng giữ 2 lô thì không Đổi sản phẩm được — dùng Hoàn tác hoặc Trả phòng lô nhầm.</li>
+    <li>Phòng làm chiến dịch gói đầu (đặt ở Dữ Liệu Gốc → Phòng Sản Xuất, ô <b>Số lô giữ phòng cùng lúc</b>: phòng đôi S3, S7+S8,
+        S10+S11 tối đa <b>2 lô</b>; phòng cân LT2 <b>không giới hạn</b> số lô):
+        phòng đang Bận với lô sản xuất có thêm nút <b>Nhận lô gói đầu</b>, chỉ chọn được lô <b>cùng mã BTP</b> hoặc <b>tên sản phẩm trùng 7 ký tự đầu</b>
+        với mọi lô đang giữ (vd đang giữ Optifen® 400 thì nhận thêm được Optifen® 600; không phân biệt hoa thường). Phòng thường mỗi lần
+        nhận thêm <b>1 lô</b>; phòng cân (LT2) mỗi lần chọn được nhiều lô cùng mã BTP.
+        Khi giữ lô nhận ở nhiều lượt, <b>Trả phòng</b> hỏi trả lô nào (mặc định lô nhận trước; các lô cân chung cùng một lượt được trả
+        chung), phòng vẫn Bận với lô còn lại; trả lượt cuối thì về Sẵn Sàng. Phòng đang giữ lô gói đầu nhận ở nhiều lượt thì không
+        Đổi sản phẩm được — dùng Hoàn tác hoặc Trả phòng lô nhầm.</li>
     <li>Đóng Gói lô chia thị trường (1 lô chia nhiều thị trường ở Kế Hoạch Sản Xuất): sau khi Nhận phòng 1 lô, nếu còn lô cùng
         nhóm chia đã sắp lịch vào phòng đó thì thẻ có nút <b>Nhận lô chia TT (n)</b> — nhận thêm 1 hay nhiều lô mà <b>không cần
         Trả phòng</b>. Cỡ lô của mỗi dòng là số lượng phần chia cho thị trường đó (không phải cỡ lô gốc).

@@ -106,14 +106,16 @@
                 @enderror
             </div>
 
-            {{-- Phòng đôi gói đầu --}}
+            {{-- Phòng gói đầu: 1 / 2 / không giới hạn (RoomOccupancyService::PARALLEL_OPTIONS) --}}
             <div class="form-group">
                 <label for="max_parallel">Số lô giữ phòng cùng lúc (gói đầu)</label>
                 <select class="form-control" name="max_parallel">
-                    <option value="1">1 lô (bình thường)</option>
-                    <option value="2">2 lô (phòng đôi, cho nhận lô gói đầu cùng mã BTP)</option>
+                    @foreach (\App\Services\RoomOccupancyService::PARALLEL_OPTIONS as $value => $label)
+                        <option value="{{ $value }}">{{ $label }}</option>
+                    @endforeach
                 </select>
-                <small class="text-muted">Trang Thực Thi Sản Xuất: phòng đang Bận với 1 lô vẫn được Nhận lô gói đầu, mỗi lô Trả phòng riêng.</small>
+                <small class="text-muted">Trang Thực Thi Sản Xuất: phòng đang Bận vẫn được Nhận lô gói đầu (cùng mã BTP hoặc tên sản phẩm trùng
+                    {{ \App\Services\RoomOccupancyService::OVERLAP_NAME_PREFIX }} ký tự đầu), mỗi lượt nhận Trả phòng riêng.</small>
             </div>
 
             {{-- Stage_groups --}}

@@ -571,8 +571,10 @@ class RoomOccupancyService
 
     /**
      * Các lô đang giữ phòng: đã nhận phòng (actual_start), chưa trả phòng, nhận sau lần trả phòng gần nhất.
-     * Phòng đôi gói đầu (room.max_parallel = n > 1): lô 1 trả phòng khi lô 2 còn chạy nên không lọc theo lần trả phòng gần
-     * nhất; lô chỉ bị coi là bỏ quên khi đã có từ n lô nhận phòng SAU nó được trả phòng.
+     * Phòng gói đầu (room.max_parallel = n > 1): lô 1 trả phòng khi lô 2 còn chạy nên không lọc lô sản xuất theo lần trả
+     * phòng gần nhất; lô chỉ bị coi là bỏ quên khi đã có từ n lô nhận phòng SAU nó được trả phòng (n = PARALLEL_UNLIMITED
+     * thì coi như không bao giờ). Lịch bảo trì / sự kiện khác không nhận gói đầu nên vẫn lọc theo lần trả phòng gần nhất
+     * (03/12/2026: LT2 có lịch BT 14/10 quên trả phòng vệ sinh, đổi sang không giới hạn thì hiện lại).
      */
     private function openPlans(array $roomIds, array $released): Collection
     {
@@ -583,7 +585,7 @@ class RoomOccupancyService
             ->whereRaw('(' . self::RELEASE_SQL . ') IS NULL')
             ->orderBy('actual_start')
             ->orderBy('id')
-            ->get(['id', 'resourceId', 'actual_start']);
+            ->get(['id', 'resourceId', 'stage_code', 'actual_start']);
 
         $parallel = $open->isEmpty() ? collect() : DB::table('room')
             ->whereIn('id', $open->pluck('resourceId')->unique()->values()->all())
@@ -600,7 +602,8 @@ class RoomOccupancyService
 
         return $open
             ->filter(function ($p) use ($released, $parallel, $closed) {
-                if ($n = (int) ($parallel[$p->resourceId] ?? 0)) {
+                $n = (int) ($parallel[$p->resourceId] ?? 0);
+                if ($n && !in_array((int) $p->stage_code, self::NOT_LOT_STAGES, true)) {
                     return $closed->get($p->resourceId, collect())->where('actual_start', '>', $p->actual_start)->count() < $n;
                 }
                 return !isset($released[$p->resourceId]) || $p->actual_start >= $released[$p->resourceId];
@@ -608,15 +611,40 @@ class RoomOccupancyService
             ->groupBy('resourceId');
     }
 
-    /** Phòng đôi gói đầu đang Bận chỉ với lô sản xuất (không phải phòng cân), còn chỗ nhận thêm lô */
+    // room.max_parallel = giá trị này: phòng nhận lô gói đầu không giới hạn số lô (LT2, user yêu cầu 03/12/2026).
+    // Lưu số lớn thay vì 0 để mọi chỗ so "max_parallel > 1" / "số lô < max_parallel" vẫn đúng.
+    const PARALLEL_UNLIMITED = 99;
+
+    /** Số lô giữ phòng cùng lúc chọn được ở Danh mục phòng → nhãn */
+    const PARALLEL_OPTIONS = [
+        1                        => '1 lô (bình thường)',
+        2                        => '2 lô (phòng đôi gói đầu)',
+        self::PARALLEL_UNLIMITED => 'Không giới hạn (gói đầu không giới hạn số lô)',
+    ];
+
+    /**
+     * Phòng gói đầu (room.max_parallel > 1) đang Bận chỉ với lô sản xuất, còn chỗ nhận thêm lô. Từ 03/12/2026 phòng cân
+     * (vd LT2) cũng được: phòng cân giữ nhiều lô cân chung 1 lượt thì mỗi lô tính 1 chỗ.
+     */
     private static function canOverlap(object $room, int $state, Collection $plans): bool
     {
         return $state === self::BUSY
             && (int) ($room->max_parallel ?? 1) > 1
-            && !in_array((int) $room->stage_code, self::GROUP_STAGES, true)
             && $plans->isNotEmpty()
             && $plans->every(fn($p) => !$p->not_lot)
             && $plans->count() < (int) $room->max_parallel;
+    }
+
+    /**
+     * Phòng gói đầu đang giữ lô sản xuất nhận ở nhiều lượt (khác giờ Nhận phòng) → Trả phòng chọn từng lượt; phòng cân nhận
+     * chung nhiều lô 1 lượt (cùng actual_start) thì trả chung các lô của lượt đó. Lô chia thị trường không xét ở đây.
+     */
+    public static function parallelTurns(object $room, int $state, Collection $plans): bool
+    {
+        return $state === self::BUSY
+            && (int) ($room->max_parallel ?? 1) > 1
+            && $plans->every(fn($p) => !$p->not_lot)
+            && $plans->pluck('actual_start')->unique()->count() > 1;
     }
 
     // Gói đầu (02/12/2026): ngoài cùng mã BTP, lô có tên sản phẩm (tên BTP) trùng nhau N ký tự đầu cũng nhận chồng được,
@@ -915,16 +943,21 @@ class RoomOccupancyService
                         . $held->pluck('batch')->filter()->unique()->implode(', ') . '), đã sắp lịch vào phòng này và chưa nhận phòng', 409);
                 }
             }
-            // Phòng Bận chỉ nhận thêm được lô gói đầu ở phòng đôi (room.max_parallel): 1 lô, cùng mã BTP với lô đang giữ
-            // hoặc tên sản phẩm trùng OVERLAP_NAME_PREFIX ký tự đầu
+            // Phòng Bận chỉ nhận thêm được lô gói đầu ở phòng gói đầu (room.max_parallel): cùng mã BTP với lô đang giữ hoặc
+            // tên sản phẩm trùng OVERLAP_NAME_PREFIX ký tự đầu. Phòng thường 1 lô / lần; phòng cân (LT2) nhiều lô cùng BTP / lần
             $overlap = $state === self::BUSY && !$split;
             if ($overlap) {
                 if (!self::canOverlap($room, $state, $held)) {
                     throw new ProductionExecutionException('⚠️ Phòng đang ' . self::STATE_LABELS[$state]
                         . ' (có thể do người khác vừa thao tác). Đã tải lại thông tin phòng.', 409);
                 }
-                if (self::receiveMode($mode) !== self::RECEIVE_PRODUCTION || count($stagePlanIds) !== 1) {
-                    throw new ProductionExecutionException('❌ Gói đầu: chỉ nhận thêm 1 lô sản xuất');
+                $weighingRoom = in_array((int) $room->stage_code, self::GROUP_STAGES, true);
+                if (self::receiveMode($mode) !== self::RECEIVE_PRODUCTION || (!$weighingRoom && count($stagePlanIds) !== 1)) {
+                    throw new ProductionExecutionException($weighingRoom ? '❌ Gói đầu: chỉ nhận thêm lô sản xuất' : '❌ Gói đầu: chỉ nhận thêm 1 lô sản xuất');
+                }
+                if ($held->count() + count($stagePlanIds) > (int) $room->max_parallel) {
+                    throw new ProductionExecutionException('❌ Gói đầu: phòng ' . $room->code . ' giữ tối đa ' . (int) $room->max_parallel
+                        . ' lô cùng lúc (đang giữ ' . $held->count() . ' lô)');
                 }
             }
 
@@ -934,8 +967,9 @@ class RoomOccupancyService
                 throw new ProductionExecutionException('❌ Lô / lịch không hợp lệ, đã hoàn thành hoặc đã được nhận phòng', 409);
             }
             if ($overlap) {
-                $new = $this->planDetails($stagePlanIds)->first();
-                if (!$new || !$held->every(fn($h) => self::overlapMatches($new, $h))) {
+                $new = $this->planDetails($stagePlanIds);
+                if ($new->count() !== count($stagePlanIds)
+                    || !$new->every(fn($n) => $held->every(fn($h) => self::overlapMatches($n, $h)))) {
                     throw new ProductionExecutionException('❌ Gói đầu: lô nhận thêm phải cùng mã bán thành phẩm (BTP) hoặc tên sản phẩm trùng '
                         . self::OVERLAP_NAME_PREFIX . ' ký tự đầu với lô đang giữ phòng ('
                         . $held->map(fn($h) => trim(($h->product_name ?? '') . ' · ' . ($h->intermediate_code ?? ''), ' ·'))->unique()->implode(', ') . ')');
@@ -1019,7 +1053,9 @@ class RoomOccupancyService
             if ($old->contains(fn($p) => $p->not_lot)) {
                 throw new ProductionExecutionException('❌ Phòng đang giữ lịch bảo trì / sự kiện khác, không đổi sản phẩm được');
             }
-            if ($old->count() > 1 && !in_array((int) $room->stage_code, self::GROUP_STAGES, true)) {
+            // Phòng cân giữ nhiều lô cân chung 1 lượt thì đổi được; giữ lô gói đầu nhận ở nhiều lượt (LT2) thì không
+            if ($old->count() > 1 && (!in_array((int) $room->stage_code, self::GROUP_STAGES, true)
+                || $old->pluck('actual_start')->unique()->count() > 1)) {
                 throw new ProductionExecutionException('❌ Phòng đang giữ ' . $old->count() . ' lô (gói đầu / chia thị trường), không đổi sản phẩm được: Hoàn tác hoặc Trả phòng rồi nhận lại');
             }
             $oldRows = DB::table('stage_plan')->whereIn('id', $old->pluck('id'))->lockForUpdate()
@@ -1107,15 +1143,17 @@ class RoomOccupancyService
         [$message, $deparmentCode, $reroutePlan] = DB::transaction(function () use ($roomId, $cleanAfterHc, $stagePlanId) {
             [$room, $state, $plans] = $this->lockState($roomId, [self::BUSY, self::CLEANING]);
             $cleanAfterHc = $cleanAfterHc && self::hcOnly($state, $plans);
-            // Phòng đôi gói đầu giữ nhiều lô sản xuất: trả phòng từng lô ($stagePlanId).
+            // Phòng gói đầu giữ lô sản xuất nhận ở nhiều lượt: trả phòng từng lượt ($stagePlanId + các lô nhận cùng lượt, cùng
+            // actual_start: phòng cân nhận chung nhiều lô 1 lượt). Phòng cân chỉ có 1 lượt thì trả chung mọi lô như cũ.
             // Lô chia thị trường (Đóng Gói, cùng main_parkaging_id) luôn trả phòng chung 1 lần: cùng actual_end_clearning.
             $splitLots = $plans->count() > 1 && self::splitGroup($room, $state, $plans);
-            if ($state === self::BUSY && !$splitLots && (int) ($room->max_parallel ?? 1) > 1
-                && !in_array((int) $room->stage_code, self::GROUP_STAGES, true) && $plans->count() > 1) {
-                if (!$stagePlanId || !$plans->contains('id', $stagePlanId)) {
+            $turn = !$splitLots && self::parallelTurns($room, $state, $plans);
+            if ($turn) {
+                $chosen = $stagePlanId ? $plans->firstWhere('id', $stagePlanId) : null;
+                if (!$chosen) {
                     throw new ProductionExecutionException('⚠️ Phòng đang giữ ' . $plans->count() . ' lô gói đầu: chọn lô cần trả phòng. Đã tải lại thông tin phòng.', 409);
                 }
-                $plans = $plans->where('id', $stagePlanId)->values();
+                $plans = $plans->where('actual_start', $chosen->actual_start)->values();
             }
 
             $now = now();
@@ -1150,6 +1188,7 @@ class RoomOccupancyService
             return [
                 '✅ Đã trả phòng ' . $room->code . ' lúc ' . $now->format('H:i')
                     . ($plans->count() === 1 && !$plans->first()->not_lot ? ' cho ' . $plans->first()->label : '')
+                    . ($turn && $plans->count() > 1 ? ' cho ' . $plans->pluck('label')->implode(', ') : '')
                     . ($splitLots ? ' cho ' . $plans->count() . ' lô chia thị trường' : '')
                     . ($after === self::CLEAN_WAIT ? ' · phòng chuyển sang ' . self::stateLabel(self::CLEAN_WAIT, $plans) : '')
                     . ($after === self::BUSY ? ' · phòng vẫn Bận với lô gói đầu' : ''),

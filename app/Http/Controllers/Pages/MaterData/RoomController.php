@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages\MaterData;
 
 use App\Http\Controllers\Controller;
+use App\Services\RoomOccupancyService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -111,8 +112,10 @@ class RoomController extends Controller
                         'main_equiment_name' => $request->main_equiment_name,
                         'capacity' => $request->capacity,
                         'blister_type_code' => $this->machineTypeFor($room->stage_code, $request->blister_type_code),
-                        // Phòng đôi gói đầu: số lô sản xuất giữ phòng cùng lúc ở Thực Thi Sản Xuất (1 hoặc 2)
-                        'max_parallel' => $request->filled('max_parallel') ? max(1, min(2, (int) $request->max_parallel)) : ($room->max_parallel ?? 1),
+                        // Phòng gói đầu: số lô sản xuất giữ phòng cùng lúc ở Thực Thi Sản Xuất (1, 2 hoặc không giới hạn)
+                        'max_parallel' => $request->filled('max_parallel')
+                                && array_key_exists((int) $request->max_parallel, RoomOccupancyService::PARALLEL_OPTIONS)
+                                ? (int) $request->max_parallel : ($room->max_parallel ?? 1),
 
                         'prepareBy' => session('user')['fullName'],
                         'updated_at' => now(),

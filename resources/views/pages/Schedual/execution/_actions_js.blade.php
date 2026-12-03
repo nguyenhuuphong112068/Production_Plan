@@ -127,7 +127,7 @@
                 selected = [],
                 receiveMode = 'production', // 'production' = lô sản xuất, 'maintenance' = lịch BT / TI / HC, 'event' = sự kiện khác
                 changing = false, // modal đang dùng cho Đổi sản phẩm (Leader trở lên)
-                overlapping = false, // Nhận lô gói đầu (phòng đôi): 1 lô sản xuất cùng BTP với lô đang giữ phòng
+                overlapping = false, // Nhận lô gói đầu (room.max_parallel > 1): lô sản xuất cùng BTP với lô đang giữ phòng (phòng cân chọn nhiều)
                 splitting = false; // Đóng Gói: nhận thêm lô chia thị trường (cùng nhóm chia lô), chọn được nhiều lô
 
             const RECEIVE_TITLE = $('#execReceiveModal .modal-title').html();
@@ -236,7 +236,8 @@
                 $('#execPlanHint').html(receiveMode === 'event' ? 'Chọn <b>1</b> sự kiện khác đã sắp lịch vào phòng.' : splitting ?
                     (selected.length > 1 ? `Đã chọn <b>${selected.length}</b> lô chia thị trường` :
                         'Chia thị trường: chọn được 1 hay nhiều lô cùng nhóm chia lô với lô đang giữ phòng.') : overlapping ?
-                    `Gói đầu: chỉ chọn được <b>1</b> lô ${overlapRule()} với lô đang giữ phòng.` : maintList() ?
+                    (multi() ? `Gói đầu: chọn được ${ctx.overlap_left == null ? 'nhiều' : `tối đa <b>${ctx.overlap_left}</b>`} lô cùng mã BTP với nhau, ${overlapRule()} với lô đang giữ phòng.` :
+                        `Gói đầu: chỉ chọn được <b>1</b> lô ${overlapRule()} với lô đang giữ phòng.`) : maintList() ?
                     (selected.length > 1 ? `Đã chọn <b>${selected.length}</b> thiết bị` :
                         'Chọn được nhiều thiết bị; thiết bị cùng nhóm lịch được chọn theo nhau (bỏ chọn được).') :
                     ctx.weighing ?
@@ -245,7 +246,9 @@
                 $('#execPlanList').html(rows.map(p => {
                     const on = selected.includes(p.id);
                     // Không chọn chung lịch bảo trì với lô sản xuất; phòng cân không chọn chung lô khác BTP
-                    const off = overlapping ? (p.maintenance || !overlapOk(p)) : multi() && selected.length && !on &&
+                    // Gói đầu ở phòng cân (LT2): chọn nhiều lô cùng BTP với nhau, không quá số lô còn nhận được (ctx.overlap_left)
+                    const off = overlapping ? (p.maintenance || !overlapOk(p) || (multi() && !on && selected.length &&
+                        (p.btp !== btp || (ctx.overlap_left != null && selected.length >= ctx.overlap_left)))) : multi() && selected.length && !on &&
                         (selectedMaint() ? !p.maintenance : (p.maintenance || p.btp !== btp));
                     const same = multi() && sameCount(p.plan_key) > 1 ? (p.maintenance ?
                         `<span class="exec-plan-same" title="Cùng nhóm lịch bảo trì">${sameCount(p.plan_key)} thiết bị cùng lịch</span>` :
@@ -284,6 +287,7 @@
                     const auto = !splitting && !selected.length && p.plan_key ?
                         plans.filter(x => x.plan_key === p.plan_key && x.maintenance === p.maintenance).map(x => x.id) : [];
                     selected = [...new Set([...selected, id, ...auto])];
+                    if (overlapping && ctx.overlap_left != null) selected = selected.slice(0, ctx.overlap_left);
                 } else {
                     selected = selected.filter(x => x !== id);
                 }
@@ -310,7 +314,7 @@
                     icon: 'question',
                     title: 'Trả phòng ' + ctx.room + '?',
                     html: ctx.lots.length ?
-                        // Phòng đôi gói đầu: chọn lô trả phòng, mặc định lô nhận sớm nhất; phòng vẫn Bận với lô còn lại
+                        // Phòng gói đầu: chọn lô (lượt nhận) trả phòng, mặc định lượt nhận sớm nhất; phòng vẫn Bận với lô còn lại
                         '<div class="text-left" style="font-size:14px"><div class="mb-1"><b>Chọn lô trả phòng:</b></div>' +
                         ctx.lots.map((l, i) => '<label class="d-block mb-1 p-2 border rounded" style="cursor:pointer">' +
                             `<input type="radio" name="execReleaseLot" value="${l.id}" ${i === 0 ? 'checked' : ''}> <b>${esc(l.label)}</b>` +

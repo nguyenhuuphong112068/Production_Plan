@@ -18,6 +18,11 @@
     // Đóng Gói giữ nhiều lô chia thị trường (cùng plan_master.main_parkaging_id): Trả phòng chung 1 lần cho mọi lô
     $splitLots = $multiLot && (int) $room->stage_code === $ROS::SPLIT_STAGE
         && $plans->pluck('pack_group')->filter()->unique()->count() === 1 && $plans->every(fn($p) => $p->pack_group);
+    // Phòng gói đầu (room.max_parallel > 1, kể cả phòng cân như LT2) giữ lô nhận ở nhiều lượt: Trả phòng chọn từng lượt
+    // (lô cân chung cùng lượt trả chung)
+    $turns = !$splitLots && $ROS::parallelTurns($room, $st->state, $plans);
+    $parallelMax = (int) ($room->max_parallel ?? 1);
+    $parallelUnlimited = $parallelMax >= $ROS::PARALLEL_UNLIMITED;
     [$stateClass, $stateIcon] = $ROS::STATE_META[$st->state];
 
     $fmt = fn($t) => $t ? \Carbon\Carbon::parse($t)->format('H:i d/m') : '—';
@@ -68,8 +73,10 @@
         'event'    => (bool) $event,
         // Chỉ giữ lịch HC (không có vệ sinh): hộp Trả phòng hỏi có vệ sinh phòng sau HC không
         'hc_only'  => $busy && $plans->isNotEmpty() && $plans->every(fn($p) => $p->maintenance && $p->maintenance_type === 'HC' && !$p->title_clearning),
-        // Phòng đôi gói đầu: còn chỗ nhận thêm lô cùng BTP; đang giữ nhiều lô thì Trả phòng chọn từng lô
+        // Phòng gói đầu: còn chỗ nhận thêm lô cùng BTP; đang giữ lô nhận ở nhiều lượt thì Trả phòng chọn từng lượt
         'overlap'  => (bool) ($st->overlap ?? false),
+        // Số lô gói đầu còn nhận thêm được (null = không giới hạn)
+        'overlap_left' => $parallelUnlimited ? null : max(0, $parallelMax - $plans->count()),
         'btp'      => $plan->intermediate_code ?? null,
         // Gói đầu: khoá N ký tự đầu tên sản phẩm của các lô đang giữ (lô nhận thêm cùng BTP hoặc trùng khoá tên với mọi lô)
         'held_btp' => $plans->pluck('intermediate_code')->values(),
@@ -79,7 +86,11 @@
         // Đóng Gói: số lô chia thị trường còn nhận thêm được; đang giữ nhiều lô chia thì Trả phòng ghi chung cho mọi lô
         'split'    => (int) ($st->split ?? 0),
         'split_lots' => $splitLots,
-        'lots'     => $multiLot && !$splitLots ? $plans->map(fn($p) => ['id' => $p->id, 'label' => $p->label, 'since' => $fmt($p->actual_start)])->values() : [],
+        'lots'     => $turns ? $plans->groupBy('actual_start')->map(fn($g) => [
+            'id'    => $g->first()->id,
+            'label' => $g->pluck('label')->implode(', ') . ($g->count() > 1 ? ' (' . $g->count() . ' lô cân chung)' : ''),
+            'since' => $fmt($g->first()->actual_start),
+        ])->values() : [],
     ];
 
     // Nhân sự đang được phân công (Lịch Công Tác): nhãn A, B, C... theo đúng thứ tự hiển thị bên Lịch Công Tác → Sản Xuất
@@ -149,7 +160,7 @@
                     @elseif ($event)
                         <div class="exec-live-batch">Sự kiện khác · {{ $plan->title_clearning ? 'có vệ sinh sau sự kiện' : 'không vệ sinh' }}</div>
                     @elseif ($plans->count() > 1)
-                        <div class="exec-live-batch"><b>{{ $plans->count() }} lô</b> {{ $splitLots ? 'chia thị trường' : ($multiLot ? 'gói đầu' : 'cân chung') }} · {{ $plan->intermediate_code }}</div>
+                        <div class="exec-live-batch"><b>{{ $plans->count() }} lô</b> {{ $splitLots ? 'chia thị trường' : ($multiLot || $turns ? 'gói đầu' : 'cân chung') }} · {{ $plan->intermediate_code }}</div>
                         <div class="exec-group">
                             @foreach ($plans as $b)
                                 <div class="exec-group-row">
@@ -235,7 +246,7 @@
                 $undoLeft = $undo ? (int) now()->diffInSeconds($undo->until, false) : 0;
                 $canUndo = $undoLeft > 0 && user_has_permission($uid, $undo->permission, 'boolean');
                 // Đổi sản phẩm: phòng Bận với lô sản xuất (không phải bảo trì), chỉ Leader trở lên
-                $canChange = $busy && !$notLot && !$multiLot && $plans->every(fn($p) => !$p->actual_end) && \App\Http\Controllers\Pages\Schedual\ProductionExecutionController::canChangeProduct();
+                $canChange = $busy && !$notLot && !$multiLot && !$turns && $plans->every(fn($p) => !$p->actual_end) && \App\Http\Controllers\Pages\Schedual\ProductionExecutionController::canChangeProduct();
             @endphp
             @if ($canChange || ((($st->overlap ?? false) || ($st->split ?? 0)) && $canReceive) || (($busy || $cleaning) && $canRelease) || ($cleanWait && $canReceiveCleaning) || (!$busy && !$cleaning && !$cleanWait && $canReceive) || $canUndo)
                 <div class="exec-room-actions">
@@ -264,7 +275,7 @@
                     @endif
                     @if (($st->overlap ?? false) && $canReceive)
                         <button type="button" class="btn btn-exec btn-exec-go js-act" data-act="overlap"
-                            title="Phòng đôi: nhận thêm 1 lô cùng mã BTP {{ $plan->intermediate_code }} hoặc tên sản phẩm trùng {{ $ROS::OVERLAP_NAME_PREFIX }} ký tự đầu khi lô đang chạy chưa trả phòng">
+                            title="Gói đầu: nhận thêm lô cùng mã BTP {{ $plan->intermediate_code }} hoặc tên sản phẩm trùng {{ $ROS::OVERLAP_NAME_PREFIX }} ký tự đầu khi lô đang chạy chưa trả phòng ({{ $parallelUnlimited ? 'không giới hạn số lô' : 'tối đa ' . $parallelMax . ' lô' }})">
                             <i class="fas fa-layer-group"></i> Nhận lô gói đầu
                         </button>
                     @endif
