@@ -984,6 +984,8 @@ class SchedualController extends Controller
                             'plan_master_id' => $plan->plan_master_id,
                             'stage_code' => $plan->stage_code,
                             'is_clearning' => false,
+                            // Lịch BT-HC đã Nhận + Trả phòng: Gantt không vẽ viền cảnh báo trễ hạn nữa
+                            'room_received' => $maintReleased,
                             // Lead đã xác nhận sẽ chạy đúng lịch này → hiện tick xanh trên Gantt
                             'comfirm_of_lead' => $plan->comfirm_of_lead,
                             'comfirm_of_lead_by' => $plan->comfirm_of_lead_by,
@@ -1063,6 +1065,8 @@ class SchedualController extends Controller
                                 'plan_master_id' => $plan->plan_master_id,
                                 'stage_code' => $plan->stage_code,
                                 'is_clearning' => false,
+                                // Lịch BT-HC đã Nhận + Trả phòng: Gantt không vẽ viền cảnh báo trễ hạn nữa
+                                'room_received' => $maintReleased,
                                 // Lead đã xác nhận sẽ chạy đúng lịch này → hiện tick xanh trên Gantt
                                 'comfirm_of_lead' => $plan->comfirm_of_lead,
                                 'comfirm_of_lead_by' => $plan->comfirm_of_lead_by,
@@ -1128,6 +1132,8 @@ class SchedualController extends Controller
                             'plan_master_id' => $plan->plan_master_id,
                             'stage_code' => $plan->stage_code,
                             'is_clearning' => false,
+                            // Lịch BT-HC đã Nhận + Trả phòng: Gantt không vẽ viền cảnh báo trễ hạn nữa
+                            'room_received' => $maintReleased,
                             // Lead đã xác nhận sẽ chạy đúng lịch này → hiện tick xanh trên Gantt
                             'comfirm_of_lead' => $plan->comfirm_of_lead,
                             'comfirm_of_lead_by' => $plan->comfirm_of_lead_by,
@@ -1193,6 +1199,8 @@ class SchedualController extends Controller
                                 'plan_master_id' => $plan->plan_master_id,
                                 'stage_code' => $plan->stage_code,
                                 'is_clearning' => false,
+                                // Lịch BT-HC đã Nhận + Trả phòng: Gantt không vẽ viền cảnh báo trễ hạn nữa
+                                'room_received' => $maintReleased,
                                 // Lead đã xác nhận sẽ chạy đúng lịch này → hiện tick xanh trên Gantt
                                 'comfirm_of_lead' => $plan->comfirm_of_lead,
                                 'comfirm_of_lead_by' => $plan->comfirm_of_lead_by,

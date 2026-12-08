@@ -6792,7 +6792,8 @@ const ScheduleTest = () => {
 
     let isLate = false;
 
-    if (props.stage_code == 8) {
+    // Lịch BT-HC đã Nhận + Trả phòng (room_received) thì không cảnh báo viền trễ hạn nữa
+    if (props.stage_code == 8 && !props.room_received) {
       // ƯU TIÊN: Bóc tách ngày tới hạn từ Title (Vì Tile chứa ngày gốc 'min_due' từ Backend)
       let rawDueDate = null;
       if (event.title && event.title.includes('Ngày tới hạn:')) {

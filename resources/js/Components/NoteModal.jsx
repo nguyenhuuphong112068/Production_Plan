@@ -48,7 +48,7 @@ const LEGEND_GROUPS = [
       { color: "#830cbfff", label: "Lịch Hiệu Chuẩn" },
       { color: "#aed9f1", label: "Lịch HC-BT Đã Xác Nhận Hoàn Thành" },
       { color: "#ffffff", border: "3px solid #22ff00ff", label: "Viền Xanh: Lịch BT-HC Đã Được Phân Xưởng Chấp Nhận" },
-      { color: "#ffffff", border: "5px solid #ff0000ff", label: "Viền Đỏ Dày: Lịch BT-HC Quá Hạn Hoặc Trễ Kế Hoạch" },
+      { color: "#ffffff", border: "5px solid #ff0000ff", label: "Viền Đỏ Dày: Lịch BT-HC Quá Hạn Hoặc Trễ Kế Hoạch (bỏ viền khi đã Nhận + Trả phòng)" },
       { color: "#ffffff", border: "3px solid #22ff00ff", outline: "2px solid #ff0000", label: "Viền Xanh + Outline Đỏ: Lịch BT-HC Đã Được Chấp Nhận Nhưng Bị Trễ Kế Hoạch" },
     ],
   },
