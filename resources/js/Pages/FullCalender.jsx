@@ -6787,13 +6787,15 @@ const ScheduleTest = () => {
     const isTimelineMonth = arg.view.type === 'resourceTimelineMonth';
     const eventDate = dayjs(event.start).format('YYYY-MM-DD'); // Ngày thực hiện trên lịch
 
-    const isTank = props.tank == 1 && props.stage_code == 8;
+    // Viền xanh (đã chấp nhận) / đỏ (trễ hạn) chỉ dành cho khối BT-HC chính chưa xong:
+    // bỏ với khối vệ sinh và lịch đã hoàn thành (Nhận + Trả phòng hoặc xác nhận theo KH)
+    const maintBorder = props.stage_code == 8 && !props.is_clearning && props.finished != 1 && !props.room_received;
+    const isTank = props.tank == 1 && maintBorder;
     const productionChangeEvent = props.keep_dry == 1 && props.stage_code == 8;
 
     let isLate = false;
 
-    // Lịch BT-HC đã Nhận + Trả phòng (room_received) thì không cảnh báo viền trễ hạn nữa
-    if (props.stage_code == 8 && !props.room_received) {
+    if (maintBorder) {
       // ƯU TIÊN: Bóc tách ngày tới hạn từ Title (Vì Tile chứa ngày gốc 'min_due' từ Backend)
       let rawDueDate = null;
       if (event.title && event.title.includes('Ngày tới hạn:')) {
