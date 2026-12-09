@@ -2,6 +2,26 @@
 
 Mục mới nhất ở trên cùng.
 
+## v1.5 – 08/12/2026
+
+Thư mục: `nguyen-ly/v1.5_2026-12-08/` (`.md`, `.docx`, `.pdf`)
+
+**Pha chế và Trộn hoàn tất tách 2 lần** (PC1 – PC2, THT1 – THT2), khai ở Danh mục BTP bằng ô "PC 2 lần" / "THT 2 lần" kèm tỷ lệ khối lượng (vd 1:1, 3:1):
+
+- 1.1 Dữ liệu đầu vào: thêm dòng **Số lần Pha chế / Trộn hoàn tất**; mỗi lần là một lịch riêng, định mức (phòng, thời gian) riêng.
+- 1.2 Chiến dịch: chỉ gom chung các lần cùng thứ tự (PC1 với PC1, PC2 với PC2, THT1 với THT1…).
+- 1.4 thêm khung **Lô khai Pha chế / Trộn hoàn tất 2 lần**: PC1, PC2 chạy song song; THT chờ lần PC kết thúc muộn nhất; THT1 → THT2 nối tiếp, công đoạn sau chờ THT cuối; mọi lần cân xong trước lần PC đầu tiên; khối lượng lý thuyết chia theo tỷ lệ.
+- 2.4 Lô không động tới: Kiểm soát tồn BTP không dời lô khai PC / THT 2 lần (giữ lịch do Sắp lịch tự động xếp).
+- Bản Word v1.4 không có chỗ nào người dùng sửa tay khác file `.md`.
+
+## Ghi chú 08/12/2026 (không ra bản mới)
+
+**Cân nguyên liệu nhiều lần:** sản phẩm có thể khai cân NL cho Pha Chế nhiều lần (ví dụ 2 lần, hoặc theo tỷ lệ khối lượng 3:1).
+Mỗi lần cân là một lịch cân riêng, có tên riêng (ví dụ Cân NL PC1, Cân NL PC2) và **định mức thời gian / phòng riêng**. Khi sắp
+lịch tự động công đoạn Cân, mỗi lần cân được xếp theo định mức của chính nó, các lô chỉ được cân chung khi cùng lần cân. Mọi lần
+cân đều phải xong trước **mẻ Pha Chế đầu tiên** (lô không có Pha Chế thì Trộn Hoàn Tất). Tài liệu v1.4 không mô tả công đoạn cân
+nên không đổi.
+
 ## Ghi chú 25/11/2026 (không ra bản mới)
 
 Thời gian của **một khối cân chung nhiều lô** khi sắp lịch tự động công đoạn Cân được tính lại cho khớp nút Gợi ý lịch cân trên Gantt:

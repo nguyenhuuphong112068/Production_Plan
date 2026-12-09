@@ -131,7 +131,13 @@
                                 <div> {{ $data->intermediate_code }} </div>
                                 <div> {{ $data->finished_product_code ?? '' }} </div>
                             </td>
-                            <td class={{ $class_bkg }}>{{ $data->product_name }} </td>
+                            <td class={{ $class_bkg }}>{{ $data->product_name }}
+                                @if (\App\Support\WeighSplit::isSplitStage($stage_code) && $data->split_names)
+                                    {{-- Cân NL nhiều lần: mỗi lần cân một định mức riêng --}}
+                                    <div><span class="badge badge-info" style="font-size: 14px">Lần {{ $data->weigh_index }}:
+                                        {{ \App\Support\WeighSplit::name($data->split_names, (int) $data->weigh_index, (int) $stage_code) }}</span></div>
+                                @endif
+                            </td>
                             <td class={{ $class_bkg }}>{{ $data->batch_qty . ' ' . $data->unit_batch_qty }}</td>
 
                             @php
@@ -215,6 +221,8 @@
                                     data-product_name="{{ $data->product_name }}"
                                     data-intermediate_code="{{ $data->intermediate_code }}"
                                     data-finished_product_code="{{ $data->finished_product_code }}"
+                                    data-weigh_index="{{ $data->weigh_index ?? 1 }}"
+                                    data-weigh_name="{{ \App\Support\WeighSplit::isSplitStage($stage_code) && $data->split_names ? \App\Support\WeighSplit::name($data->split_names, (int) $data->weigh_index, (int) $stage_code) : '' }}"
                                     data-stage_code="{{ $stage_code }}" data-toggle="modal"
                                     data-target="#create_modal">
                                     <i class="fas fa-plus"></i>
@@ -288,7 +296,8 @@
             modal.find('input[name="stage_code"]').val(button.data('stage_code'));
             modal.find('input[name="intermediate_code"]').val(button.data('intermediate_code'));
             modal.find('input[name="finished_product_code"]').val(button.data('finished_product_code'));
-            modal.find('input[name="product_name"]').val(button.data('product_name'));
+            modal.find('input[name="product_name"]').val(button.data('product_name') + (button.data('weigh_name') ? ' - ' + button.data('weigh_name') : ''));
+            modal.find('input[name="weigh_index"]').val(button.data('weigh_index') || 1);
 
             if (button.data('stage_code') <= 6) {
                 modal.find('input[name="intermediate_code"]').show();

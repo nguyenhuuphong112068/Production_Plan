@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Support\LeadConfirmation;
 use App\Support\StagePlanHistory;
+use App\Support\WeighSplit;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -187,9 +188,10 @@ class WeighingAssistService
             // của định mức, chỉ gom lô có ngày cần dùng gần nhau). Ghép: mọi lô đang chọn cùng BTP + loại cân.
             $groups = $todo
                 ->groupBy(fn($w) => $merge
-                    ? "m|{$w->stage_code}|{$w->intermediate_code}"
+                    // Cân NL nhiều lần: mỗi lần cân định mức riêng nên chỉ cân chung các lô CÙNG lần cân
+                    ? "m|{$w->stage_code}.{$w->weigh_index}|{$w->intermediate_code}"
                     : ($w->campaign_code
-                        ? "c|{$w->stage_code}|{$w->campaign_code}|{$w->intermediate_code}"
+                        ? "c|{$w->stage_code}.{$w->weigh_index}|{$w->campaign_code}|{$w->intermediate_code}"
                         : "s|{$w->id}"))
                 ->map(fn($g) => $g->sortBy(fn($w) => [$w->next_start, $w->batch])->values())
                 ->sortBy(fn($g) => $g->first()->next_start); // lô công đoạn sau chạy sớm nhất xếp trước
@@ -215,7 +217,7 @@ class WeighingAssistService
                         foreach ($rows as $w) {
                             $skipped[] = [
                                 'title' => $w->title,
-                                'reason' => 'Chưa có định mức ' . ($w->stage_code == 1 ? 'Cân NL' : 'Cân NL khác')
+                                'reason' => 'Chưa có định mức ' . ($w->stage_code == 1 ? ($w->weigh_name ?: 'Cân NL') : 'Cân NL khác')
                                     . ($w->required_room_code ? " tại phòng chỉ định {$w->required_room_code}" : '')
                                     . ' cho BTP ' . $w->intermediate_code,
                             ];
@@ -366,6 +368,8 @@ class WeighingAssistService
         return [
             'key' => 'b' . $no,
             'stage_code' => (int) $best['chunk']->first()->stage_code,
+            'weigh_index' => (int) ($best['chunk']->first()->weigh_index ?? 1),
+            'weigh_name' => $best['chunk']->first()->weigh_name,
             'campaign_code' => $best['chunk']->first()->campaign_code,
             'intermediate_code' => $best['chunk']->first()->intermediate_code,
             'room_id' => (int) $q->room_id,
@@ -505,6 +509,8 @@ class WeighingAssistService
                 'w.code',
                 'w.plan_master_id',
                 'w.stage_code',
+                'w.weigh_index',
+                'w.weigh_name',
                 'w.campaign_code',
                 'w.nextcessor_code',
                 'w.start',
@@ -518,7 +524,8 @@ class WeighingAssistService
                 'fpc.intermediate_code',
                 DB::raw('COALESCE(pm.actual_batch, pm.batch) as batch'),
                 DB::raw('COALESCE(pn.name, fpc.intermediate_code) as product_name'),
-                DB::raw("CONCAT(COALESCE(pn.name, fpc.intermediate_code), '-', COALESCE(pm.actual_batch, pm.batch)) as title"),
+                DB::raw("CONCAT(COALESCE(pn.name, fpc.intermediate_code), '-', COALESCE(pm.actual_batch, pm.batch),
+                              CASE WHEN w.stage_code = 1 AND w.weigh_name IS NOT NULL THEN CONCAT(' - ', w.weigh_name) ELSE '' END) as title"),
                 // Biệt trữ sau Cân NL của BTP (giờ); Cân NL khác không có khai báo riêng
                 DB::raw('CASE WHEN w.stage_code = 1 AND ic.quarantine_weight > 0
                               THEN ic.quarantine_weight * (CASE WHEN ic.quarantine_time_unit = 1 THEN 24 ELSE 1 END)
@@ -534,6 +541,8 @@ class WeighingAssistService
             ->join('room as r', 'r.id', '=', 'q.room_id')
             ->where('q.intermediate_code', $w->intermediate_code)
             ->where('q.stage_code', $w->stage_code)
+            // Cân NL nhiều lần: định mức của đúng lần cân
+            ->where('q.weigh_index', WeighSplit::quotaIndex($w->stage_code, $w->weigh_index ?? 1))
             ->where('q.finished_product_code', 'NA')
             ->where('q.active', 1)
             ->where('r.active', 1)

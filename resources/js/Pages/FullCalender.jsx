@@ -52,8 +52,29 @@ const isWeighStage = (code) => [1, 2].includes(Number(code));
 const inWeighScope = (stageCode, roomStage) => isWeighStage(stageCode) || (Number(stageCode) === 9 && isWeighStage(roomStage));
 const eventInWeighScope = (ev, resource = ev?.getResources?.()[0]) => inWeighScope(ev?.extendedProps?.stage_code, resource?.extendedProps?.stage_code);
 // Mã định mức (quota.process_code) của lịch tại 1 phòng: "<BTP>_<TP>_<phòng>"; riêng Cân NL khác (stage 2) có thêm
-// hậu tố "_2" vì dùng chung phòng cân với Cân NL (dữ liệu cũ thiếu hậu tố thì vẫn nhận)
-const quotaCodesFor = (code, stageCode) => (Number(stageCode) === 2 ? [code + '_2', code] : [code]);
+// hậu tố "_2" vì dùng chung phòng cân với Cân NL (dữ liệu cũ thiếu hậu tố thì vẫn nhận).
+// Công đoạn tách nhiều lần (08/12/2026: Cân NL 1, PC 3, THT 4 - App\Support\WeighSplit::STAGES): lần ≥ 2 có
+// định mức riêng, hậu tố "_L<lần>" (quota.weigh_index).
+const SPLIT_STAGES = [1, 3, 4];
+const weighIndexOf = (stageCode, weighIndex) => (SPLIT_STAGES.includes(Number(stageCode)) ? Math.max(1, Number(weighIndex) || 1) : 1);
+const quotaCodesFor = (code, stageCode, weighIndex = 1) => {
+  if (Number(stageCode) === 2) return [code + '_2', code];
+  const idx = weighIndexOf(stageCode, weighIndex);
+  return [idx > 1 ? `${code}_L${idx}` : code];
+};
+// Công đoạn trước tách SONG SONG (Cân NL 1, PC 3): công đoạn sau chờ xong MỌI lần → mốc = giờ kết thúc muộn nhất
+// trong các mã "<lô>_<CĐ>" / "<lô>_<CĐ>_<lần>" (khớp SchedualController::predecessorReadyEnd)
+const PARALLEL_SPLIT_STAGES = [1, 3];
+const parallelPredecessorEnd = (preCode, eventsByCode) => {
+  const own = eventsByCode[preCode]?.end;
+  const m = String(preCode).match(/^(\d+)_(\d+)(?:_\d+)?$/);
+  if (!m || !PARALLEL_SPLIT_STAGES.includes(Number(m[2]))) return own;
+  const re = new RegExp(`^${m[1]}_${m[2]}(?:_[0-9]+)?$`);
+  return Object.keys(eventsByCode).filter(c => re.test(c)).map(c => eventsByCode[c]?.end).filter(Boolean)
+    .reduce((max, e) => (!max || dayjs(e).isAfter(dayjs(max)) ? e : max), own);
+};
+// Định mức q có đúng lần cân của lịch ev không (công đoạn khác luôn lần 1)
+const sameWeighIndex = (q, stageCode, weighIndex) => weighIndexOf(q?.stage_code, q?.weigh_index) === weighIndexOf(stageCode, weighIndex);
 
 const calendarPlugins = [dayGridPlugin, resourceTimelinePlugin, interactionPlugin];
 
@@ -1271,6 +1292,7 @@ const ScheduleTest = () => {
         products: selectedRows.map(row => ({
           id: row.id,
           stage_code: row.stage_code,
+          weigh_index: row.weigh_index ?? 1,  // Cân NL nhiều lần: phòng theo định mức của lần cân
           intermediate_code: row.intermediate_code,
           finished_product_code: row.finished_product_code,
         }))
@@ -2586,7 +2608,7 @@ const ScheduleTest = () => {
     let plan_end = plan.end;
 
     if (plan.predecessor_code && allEventsMap[plan.predecessor_code]) {
-      let pre = allEventsMap[plan.predecessor_code];
+      let pre = { ...allEventsMap[plan.predecessor_code], end: parallelPredecessorEnd(plan.predecessor_code, allEventsMap) };
       if (dayjs(plan_start).isBefore(dayjs(pre.end)) && dayjs(plan_end).isBefore(dayjs(pre.end))) {
         color_event = '#4d4b4bff';
         textColor = '#ffffff';
@@ -2675,7 +2697,7 @@ const ScheduleTest = () => {
     const allEvents = calendarApi.getEvents().filter(e => e.display !== 'background' && !e.extendedProps?.is_personnel && !e.extendedProps?.is_running && !String(e.id).startsWith('personnel-'));
 
     const getDurationForEvent = (ev, roomId) => {
-      let q = quota.find(item => String(item.room_id) === String(roomId) && Number(item.stage_code) === Number(ev.extendedProps?.stage_code) && (
+      let q = quota.find(item => String(item.room_id) === String(roomId) && Number(item.stage_code) === Number(ev.extendedProps?.stage_code) && sameWeighIndex(item, ev.extendedProps?.stage_code, ev.extendedProps?.weigh_index) && (
         (ev.extendedProps?.process_code && String(item.process_code).startsWith(String(ev.extendedProps?.process_code))) ||
         (ev.extendedProps?.intermediate_code && String(item.intermediate_code) === String(ev.extendedProps?.intermediate_code)) ||
         (ev.extendedProps?.finished_product_code && String(item.finished_product_code) === String(ev.extendedProps?.finished_product_code))
@@ -2716,7 +2738,7 @@ const ScheduleTest = () => {
       const currentRoomId = ev.getResources()[0]?.id || ev.extendedProps?.resourceId || ev.resourceId;
       if (currentRoomId) allowed.add(String(currentRoomId));
 
-      let matches = quota.filter(item => Number(item.stage_code) === Number(ev.extendedProps?.stage_code) && (
+      let matches = quota.filter(item => Number(item.stage_code) === Number(ev.extendedProps?.stage_code) && sameWeighIndex(item, ev.extendedProps?.stage_code, ev.extendedProps?.weigh_index) && (
         (ev.extendedProps?.process_code && String(item.process_code).startsWith(String(ev.extendedProps?.process_code))) ||
         (ev.extendedProps?.intermediate_code && String(item.intermediate_code) === String(ev.extendedProps?.intermediate_code)) ||
         (ev.extendedProps?.finished_product_code && String(item.finished_product_code) === String(ev.extendedProps?.finished_product_code))
@@ -3490,7 +3512,7 @@ const ScheduleTest = () => {
             trueDurMs = event.end ? event.end.getTime() - event.start.getTime() : 0;
           } else {
             let quota_event = quota.find(q =>
-              quotaCodesFor(lookupCode, stage_code).includes(q.process_code) &&
+              quotaCodesFor(lookupCode, stage_code, event._def.extendedProps.weigh_index).includes(q.process_code) &&
               q.stage_code == stage_code
             );
 
@@ -4612,7 +4634,7 @@ const ScheduleTest = () => {
     if (props.process_code && quota && quota.length > 0) {
       const baseProcessCode = props.process_code.split('_').slice(0, 2).join('_');
       const allowedRoomIds = quota
-        .filter(q => q.process_code.startsWith(baseProcessCode + "_") && q.stage_code === props.stage_code)
+        .filter(q => q.process_code.startsWith(baseProcessCode + "_") && q.stage_code === props.stage_code && sameWeighIndex(q, props.stage_code, props.weigh_index))
         .map(q => q.room_id);
 
       if (allowedRoomIds.length > 0) {
@@ -4641,7 +4663,7 @@ const ScheduleTest = () => {
 
     const baseProcessCode = props.process_code ? props.process_code.split('_').slice(0, 2).join('_') : '';
     const currentQuota = (quota && props.process_code)
-      ? quota.find(q => quotaCodesFor(baseProcessCode + "_" + currentResourceId, props.stage_code).includes(q.process_code)
+      ? quota.find(q => quotaCodesFor(baseProcessCode + "_" + currentResourceId, props.stage_code, props.weigh_index).includes(q.process_code)
         && q.stage_code == props.stage_code)
       : null;
 

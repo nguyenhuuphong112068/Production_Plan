@@ -32,6 +32,8 @@
                 <div class="modal-body">
                     <input type="hidden" name="stage_code" id="stage_code" value="{{ old('stage_code') }}">
                     <input type="hidden" name="quotaView" id="stage_code" value="1">
+                    {{-- Cân NL nhiều lần: định mức của lần cân thứ mấy --}}
+                    <input type="hidden" name="weigh_index" id="weigh_index" value="{{ old('weigh_index', 1) }}">
                     {{-- San Phẩm --}}
                     <div class="row">
                         <div class="col-md-9">
@@ -222,6 +224,7 @@
                     type: "POST",
                     data: {
                         stage_code: stage_code,
+                        weigh_index: $("#weigh_index").val() || 1,
                         intermediate_code: intermediate_code,
                         finished_product_code: finished_product_code ?? "NA",
                         room_id: roomId,

@@ -171,7 +171,14 @@
                                         <div class="icheck-primary">
                                             <input type="checkbox" class="step-checkbox" id="checkbox1" checked
                                                 name = "primary_parkaging">
-                                            <label for="checkbox1">ĐGSC - ĐGTC</label>
+                                            <label for="checkbox1">Đóng Gói Sơ Cấp (ĐGSC)</label>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <div class="icheck-primary">
+                                            <input type="checkbox" class="step-checkbox" id="checkbox2" checked
+                                                name = "secondary_parkaging">
+                                            <label for="checkbox2">Đóng Gói Thứ Cấp (ĐGTC)</label>
                                         </div>
                                     </div>
                                 </div>

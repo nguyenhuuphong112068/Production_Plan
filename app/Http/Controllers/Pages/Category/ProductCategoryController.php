@@ -174,8 +174,9 @@ class ProductCategoryController extends Controller
                         'specification_id' => $request->specification_id,
                         'batch_qty' => $intermediate->batch_qty ?? $request->batch_qty,
                         'unit_batch_qty'=> $intermediate->unit_batch_qty ?? $request->unit_batch_qty,
+                        // ĐGSC → stage_code 7, ĐGTC → stage_code 10 (thường có cả 2; có mã chỉ làm ĐGTC)
                         'primary_parkaging'=> $request->primary_parkaging == "on"? true:false,
-                        'secondary_parkaging' => false,
+                        'secondary_parkaging' => $request->secondary_parkaging == "on"? true:false,
                          'IsHypothesis' => 0, // chức năng tạo mã giả định đã xoá 06/11/2026
                         'deparment_code'=> session('user')['production_code'],
                         'prepared_by' => session('user')['fullName'],
@@ -223,6 +224,7 @@ class ProductCategoryController extends Controller
                         'batch_qty' => $intermediate->batch_qty ?? $request->batch_qty,
                         'unit_batch_qty' => $intermediate->unit_batch_qty ?? $request->unit_batch_qty,
                         'primary_parkaging'=> $request->primary_parkaging == "on"? true:false,
+                        'secondary_parkaging' => $request->secondary_parkaging == "on"? true:false,
                         'change_reason' => trim($request->change_reason),
                         'prepared_by' => session('user')['fullName'],
                         'updated_at' => now(),

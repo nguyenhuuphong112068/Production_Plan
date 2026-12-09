@@ -11,6 +11,8 @@
         cân; riêng Đóng gói là Ngày có đủ BB). Một lô thiếu NL làm cả chiến dịch chờ theo.</li>
     <li><b>Từng lô trong chiến dịch</b> vẫn chờ công đoạn trước của chính nó xong (cộng thời gian chờ) rồi mới được bắt
         đầu.</li>
+    <li><b>Lô khai Pha chế / Trộn hoàn tất 2 lần:</b> chỉ gom chung chiến dịch các lần cùng thứ tự (PC1 với PC1, PC2 với PC2;
+        THT1 với THT1, THT2 với THT2), vì mỗi lần có định mức riêng.</li>
     <li><b>Xếp xuyên lịch BT-HC-TI chưa bắt đầu</b> để không bị cắt khúc; lịch BT-HC-TI bị đè được dời sau đó
         (xem <a href="#tu-kiem-tra">Tự kiểm tra</a>). Lô lẻ thì vẫn tránh lịch BT-HC-TI.</li>
 </ul>

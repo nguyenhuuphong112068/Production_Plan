@@ -98,6 +98,8 @@ class ExcelReportApiController extends Controller
             ->leftJoin('quota as q', function ($join) {
                 $join->on('q.room_id', '=', 'sp.resourceId')
                     ->on('q.intermediate_code', '=', 'fpc.intermediate_code')
+                    // Cân NL nhiều lần: mỗi lần cân một định mức riêng tại cùng phòng cân
+                    ->whereRaw('q.weigh_index = CASE WHEN sp.stage_code = 1 THEN sp.weigh_index ELSE 1 END')
                     ->where('q.active', 1)
                     ->where(function ($w) {
                         $w->where('sp.stage_code', '<=', 6)

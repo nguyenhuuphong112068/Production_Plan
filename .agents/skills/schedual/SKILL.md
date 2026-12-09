@@ -564,6 +564,7 @@ Hàm phụ trợ dùng chung:
 | `product_caterogy_id` | FK → finished_product_category |
 | `code` | Mã duy nhất của stage plan (vd: `PM001_3`) |
 | `stage_code` | Mã công đoạn (1-8) |
+| `weigh_index` / `weigh_name` | Lần thứ mấy + tên lần của công đoạn tách: Cân NL (mục 6.5c), PC, THT (mục 6.5d) – 08/12/2026; công đoạn khác = 1 / null |
 | `predecessor_code` | Mã stage_plan công đoạn trước |
 | `nextcessor_code` | Mã stage_plan công đoạn sau |
 | `campaign_code` | Mã campaign (null nếu lô đơn) |
@@ -595,6 +596,7 @@ Hàm phụ trợ dùng chung:
 | `m_time` | Thời gian sản xuất (TIME) |
 | `C1_time` | Thời gian vệ sinh cấp 1 (TIME) |
 | `C2_time` | Thời gian vệ sinh cấp 2 (TIME) |
+| `weigh_index` | Định mức của lần thứ mấy cho Cân NL / PC / THT (mặc định 1, mục 6.5c-d); nằm trong khóa duy nhất |
 | `campaign_index` | Hệ số campaign cho cân NL |
 | `maxofbatch_campaign` | Số batch tối đa trong 1 campaign cân NL |
 | `active` | Còn hoạt động (0/1) |
@@ -706,6 +708,34 @@ Công cụ thủ công, KHÔNG thuộc lõi `scheduleAll` (không đổi nguyên
 - **Nhãn loại cân** (user 25/11/2026): `weighKindClass(event)` (export WeighAssist) gắn class `fc-weigh-kind fc-weigh-kind-{pc|tht|nang|bp|dg}` cho thanh chính CĐ 1/2 trong `eventClassNames`; calendar.css vẽ nhãn ::before ở mép trên trái (🧪 NL PC / NL THT, 💊 Nang rỗng, 🖌️ NL BP, 📦 NL ĐG). Phân loại theo hậu tố `nextcessor_code` (getEvents nay trả `nextcessor_code` cho mọi sự kiện; khối nháp mang `next_stage`); thanh Nhận / Trả phòng (is_running) mang `run_stage_code` + `nextcessor_code` (RoomOccupancyService::planDetails), cố ý KHÔNG đặt `stage_code` để thanh này không lọt vào kiểm tra trùng giờ / lọc theo công đoạn, thiếu thì theo hậu tố tên lịch `w2` ("-Nang Rỗng" / "-Tá dược BP"). ::before an toàn vì huy hiệu ⚖ chỉ gắn vào lô CĐ sau. Modal Nhận phòng (Thực Thi SX) dùng `AppSupportWeighKind::of(stage_code, nextcessor_code)` → `weigh_kind` {label, icon, color} sau tên sản phẩm (26/11/2026); đổi nhãn / màu phải sửa cả WeighKind, weighKindClass và calendar.css.
 - **Ghi** (`apply`, nhận thêm `start_clearning`): kiểm lại dòng cân còn `start` null, phòng còn định mức, phòng không có lịch chen/lô giữ phòng; ghi như `store()` + `first_in_campaign=1`, `AHU_group`; lịch sử chỉ khi `submit=1`; `submit=0`; `LeadConfirmation::reset`.
 - Test (đọc + ghi rollback): bootstrap, session `production_code/fullName/userName/userGroup/department`, `status()` → `suggest(ids)` → `apply()` trong `DB::beginTransaction()/rollBack()`. PXV1 20/11/2026: 71 lô cần cân, 41 khối, 0,65 s.
+
+### 6.5c. Cân NL Nhiều Lần, Định Mức Riêng Từng Lần (08/12/2026)
+
+User yêu cầu 08/12/2026: một số sản phẩm cân NL cho PC nhiều lần → tách hẳn từng lần cân, **định mức riêng**, **chia tỷ lệ khối lượng**, **PC chờ cân xong tất cả các lần**, PC chia nhiều mẻ thì **mẻ đầu làm mốc**. Đề xuất ban đầu của user (`weight_1_2` + `weight_name_1_1`) được thay bằng dùng lại ô tỷ lệ có sẵn.
+
+- **Khai báo**: `intermediate_category.weight_1` = số lần ("2") hoặc tỷ lệ ("1:1", "3:1") – cơ chế tách đã có sẵn trong `send()` từ trước, trước 08/12 chỉ 1 BTP từng dùng (lô 8571, ngữ nghĩa chia mẻ cũ). `intermediate_category(_history).weight_1_names` = tên từng lần, cách nhau "|" (form BTP tự hiện ô tên khi số lần ≥ 2, JS `renderWeighNames` trong `category/intermediate/dataTable.blade.php`). Form BTP (08/12): ô tick con **Cân 2 lần** (`weight_1_split`, không lưu cột riêng) – không tick thì lưu `weight_1='1'`, tick thì bắt buộc tỷ lệ đúng 2 phần `a:b` (JS + `IntermediateCategoryController::splitRules`, giá trị qua `splitStageValue`; dùng chung cho PC/THT, mục 6.5d); UI chỉ tạo được 1 hoặc 2 lần cân, phía sắp lịch vẫn chạy với N lần. Helper: `app/Support/WeighSplit` (count, name, quotaSuffix, quotaIndex).
+- **Gửi kế hoạch** (`ProductionPlanController::send`): dòng cân `code` `<lô>_1_<k>`, `stage_plan.weigh_index = k`, `weigh_name`; `Theoretical_yields` chia tỷ lệ (có sẵn). **Mọi** dòng cân có `nextcessor_code` = mẻ ĐẦU (sub_index 1) của công đoạn sau (PC/THT) – khác các công đoạn khác vẫn nối theo sub_index. `predecessor_code` của PC vẫn chỉ trỏ 1 dòng cân (cột đơn) → mẻ PC_k giữ quy tắc cũ (`firstWhere(sub_index) ?? last`).
+- **Định mức**: `quota.weigh_index` (mặc định 1, chỉ có nghĩa với stage 1), nằm trong khóa duy nhất `uq_intermediate_finished_room_stage_code`; `process_code` lần ≥ 2 = `<BTP>_NA_<phòng>_L<k>`. Trang Định mức › Cân NL nhân dòng BTP theo số lần (bảng số `wi`). **Không** dùng định mức lần 1 thay khi lần 2 chưa khai → "Thiếu định mức".
+- **Mọi chỗ tra định mức stage 1 phải lọc `weigh_index`** (`WeighSplit::quotaIndex(stage, weigh_index)`): `findQuota()` (store + đổi VS), `getPlanWaiting`/`checkQuotaRoom` (khóa `BTP_stage_index`), `scheduleweight()`, `WeighingAssistService::quotasFor`, `ExcelReportApiController` (join theo phòng), frontend `quotaCodesFor(code, stage, weighIndex)` + `sameWeighIndex()` trong FullCalender.jsx, `ModalSidebar` (khai định mức nhanh gửi `weigh_index`). Sự kiện Gantt mang `weigh_index`, `weigh_name`; `w2` của stage 1 = `weigh_name` nên tiêu đề "…-Cân NL PC2".
+- **Gom chung**: `scheduleWeightStage` gom chiến dịch theo `campaign_code` + stage + **weigh_index** (campaign_code gán theo plan_master nên 2 lần cân của 1 lô cùng mã chiến dịch); WeighAssist khóa nhóm `stage.weigh_index`; getEvents không gộp khối cân khác `weigh_index`; `store()` từ chối thả chung các lần cân khác nhau.
+- **Cảnh báo Gantt** (`colorEvent` mục 7): PC/THT có predecessor là cân → so với lần cân (cùng `nextcessor_code`) kết thúc muộn nhất, chú thích dùng `weigh_name`. Lõi không dùng cân để đẩy PC (như cũ: cân xếp ngược theo PC).
+- DB: migration `2026_12_08_100000_add_weigh_index_for_split_weighing.php` / SQL `database/sql/2026_12_08_split_weighing.sql` (server chạy tay). Dòng `stage_plan` cũ giữ `weigh_index = 1`.
+- Test (rollback): scratch kiểu `send()` lại 1 plan_list sau khi đặt `weight_1='3:1'`; `scheduleAll(selectedStep=CNL)`; `WeighingAssistService::suggest`.
+
+### 6.5d. PC 2 Lần (PC1, PC2) và THT 2 Lần (THT1, THT2) (08/12/2026)
+
+User yêu cầu 08/12/2026 "tương tự như cân" cho PC (stage 3) và THT (stage 4). User chốt: **PC1/PC2 song song**; **THT chờ xong mọi PC**, THT1 → THT2 nối tiếp, ĐH chờ THT cuối; **cả 2 lần cân trước PC1**.
+
+- **Khai báo**: `intermediate_category.prepering` / `blending` = '0' (không có), '1', hoặc tỷ lệ `a:b`; tên lần ở `prepering_names` / `blending_names` ("A|B", cả bảng `_history`). Form BTP: partial `category/intermediate/_stage_fields.blade.php` (dùng chung create/update, `$p` = tiền tố id), ô tick `.split-chk` name `<cột>_split` (`weight_1_split`, `prepering_split`, `blending_split`); JS `refreshStageUi` / `renderSplitNames` trong `dataTable.blade.php`. Server: `splitRules()` (regex `^[1-9][0-9]*:[1-9][0-9]*$`), `splitStageValue()`, `splitNames()`. Ô tên hiện ngay khi tick "2 lần" (luôn 2 ô, placeholder ví dụ từ `data-examples`, kèm % theo tỷ lệ); ô trống → tên mặc định. Sửa BTP: `syncSplitNames()` đổi `stage_plan.weigh_name` của lô đã Gửi chưa xong (`finished = 0`, khớp stage + `weigh_index`, chỉ dòng có `weigh_name`) – đổi tên áp cả lô cũ, đổi số lần thì không.
+- **`app/Support/WeighSplit`**: `STAGES` (1 => weight_1, 3 => prepering, 4 => blending: cột tỷ lệ, cột tên, prefix tên mặc định), `PARALLEL = [1, 3]`, `SEQUENTIAL = [4]`, `isSplitStage`, `stageOfColumn`, `name($names, $k, $stage)`, `quotaIndex($stage, $idx)` (stage tách → idx, khác → 1).
+- **Gửi kế hoạch** (`send()`): mỗi lần 1 dòng `<lô>_<CĐ>_<k>`, `weigh_index = k`, `weigh_name`; yields chia tỷ lệ. Nối: công đoạn tách SONG SONG (1, 3) → mọi phần `nextcessor_code` = phần đầu CĐ sau; `predecessor_code` của CĐ sau = phần CUỐI của CĐ trước. THT (SEQUENTIAL): THT_k (k>1) có predecessor = THT_{k-1}, THT_k (không cuối) có nextcessor = THT_{k+1}, THT cuối → ĐH. Ví dụ: 3_1, 3_2 → 4_1; 4_1 → 4_2 → 5.
+- **Lõi** (`SchedualController`): `quotaIndexOf($task)` (lazy đọc weigh_index); `predecessorGroup($predCode)` = mọi dòng active cùng plan_master + stage khi CĐ trước là PARALLEL (lấy `max(end)`); `splitPredecessorPending($task)` hoãn THT khi còn PC chưa có lịch / THT2 khi THT1 chưa có lịch (không áp CĐ trước là 1/2). `sheduleNotCampaing` bỏ qua dòng đã có start hoặc còn pending (THT2 cùng stage với THT1, tránh xếp lại). Mốc = max end nhóm + `waite_time` (cùng stage, tức THT1→THT2, không cộng chờ). `scheduleCampaign` tách chiến dịch theo `quotaIndexOf` rồi loại dòng đã xếp / pending. **13 truy vấn quota** đều lọc `weigh_index = quotaIndexOf()`. `store()` (kéo thả) từ chối thả chung các lần khác nhau.
+- **Gantt**: `getEvents` w2 = `weigh_name` cho stage 1/3/4 (tiêu đề "…-PC hạt"); `colorEvent` mục 7 so với dòng kết thúc muộn nhất cùng plan_master + stage khi CĐ trước PARALLEL. FE: `SPLIT_STAGES = [1,3,4]`, `PARALLEL_SPLIT_STAGES`, `parallelPredecessorEnd()` cho `calculateFrontendColors`.
+- **Tịnh tuyến** (`ScheduleRerouteService`): nhóm `$splitGroups` theo `pm_stage` cho stage PARALLEL; node có `pred_ids` = cả nhóm → ràng buộc predecessor duyệt mọi phần.
+- **WipControl**: `buildInfo` khoá lô có stage 3/4 `weigh_index > 1` (lý do 'PC / THT tách nhiều lần'), plugin không dời lô này.
+- **Giới hạn đã biết**: kéo thả FE chỉ lan truyền theo `predecessor_code` (kéo PC1 trễ không đẩy THT1, màu cảnh báo vẫn đúng); LotLinks có thể không vẽ PC1→THT1; lô đã gửi trước 08/12 không đổi.
+- DB: migration `2026_12_08_110000_add_split_names_for_pc_tht.php` (thêm `prepering_names`, `blending_names`), đã nối vào `database/sql/2026_12_08_split_weighing.sql`.
+- Test (rollback): lô 13182 (send: link 3_1/3_2 → 4_1 → 4_2 → 5), `scheduleAll` ĐH 1 lô và chiến dịch 2 lô 13167/13169 (PC1/PC2, THT1/THT2 tách chiến dịch, không chồng phòng).
 
 ### 6.6. Quyết Định Của Người Dùng – KHÔNG Làm Lại
 

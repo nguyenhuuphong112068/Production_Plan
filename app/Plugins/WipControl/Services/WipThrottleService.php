@@ -1713,6 +1713,7 @@ class WipThrottleService
                     'sp.predecessor_code',
                     'sp.plan_master_id',
                     'sp.stage_code',
+                    'sp.weigh_index',
                     'sp.start',
                     'sp.end',
                     'sp.finished',
@@ -1758,6 +1759,11 @@ class WipThrottleService
             }
             if ((int) $row->finished === 0 && ! empty($row->end) && ($lastEnd === null || $row->end > $lastEnd)) {
                 $lastEnd = $row->end;
+            }
+            // PC / THT tách nhiều lần (08/12/2026): THT chờ mọi lần PC, THT2 nối THT1 - liên kết không còn là một
+            // chuỗi predecessor_code đơn mà plugin dựa vào, nên giữ nguyên lịch các lô này
+            if (in_array((int) $row->stage_code, [3, 4], true) && (int) ($row->weigh_index ?? 1) > 1) {
+                $lock ??= 'PC / THT tách nhiều lần';
             }
         }
 

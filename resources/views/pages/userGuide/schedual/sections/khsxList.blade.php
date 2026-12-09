@@ -3,6 +3,12 @@
     chuẩn bị trước khi sắp lịch: sắp thứ tự lô, gom chiến dịch, chỉ định phòng, chọn khuôn... Những thông tin này dùng cho
     cả sắp lịch thủ công lẫn <a href="#hop-thoai-sap-lich">sắp lịch tự động</a>.
 </p>
+<p>
+    Ở công đoạn <b>1. Cân</b>, BTP cân NL nhiều lần có một dòng cho mỗi lần cân, dưới tên sản phẩm ghi nhãn tên lần cân
+    (ví dụ <span class="badge badge-info">Cân NL PC2</span>). Phòng được phép và nút <b>Thiếu Định Mức</b> theo định mức của
+    đúng lần cân đó. Tương tự ở <b>3. Pha Chế</b> / <b>4. Trộn Hoàn Tất</b> với BTP khai PC 2 lần / THT 2 lần
+    (ví dụ <span class="badge badge-info">PC2</span>, <span class="badge badge-info">THT2</span>).
+</p>
 
 <h3>Mở danh sách và đổi kiểu hiển thị</h3>
 <ol class="ug-steps">

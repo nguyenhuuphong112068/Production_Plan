@@ -13,7 +13,7 @@
     ['Cỡ Lô Theo Khối Lượng / Theo Đơn Vị Liều', true, 'Lấy theo BTP.'],
     ['Thị Trường', true, 'Chọn từ Dữ Liệu Gốc › Thị Trường.'],
     ['Qui Cách', true, 'Chọn từ Dữ Liệu Gốc › Qui Cách Sản Phẩm.'],
-    ['Công Đoạn Bao Gồm: ĐGSC - ĐGTC', false, 'Tick nếu mã có đóng gói sơ cấp - thứ cấp.'],
+    ['Công Đoạn Bao Gồm: Đóng Gói Sơ Cấp (ĐGSC) / Đóng Gói Thứ Cấp (ĐGTC)', false, 'Mặc định tick cả 2. Bỏ tick ĐGSC nếu mã chỉ làm ĐGTC (không đóng gói sơ cấp). Bỏ cả 2 nếu mã không đóng gói.'],
     ['Lý Do Thay Đổi', true, 'Chỉ khi <b>Cập nhật</b>: bắt buộc, tối đa 500 ký tự.'],
 ]])
 

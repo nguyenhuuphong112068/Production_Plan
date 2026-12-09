@@ -8,7 +8,8 @@
         không được vi phạm các ngày này.</li>
     <li><b>Quy tắc phòng:</b> không đè giờ trong cùng phòng, đúng thứ tự công đoạn và thời gian chờ, không bắt đầu trong
         ngày nghỉ.</li>
-    <li><b>Lô không động tới:</b> lô đã chạy hoặc đang chạy, lô bắt đầu trước ngày sắp lịch.</li>
+    <li><b>Lô không động tới:</b> lô đã chạy hoặc đang chạy, lô bắt đầu trước ngày sắp lịch, lô khai Pha chế / Trộn hoàn tất 2 lần (giữ nguyên lịch do
+        Sắp lịch tự động xếp).</li>
 </ul>
 
 <h3>Cách chạy và cơ chế an toàn</h3>

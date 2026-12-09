@@ -28,7 +28,9 @@
             <tr>
                 <td><span class="ug-swatch" style="background:#4d4b4b"></span></td>
                 <td>Sai thứ tự công đoạn</td>
-                <td>Công đoạn sau bắt đầu khi công đoạn trước của chính lô đó chưa xong.</td>
+                <td>Công đoạn sau bắt đầu khi công đoạn trước của chính lô đó chưa xong. BTP cân NL nhiều lần: Pha Chế (hoặc THT)
+                    so với lần cân <b>kết thúc muộn nhất</b>, chú thích ghi tên lần cân (ví dụ <i>KT Cân NL PC2</i>). BTP Pha Chế 2 lần: THT so với
+                    lần PC kết thúc muộn nhất (ví dụ <i>KT PC hạt</i>); THT2 so với THT1.</td>
             </tr>
             <tr>
                 <td><span class="ug-swatch" style="background:#920000"></span></td>

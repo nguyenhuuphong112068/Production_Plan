@@ -95,7 +95,7 @@ const draftPair = (b) => {
   const first = b.lots[0];
   const late = b.lots.filter((l) => l.late_minutes > 0);
   const title = '✎ ' + (b.lots.length > 1
-    ? `${first.product_name} (${b.lots.map((l) => l.batch).join(', ')})`
+    ? `${first.product_name} (${b.lots.map((l) => l.batch).join(', ')})` + (b.weigh_name ? ` - ${b.weigh_name}` : '')
     : first.title);
   const subtitle = 'Gợi ý lịch cân - CHƯA LƯU (bấm 💾 để lưu)'
     + late.map((l) => `\n➡️ ${l.title}: cân xong trễ ${durText(l.late_minutes)} so với ${STAGE_SHORT[l.next_stage]} ${hm(l.next_start)}`).join('')
@@ -108,6 +108,8 @@ const draftPair = (b) => {
     finished: 0,
     submit: 0,
     process_code: `${b.intermediate_code}_NA_${b.room_id}`,
+    weigh_index: b.weigh_index || 1,  // Cân NL nhiều lần: định mức của lần cân này
+    weigh_name: b.weigh_name || null,
     campaign_code: b.campaign_code,
     product_name: first.product_name,
     batch_name: b.lots.map((l) => l.batch).join(', '),

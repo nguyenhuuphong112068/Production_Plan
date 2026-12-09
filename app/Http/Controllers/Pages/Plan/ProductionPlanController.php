@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Pages\Plan;
 use App\Http\Controllers\Controller;
 use App\Models\PublicationTrackingDetail;
 use App\Models\PublicationTrackingPeriod;
+use App\Support\Stage;
+use App\Support\WeighSplit;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -2073,6 +2075,9 @@ class ProductionPlanController extends Controller
                                 'plan_master.percent_parkaging',
                                 'plan_master.main_parkaging_id',
                                 'intermediate_category.weight_1',
+                                'intermediate_category.weight_1_names',
+                                'intermediate_category.prepering_names',
+                                'intermediate_category.blending_names',
                                 'intermediate_category.weight_2',
                                 'intermediate_category.prepering',
                                 'intermediate_category.blending',
@@ -2080,6 +2085,7 @@ class ProductionPlanController extends Controller
                                 'intermediate_category.coating',
                                 'intermediate_category.batch_size',
                                 'finished_product_category.primary_parkaging',
+                                'finished_product_category.secondary_parkaging',
                                 'finished_product_category.intermediate_code',
                                 'finished_product_category.finished_product_code',
                                 'finished_product_category.batch_qty',
@@ -2127,6 +2133,7 @@ class ProductionPlanController extends Controller
                                 'intermediate_category.coating',
                                 'intermediate_category.batch_size',
                                 'finished_product_category.primary_parkaging',
+                                'finished_product_category.secondary_parkaging',
                                 'finished_product_category.intermediate_code',
                                 'finished_product_category.finished_product_code',
                                 'finished_product_category.batch_qty'
@@ -2137,7 +2144,7 @@ class ProductionPlanController extends Controller
                         ->get();
 
 
-                $stages = ['weight_1', 'weight_2', 'prepering', 'blending', 'forming', 'coating', 'primary_parkaging'];
+                $stages = ['weight_1', 'weight_2', 'prepering', 'blending', 'forming', 'coating', 'primary_parkaging', 'secondary_parkaging'];
                 $stage_code = [
                         'weight_1'              => 1,
                         'weight_2'              => 2,
@@ -2145,8 +2152,13 @@ class ProductionPlanController extends Controller
                         'blending'              => 4,
                         'forming'               => 5,
                         'coating'               => 6,
-                        'primary_parkaging'     => 7,
+                        'primary_parkaging'     => Stage::PRIMARY_PACKAGING,
+                        'secondary_parkaging'   => Stage::SECONDARY_PACKAGING,
                 ];
+
+                // Tách Đóng gói (12/2026): danh mục TP có 2 ô ĐGSC (primary_parkaging → 7) và ĐGTC (secondary_parkaging → 10).
+                // Thường có cả 2; có mã chỉ làm ĐGTC. Dữ liệu nối tuần tự: CĐ trước → _7 → _10 (_7.nextcessor = _10,
+                // _10.predecessor = _7, _10.nextcessor = null); mã chỉ ĐGTC: CĐ trước → _10.
 
                 $dataToInsert = [];
 
@@ -2171,6 +2183,10 @@ class ProductionPlanController extends Controller
                                         foreach ($ratios as $kIndex => $ratioPart) {
                                                 $k = $kIndex + 1;
                                                 $codeSuffix = ($loopCount > 1) ? "_" . $k : "";
+                                                // Công đoạn tách nhiều lần (08/12/2026: Cân NL, PC, THT – WeighSplit::STAGES):
+                                                // mỗi lần là 1 dòng có định mức riêng (weigh_index) và tên riêng (<cột>_names)
+                                                $splitStage = $stage_code[$stage];
+                                                $isSplitWeigh = WeighSplit::isSplitStage($splitStage) && $loopCount > 1;
                                                 $stageList[] = [
                                                         'w2'            => $plan->w2,
                                                         'code'          => $plan->id . "_" . $stage_code[$stage] . $codeSuffix,
@@ -2180,6 +2196,8 @@ class ProductionPlanController extends Controller
                                                         'ratio_part'    => (float) $ratioPart,
                                                         'total_ratio'   => (float) $totalRatio,
                                                         'order_by'      => $index,
+                                                        'weigh_index'   => $isSplitWeigh ? $k : 1,
+                                                        'weigh_name'    => $isSplitWeigh ? WeighSplit::name($plan->{WeighSplit::STAGES[$splitStage]['names']}, $k, $splitStage) : null,
                                                 ];
                                         }
                                 }
@@ -2193,9 +2211,15 @@ class ProductionPlanController extends Controller
                                 $subIdx = $stageItem['sub_index'];
                                 $stageCode = $stageItem['stage_code'];
 
+                                // Công đoạn tách nhiều lần (WeighSplit): THT nối tiếp → lần k (k>1) chờ lần k-1 cùng công đoạn
+                                $sameStageItems = collect($stageList)->where('stage_code', $stageCode);
+                                $isSequentialPart = in_array($stageCode, WeighSplit::SEQUENTIAL) && $sameStageItems->count() > 1;
+
                                 // ✅ set prevCode
                                 if ($stageCode == 2) {
                                         $prevCode = null;
+                                } elseif ($isSequentialPart && $subIdx > 1) {
+                                        $prevCode = $sameStageItems->firstWhere('sub_index', $subIdx - 1)['code'] ?? null;
                                 } else {
                                         $prevStageCandidates = collect($stageList)
                                                 ->where('stage_code', '<', $stageCode)
@@ -2204,7 +2228,11 @@ class ProductionPlanController extends Controller
                                         if ($prevStageCandidates->isNotEmpty()) {
                                                 $maxPrevStageCode = $prevStageCandidates->max('stage_code');
                                                 $prevStageItems = $prevStageCandidates->where('stage_code', $maxPrevStageCode);
-                                                $prevItem = $prevStageItems->firstWhere('sub_index', $subIdx) ?? $prevStageItems->last();
+                                                // Công đoạn trước tách nhiều lần: trỏ lần CUỐI (THT nối tiếp: THT cuối; PC song song:
+                                                // lõi sắp lịch lấy giờ xong muộn nhất của mọi lần PC – SchedualController::predecessorReadyEnd)
+                                                $prevItem = WeighSplit::isSplitStage($maxPrevStageCode) && $prevStageItems->count() > 1
+                                                        ? $prevStageItems->last()
+                                                        : ($prevStageItems->firstWhere('sub_index', $subIdx) ?? $prevStageItems->last());
                                                 $prevCode = $prevItem['code'] ?? null;
                                         }
                                 }
@@ -2212,7 +2240,10 @@ class ProductionPlanController extends Controller
                                 // ✅ set nextCode
                                 if ($stageCode == 2) {
                                         if (session('user')['production_code'] == 'PXTN' && $plan->weight_2 >= 1) {
-                                                $nextStageCode = 7;
+                                                // Mã chỉ làm ĐGTC (không có dòng ĐGSC) → nối sang ĐGTC
+                                                $nextStageCode = collect($stageList)->contains('stage_code', Stage::PRIMARY_PACKAGING)
+                                                        || ! collect($stageList)->contains('stage_code', Stage::SECONDARY_PACKAGING)
+                                                        ? Stage::PRIMARY_PACKAGING : Stage::SECONDARY_PACKAGING;
                                         } else {
                                                 $nextStageCode = ($stageItem['w2'] == 1) ? 6 : 5;
                                         }
@@ -2231,8 +2262,16 @@ class ProductionPlanController extends Controller
                                         if ($nextStageCandidates->isNotEmpty()) {
                                                 $minNextStageCode = $nextStageCandidates->min('stage_code');
                                                 $nextStageItems = $nextStageCandidates->where('stage_code', $minNextStageCode);
-                                                $nextItem = $nextStageItems->firstWhere('sub_index', $subIdx) ?? $nextStageItems->last();
+                                                // Công đoạn tách nhiều lần (user 08/12/2026): mọi lần Cân / PC (song song) và lần
+                                                // THT cuối đều phục vụ lần ĐẦU của công đoạn sau – công đoạn sau chờ xong tất cả
+                                                $nextItem = WeighSplit::isSplitStage($stageCode)
+                                                        ? $nextStageItems->firstWhere('sub_index', 1) ?? $nextStageItems->first()
+                                                        : ($nextStageItems->firstWhere('sub_index', $subIdx) ?? $nextStageItems->last());
                                                 $nextCode = $nextItem['code'] ?? null;
+                                        }
+                                        // THT nối tiếp: lần k (chưa phải lần cuối) → lần k+1
+                                        if ($isSequentialPart && $subIdx < $sameStageItems->count()) {
+                                                $nextCode = $sameStageItems->firstWhere('sub_index', $subIdx + 1)['code'] ?? $nextCode;
                                         }
                                 }
 
@@ -2240,11 +2279,12 @@ class ProductionPlanController extends Controller
 
                                 $tank = DB::table('quota')
                                         ->select('tank', 'keep_dry')
-                                        ->when($stageItem['stage_code'] != 7, function ($q) use ($plan, $stageItem) {
+                                        ->when(! Stage::isPackaging($stageItem['stage_code']), function ($q) use ($plan, $stageItem) {
                                                 return $q->where('intermediate_code', $plan->intermediate_code)
                                                         ->where('stage_code', $stageItem['stage_code']);
                                         })
-                                        ->when($stageItem['stage_code'] == 7, function ($q) use ($plan, $stageItem) {
+                                        // Đóng gói (ĐGSC, ĐGTC): định mức theo mã thành phẩm
+                                        ->when(Stage::isPackaging($stageItem['stage_code']), function ($q) use ($plan, $stageItem) {
                                                 return $q->where('finished_product_code', $plan->finished_product_code)
                                                         ->where('stage_code', $stageItem['stage_code']);
                                         })
@@ -2256,6 +2296,8 @@ class ProductionPlanController extends Controller
                                         'plan_master_id'      => $plan->id,
                                         'product_caterogy_id' => $plan->product_caterogy_id,
                                         'stage_code'          => $stageItem['stage_code'],
+                                        'weigh_index'         => $stageItem['weigh_index'],
+                                        'weigh_name'          => $stageItem['weigh_name'],
                                         'order_by'            => $stageItem['order_by'],
                                         'code'                => $stageItem['code'],
                                         'predecessor_code'    => $prevCode,
@@ -2269,7 +2311,8 @@ class ProductionPlanController extends Controller
                                         'Theoretical_yields_qty' => $plan->batch_qty
                                 ];
 
-                                if ($plan->percent_parkaging  < 1 && $stageItem['stage_code'] == 7) {
+                                // Lô chia thị trường: mỗi lô con có dòng riêng ở cả ĐGSC và ĐGTC (cùng code với lô mẹ)
+                                if ($plan->percent_parkaging  < 1 && Stage::isPackaging($stageItem['stage_code'])) {
                                         $plan_packagings = $plans_packaging->where('main_parkaging_id', $plan->id);
                                         foreach ($plan_packagings as $plan_packaging) {
                                                 $dataToInsert[] = [
@@ -2277,6 +2320,8 @@ class ProductionPlanController extends Controller
                                                         'plan_master_id'      => $plan_packaging->id,
                                                         'product_caterogy_id' => $plan_packaging->product_caterogy_id,
                                                         'stage_code'          => $stageItem['stage_code'],
+                                                        'weigh_index'         => $stageItem['weigh_index'],
+                                                        'weigh_name'          => $stageItem['weigh_name'],
                                                         'order_by'            => $stageItem['order_by'],
                                                         'code'                => $stageItem['code'],
                                                         'predecessor_code'    => $prevCode,

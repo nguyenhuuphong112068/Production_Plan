@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages\Category;
 
 use App\Http\Controllers\Controller;
+use App\Support\WeighSplit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -11,6 +12,93 @@ use Illuminate\Support\Str;
 
 class IntermediateCategoryController extends Controller
 {
+        /**
+         * Công đoạn tách nhiều phần (08/12/2026): Cân NL, Pha Chế, Trộn Hoàn Tất (App\Support\WeighSplit::STAGES).
+         * Form có ô tick "<CĐ> 2 lần" (<cột>_split) dưới mỗi công đoạn.
+         *
+         * Giá trị lưu vào ô tỷ lệ (weight_1 / prepering / blending): không tick công đoạn = '0'; tick công đoạn
+         * nhưng không tick "2 lần" = '1'; tick "2 lần" = tỷ lệ khối lượng 2 phần dạng a:b (kiểm tra ở splitRules).
+         */
+        private function splitStageValue(Request $request, string $column): string
+        {
+                if (! $request->has($column . '_chk')) {
+                        return '0';
+                }
+                return $request->has($column . '_split') ? trim((string) $request->input($column)) : '1';
+        }
+
+        /** Tick "<CĐ> 2 lần" thì bắt buộc nhập tỷ lệ khối lượng 2 phần (1:1, 3:1...), không được để 1 */
+        private function splitRules(Request $request): array
+        {
+                $rules = [];
+                $messages = [];
+                foreach (WeighSplit::STAGES as $cfg) {
+                        $column = $cfg['ratio'];
+                        if (! $request->has($column . '_chk') || ! $request->has($column . '_split')) {
+                                continue;
+                        }
+                        $label = $cfg['label'] . ' 2 lần';
+                        $rules[$column] = ['required', 'regex:/^[1-9][0-9]*:[1-9][0-9]*$/'];
+                        $messages[$column . '.required'] = "Đã chọn {$label}: vui lòng nhập tỷ lệ khối lượng 2 phần (VD 1:1 hoặc 3:1).";
+                        $messages[$column . '.regex'] = "Đã chọn {$label}: tỷ lệ phải có dạng a:b, mỗi phần lớn hơn 0 (VD 1:1 hoặc 3:1).";
+                }
+                return [$rules, $messages];
+        }
+
+        /**
+         * Tên từng phần của công đoạn tách: chỉ lưu khi có ≥ 2 phần; ghép bằng "|" theo đúng thứ tự,
+         * ô bỏ trống thì đặt tên mặc định (Cân NL PC<n> / PC<n> / THT<n>). Một phần thì để null.
+         */
+        private function splitNames(Request $request, int $stageCode): ?string
+        {
+                $cfg = WeighSplit::STAGES[$stageCode];
+                $count = WeighSplit::count($this->splitStageValue($request, $cfg['ratio']));
+                if ($count < 2) {
+                        return null;
+                }
+                $names = array_values((array) $request->input($cfg['names'], []));
+                $out = [];
+                for ($i = 0; $i < $count; $i++) {
+                        $name = trim(str_replace('|', '/', (string) ($names[$i] ?? '')));
+                        $out[] = $name !== '' ? mb_substr($name, 0, 100) : WeighSplit::defaultName($i + 1, $stageCode);
+                }
+                return implode('|', $out);
+        }
+
+        /**
+         * Đổi tên từng lần (Cân API / Cân Tá dược...) thì các lô đã Gửi của BTP này mà chưa hoàn thành công đoạn
+         * cũng đổi tên theo (stage_plan.weigh_name chép tên lúc Gửi). Chỉ đổi dòng đã tách (weigh_name có giá trị)
+         * và còn đủ lần tương ứng; lô đã xong giữ tên cũ để lịch sử không đổi.
+         */
+        private function syncSplitNames(Request $request, ?string $intermediateCode): int
+        {
+                if (! $intermediateCode) {
+                        return 0;
+                }
+                $updated = 0;
+                foreach (array_keys(WeighSplit::STAGES) as $stageCode) {
+                        $names = $this->splitNames($request, $stageCode);
+                        if ($names === null) {
+                                continue;
+                        }
+                        foreach (explode('|', $names) as $i => $name) {
+                                $updated += DB::table('stage_plan as sp')
+                                        ->join('plan_master as pm', 'sp.plan_master_id', '=', 'pm.id')
+                                        ->join('plan_list as pl', 'pm.plan_list_id', '=', 'pl.id')
+                                        ->join('finished_product_category as fpc', 'pm.product_caterogy_id', '=', 'fpc.id')
+                                        ->where('pl.type', 1)
+                                        ->where('fpc.intermediate_code', $intermediateCode)
+                                        ->where('sp.stage_code', $stageCode)
+                                        ->where('sp.weigh_index', $i + 1)
+                                        ->whereNotNull('sp.weigh_name')
+                                        ->where('sp.weigh_name', '<>', $name)
+                                        ->where('sp.finished', 0)
+                                        ->update(['sp.weigh_name' => $name]);
+                        }
+                }
+                return $updated;
+        }
+
         private function logHistory($id)
         {
                 $cat = DB::table('intermediate_category')->where('id', $id)->first();
@@ -100,7 +188,8 @@ class IntermediateCategoryController extends Controller
                 //dd ($request->all());
 
 
-                $validator = Validator::make($request->all(), [
+                [$splitRules, $splitMessages] = $this->splitRules($request);
+                $validator = Validator::make($request->all(), $splitRules + [
                         'intermediate_code' => 'required|unique:intermediate_category,intermediate_code',
                         'product_name_id' => 'required',
                         'dosage_id' => 'required',
@@ -115,7 +204,7 @@ class IntermediateCategoryController extends Controller
                         'batch_size.required' => 'Vui lòng nhập cỡ lô',
                         'batch_qty.required' => 'Vui lòng nhập cỡ lô',
                         'unit_batch_qty.required' => 'Vui lòng chọn đơn vị '
-                ]);
+                ] + $splitMessages);
 
                 if ($validator->fails()) {
                         return redirect()->back()->withErrors($validator, 'createErrors')->withInput();
@@ -142,10 +231,13 @@ class IntermediateCategoryController extends Controller
                         'unit_batch_qty' => $request->unit_batch_qty,
 
                         'dosage_id' => $request->dosage_id,
-                        'weight_1' => $request->has('weight_1_chk') ? ($request->weight_1 ?? '1') : '0',
+                        'weight_1' => $this->splitStageValue($request, 'weight_1'),
+                        'weight_1_names' => $this->splitNames($request, 1),
                         'weight_2' => $weight_2,
-                        'prepering' => $request->has('prepering_chk') ? ($request->prepering ?? '1') : '0',
-                        'blending' => $request->has('blending_chk') ? ($request->blending ?? '1') : '0',
+                        'prepering' => $this->splitStageValue($request, 'prepering'),
+                        'prepering_names' => $this->splitNames($request, 3),
+                        'blending' => $this->splitStageValue($request, 'blending'),
+                        'blending_names' => $this->splitNames($request, 4),
                         'forming' => $request->has('forming_chk') ? ($request->forming ?? '1') : '0',
                         'coating' => $request->has('coating_chk') ? ($request->coating ?? '1') : '0',
 
@@ -170,7 +262,8 @@ class IntermediateCategoryController extends Controller
         public function update(Request $request)
         {
 
-                $validator = Validator::make($request->all(), [
+                [$splitRules, $splitMessages] = $this->splitRules($request);
+                $validator = Validator::make($request->all(), $splitRules + [
                         //'intermediate_code' => 'required|unique:intermediate_category,intermediate_code',
                         'product_name_id' => 'required',
                         'dosage_id' => 'required',
@@ -188,7 +281,7 @@ class IntermediateCategoryController extends Controller
                         'batch_size.required' => 'Vui lòng nhập cỡ lô',
                         'batch_qty.required' => 'Vui lòng nhập cỡ lô',
                         'unit_batch_qty.required' => 'Vui lòng chọn đơn vị '
-                ]);
+                ] + $splitMessages);
 
                 if ($validator->fails()) {
                         return redirect()->back()->withErrors($validator, 'updateErrors')->withInput();
@@ -222,10 +315,13 @@ class IntermediateCategoryController extends Controller
                                 'unit_batch_qty' => $request->unit_batch_qty,
 
                                 'dosage_id' => $request->dosage_id,
-                                'weight_1' => $request->has('weight_1_chk') ? ($request->weight_1 ?? '1') : '0',
+                                'weight_1' => $this->splitStageValue($request, 'weight_1'),
+                                'weight_1_names' => $this->splitNames($request, 1),
                                 'weight_2' => $weight_2,
-                                'prepering' => $request->has('prepering_chk') ? ($request->prepering ?? '1') : '0',
-                                'blending' => $request->has('blending_chk') ? ($request->blending ?? '1') : '0',
+                                'prepering' => $this->splitStageValue($request, 'prepering'),
+                                'prepering_names' => $this->splitNames($request, 3),
+                                'blending' => $this->splitStageValue($request, 'blending'),
+                                'blending_names' => $this->splitNames($request, 4),
                                 'forming' => $request->has('forming_chk') ? ($request->forming ?? '1') : '0',
                                 'coating' => $request->has('coating_chk') ? ($request->coating ?? '1') : '0',
 
@@ -244,6 +340,8 @@ class IntermediateCategoryController extends Controller
                                 'prepared_by' => session('user')['fullName'],
                                 'updated_at' => now(),
                         ]);
+
+                        $this->syncSplitNames($request, $intermediate_code);
 
                         return $this->syncFinishedProductBatch($intermediate_code, $request->batch_qty, $request->unit_batch_qty, trim($request->change_reason));
                 });

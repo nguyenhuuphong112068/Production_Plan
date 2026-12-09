@@ -55,6 +55,10 @@
                 <td>Khuôn ép vỉ đang gắn trên máy</td>
                 <td>Hạn chế thay khuôn ở công đoạn Đóng gói.</td>
             </tr>
+            <tr>
+                <td>Số lần Pha chế / Trộn hoàn tất của BTP (khai 2 lần theo tỷ lệ khối lượng, ví dụ PC1 – PC2, THT1 – THT2)</td>
+                <td>Mỗi lần là một lịch riêng, có phòng và thời gian theo định mức riêng của lần đó.</td>
+            </tr>
         </tbody>
     </table>
 </div>

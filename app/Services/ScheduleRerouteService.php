@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Support\PackagingDate;
 use App\Support\StagePlanHistory;
+use App\Support\WeighSplit;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -1185,6 +1186,32 @@ class ScheduleRerouteService
             }
         }
 
+        // Công đoạn trước tách SONG SONG (08/12/2026: PC1, PC2 - WeighSplit::PARALLEL): THT chỉ trỏ (predecessor_code)
+        // lần PC cuối nhưng phải chờ MỌI lần PC của lô → gom các lần theo "<lô>_<CĐ>", nối THT với từng lần
+        // (ràng buộc công đoạn trước + đẩy lan truyền khi bất kỳ lần PC nào bị dời).
+        $splitGroups = [];
+        foreach ($this->idByCode as $code => $id) {
+            if (preg_match('/^(\d+)_(\d+)(?:_\d+)?$/', (string) $code, $m) && in_array((int) $m[2], WeighSplit::PARALLEL, true)) {
+                $splitGroups[$m[1] . '_' . $m[2]][] = $id;
+            }
+        }
+        foreach ($this->nodes as $id => $n) {
+            $predIds = [];
+            if ($n['pred_code'] && isset($this->idByCode[(string) $n['pred_code']])) {
+                $predIds[] = $this->idByCode[(string) $n['pred_code']];
+                if (preg_match('/^(\d+)_(\d+)(?:_\d+)?$/', (string) $n['pred_code'], $m) && count($splitGroups[$m[1] . '_' . $m[2]] ?? []) > 1) {
+                    $predIds = $splitGroups[$m[1] . '_' . $m[2]];
+                    foreach ($predIds as $pid) {
+                        $pcode = (string) $this->nodes[$pid]['code'];
+                        if (! in_array($id, $this->successorsByCode[$pcode] ?? [], true)) {
+                            $this->successorsByCode[$pcode][] = $id;
+                        }
+                    }
+                }
+            }
+            $this->nodes[$id]['pred_ids'] = $predIds;
+        }
+
         // Thứ tự trên phòng theo giờ bắt đầu gốc
         foreach ($this->nodes as $id => $n) {
             if ($n['room'] !== null) {
@@ -1429,9 +1456,9 @@ class ScheduleRerouteService
             }
         }
 
-        // Ràng buộc công đoạn trước
-        if ($n['pred_code'] && isset($this->idByCode[(string) $n['pred_code']])) {
-            $pred = $this->nodes[$this->idByCode[(string) $n['pred_code']]];
+        // Ràng buộc công đoạn trước (PC tách song song: mọi lần PC của lô - xem pred_ids)
+        foreach ($n['pred_ids'] ?? [] as $predId) {
+            $pred = $this->nodes[$predId];
             $c = $this->constraintFrom($pred, $origStart);
             if ($c > $earliest) {
                 $earliest = $c;

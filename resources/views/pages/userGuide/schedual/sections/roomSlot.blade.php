@@ -18,6 +18,19 @@
         lượt, còn giờ bắt đầu vẫn theo bước 1-4: nếu phòng của công đoạn sau đang bận thì giữa hai công đoạn có khoảng chờ.</li>
 </ol>
 
+<h3>Lô khai Pha chế / Trộn hoàn tất 2 lần</h3>
+<ul>
+    <li><b>Pha chế 2 lần (PC1, PC2) chạy song song:</b> hai lần pha chế không phải chờ nhau, có thể chạy cùng lúc ở hai phòng.
+        Mọi lần cân nguyên liệu phải xong trước lần pha chế đầu tiên.</li>
+    <li><b>Trộn hoàn tất chờ xong mọi lần Pha chế:</b> mốc sớm nhất của Trộn hoàn tất tính từ lần pha chế <b>kết thúc muộn
+        nhất</b>, cộng thời gian chờ.</li>
+    <li><b>Trộn hoàn tất 2 lần (THT1, THT2) chạy nối tiếp:</b> THT2 bắt đầu sau khi THT1 xong; Định hình (hoặc công đoạn kế
+        tiếp) chờ THT cuối cùng.</li>
+    <li>Khối lượng lý thuyết của lô chia cho từng lần theo tỷ lệ đã khai (ví dụ 1:1 là mỗi lần một nửa).</li>
+    <li>Kéo thả tay trên Gantt: dời PC1 / PC2 không tự đẩy THT theo, nhưng THT sẽ hiện màu <b>Sai thứ tự công đoạn</b> nếu
+        bắt đầu trước khi mọi lần PC xong.</li>
+</ul>
+
 <h3>Trường hợp riêng</h3>
 <ul>
     <li><b>Lô thẩm định</b> nhiều lô: Pha chế các lô sau ưu tiên cùng phòng với lô thẩm định đầu tiên.</li>

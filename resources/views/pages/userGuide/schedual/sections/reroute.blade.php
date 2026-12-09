@@ -58,6 +58,8 @@
     <li><b>Phòng cân</b> (Cân nguyên liệu, Cân NL khác): Nhận phòng / Trả phòng ở phòng cân <b>chỉ dịch các lịch trên chính phòng
         cân đó</b> (vd. nhận / trả phòng W4 thì chỉ dịch lịch W4), không dịch Pha chế hay công đoạn sau. Ngược lại, lô ở công
         đoạn khác chạy sớm / trễ cũng không làm dịch lịch cân. Các lô cân cùng nhóm đang chồng giờ nhau vẫn giữ chồng giờ khi bị đẩy.</li>
+    <li><b>Lô Pha chế 2 lần</b> (PC1, PC2): Trộn hoàn tất của lô được dịch theo lần pha chế <b>kết thúc muộn nhất</b>; THT2 dịch
+        theo THT1.</li>
 </ul>
 <p>Mọi lần dịch được ghi lại kèm giờ cũ để có thể hoàn tác. Lần quét tự động ghi người sửa là <i>Tự động (quét lô quá giờ)</i>,
     lý do bắt đầu bằng <i>Tịnh tuyến tự động: quá giờ chưa Nhận phòng</i> (xem ở Lịch Sử Thay Đổi Lịch và chuột phải › Lịch sử

@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use App\Http\Controllers\Pages\Schedual\SchedualController;
+use App\Support\WeighSplit;
 
 
 class ProductionQuotaController extends Controller
@@ -52,6 +53,9 @@ class ProductionQuotaController extends Controller
 
                         $category = "intermediate_category";
                         $joinField = "intermediate_code";
+                        // Công đoạn tách nhiều lần (08/12/2026: Cân NL, PC, THT): mỗi lần 1 dòng, định mức riêng
+                        $isSplit = WeighSplit::isSplitStage($stage_code);
+                        $namesCol = $isSplit ? WeighSplit::STAGES[$stage_code]['names'] : null;
 
 
                         $datas = DB::table($category)
@@ -63,6 +67,8 @@ class ProductionQuotaController extends Controller
                                         "{$category}.batch_qty",
                                         "{$category}.unit_batch_qty",
                                         DB::raw("'NA' as finished_product_code"),
+                                        DB::raw($isSplit ? 'wi.n as weigh_index' : '1 as weigh_index'),
+                                        DB::raw($isSplit ? "{$category}.{$namesCol} as split_names" : 'NULL as split_names'),
                                         'product_name.name as product_name',
                                         'room.name as room_name',
                                         'room.code as room_code',
@@ -92,13 +98,25 @@ class ProductionQuotaController extends Controller
                                                 ->where($stage_name, '>', 0)
                                                 ->groupBy($joinField);
                                 })
+                                // Công đoạn tách: nhân dòng BTP theo số lần (ô tỷ lệ = "2" hoặc "1:1")
+                                ->when($isSplit, function ($q) use ($category, $stage_name) {
+                                        $q->join(DB::raw('(SELECT 1 AS n UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6) as wi'), function ($join) use ($category, $stage_name) {
+                                                $col = "{$category}.{$stage_name}";
+                                                $join->whereRaw("wi.n <= GREATEST(1, CASE WHEN {$col} LIKE '%:%'
+                                                        THEN LENGTH({$col}) - LENGTH(REPLACE({$col}, ':', '')) + 1
+                                                        ELSE CAST({$col} AS UNSIGNED) END)");
+                                        });
+                                })
                                 // join product_name (sử dụng product_name.id = category.product_name_id)
                                 ->leftJoin('product_name', 'product_name.id', '=', "{$category}.product_name_id")
                                 // join quota: đảm bảo đồng thời stage_code và deparment_code trên quota khớp
-                                ->leftJoin('quota', function ($join) use ($stage_code, $joinField, $production, $category) {
+                                ->leftJoin('quota', function ($join) use ($stage_code, $joinField, $production, $category, $isSplit) {
                                         $join->on("{$category}.{$joinField}", '=', "quota.{$joinField}")
                                                 ->where('quota.stage_code', '=', $stage_code)
                                                 ->where('quota.deparment_code', '=', $production);
+                                        if ($isSplit) {
+                                                $join->on('quota.weigh_index', '=', 'wi.n');
+                                        }
                                 })
                                 ->leftJoin('room', 'quota.room_id', '=', 'room.id')
                                 ->orderBy('quota.id', 'desc')
@@ -187,6 +205,9 @@ class ProductionQuotaController extends Controller
                         $process_code = $process_code . "_" . $request->stage_code;
                 }
 
+                // Cân NL lần ≥ 2 có mã định mức riêng "<BTP>_NA_<phòng>_L<lần>"
+                $process_code .= WeighSplit::quotaSuffix(WeighSplit::quotaIndex($request->stage_code, $request->weigh_index));
+
                 $exists = DB::table('quota')
                         ->where('process_code', $process_code) // bỏ khoảng trắng
                         ->exists();
@@ -253,6 +274,10 @@ class ProductionQuotaController extends Controller
                         $process_code_index = "_2";
                 }
 
+                // Cân NL nhiều lần: định mức của lần cân thứ mấy (lần ≥ 2 thêm hậu tố _L<lần>)
+                $weigh_index = WeighSplit::quotaIndex($request->stage_code, $request->weigh_index);
+                $process_code_index .= WeighSplit::quotaSuffix($weigh_index);
+
                 $dataToInsert = [];
                 foreach ($selectedRooms as $selectedRoom) {
                         $dataToInsert[] = [
@@ -265,6 +290,7 @@ class ProductionQuotaController extends Controller
                                 'C1_time' => $request->C1_time,
                                 'C2_time' => $request->C2_time,
                                 'stage_code' => $request->stage_code,
+                                'weigh_index' => $weigh_index,
                                 'maxofbatch_campaign' => $request->maxofbatch_campaign,
                                 'campaign_index' => $request->campaign_index ?? 1,
                                 'note' => $request->note ?? "NA",
@@ -346,7 +372,7 @@ class ProductionQuotaController extends Controller
                 if ($quota->stage_code == 7) {
                         $quota_count = DB::table('quota')->where('finished_product_code', $quota->finished_product_code)->where('stage_code', $quota->stage_code)->where('active', 1)->count();
                 } else {
-                        $quota_count = DB::table('quota')->where('intermediate_code', $quota->intermediate_code)->where('stage_code', $quota->stage_code)->where('active', 1)->count();
+                        $quota_count = DB::table('quota')->where('intermediate_code', $quota->intermediate_code)->where('stage_code', $quota->stage_code)->where('weigh_index', $quota->weigh_index ?? 1)->where('active', 1)->count();
                 }
 
                 $currentActive = (int) $quota->active;

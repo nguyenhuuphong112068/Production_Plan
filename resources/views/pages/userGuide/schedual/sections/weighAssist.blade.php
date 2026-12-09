@@ -13,7 +13,8 @@
     <table class="table table-bordered ug-table">
         <thead><tr><th style="width: 180px">Công đoạn cân</th><th>Cấp cho công đoạn</th></tr></thead>
         <tbody>
-            <tr><td><b>Cân NL</b></td><td><b>PC</b>; lô không có PC thì <b>THT</b>.</td></tr>
+            <tr><td><b>Cân NL</b></td><td><b>PC</b>; lô không có PC thì <b>THT</b>. BTP cân nhiều lần (Cân NL PC1, Cân NL PC2...):
+                mọi lần cân đều cấp cho mẻ PC đầu, nên PC cần cân xong <b>tất cả</b> các lần.</td></tr>
             <tr><td><b>Cân NL khác</b></td><td><b>ĐH</b> hoặc <b>BP</b> (một số ít lô: <b>ĐG</b>).</td></tr>
         </tbody>
     </table>
@@ -116,6 +117,8 @@
         sẽ chạm ngày nghỉ thì dời sang sau ngày nghỉ.</li>
     <li><b>Không chồng lịch:</b> tránh mọi lịch chưa hoàn thành trên phòng cân (kể cả BT-HC-TI và lô đang giữ phòng) và
         các khối nháp đang có trên lịch. Giờ bắt đầu làm tròn lên bước 15 phút.</li>
+    <li><b>Cân NL nhiều lần:</b> mỗi lần cân là một khối riêng theo <b>định mức của lần cân đó</b>; chỉ cân chung các lô
+        cùng lần cân (lần 1 với lần 1, lần 2 với lần 2), cả khi bấm Ghép cân chung.</li>
     <li><b>Cân chung:</b> lô cùng chiến dịch, cùng BTP, cùng loại cân được cân chung một khối, tối đa <b>Số lô tối đa</b>
         của định mức phòng; dư thì tách khối mới. Lô cần dùng muộn tới mức khối phải chờ qua giờ bắt đầu công đoạn sau của
         lô đầu (theo mốc 3 ngày) cũng được tách sang khối mới. Muốn tự quyết lô nào cân chung: dùng <b>Ghép cân chung</b>. Thời gian khối = thời gian chuẩn bị + thời gian sản xuất ×

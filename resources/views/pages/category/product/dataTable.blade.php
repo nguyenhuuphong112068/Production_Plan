@@ -83,7 +83,8 @@
                         <th>Qui Cách</th>
                         {{-- Chỉ để xem: giá trị lấy theo mã BTP, khai báo bên danh mục bán thành phẩm --}}
                         <th>Dược Sĩ Phụ Trách <small class="text-muted d-block">(theo mã BTP)</small></th>
-                        <th>Đóng gói</th>
+                        <th class="text-center">ĐGSC</th>
+                        <th class="text-center">ĐGTC</th>
                         <th>Phân Xưởng</th>
                         <th>Người Tạo/ Ngày Tạo</th>
                         @if (!$auth_update)
@@ -142,11 +143,14 @@
                             <td>{{ $data->pharmacist_name }}</td>
 
                             <td class="text-center align-middle">
-                                <div class="d-flex flex-column align-items-center">
-                                    @if ($data->primary_parkaging)
-                                        <i class="fas fa-check-circle text-primary fs-4"></i>
-                                    @endif
-                                </div>
+                                @if ($data->primary_parkaging)
+                                    <i class="fas fa-check-circle text-primary fs-4"></i>
+                                @endif
+                            </td>
+                            <td class="text-center align-middle">
+                                @if ($data->secondary_parkaging)
+                                    <i class="fas fa-check-circle text-primary fs-4"></i>
+                                @endif
                             </td>
 
 
@@ -170,7 +174,8 @@
                                         data-batch_size="{{ $data->batch_size }}"
                                         data-batch_qty="{{ $data->batch_qty }}"
                                         data-unit_batch_qty="{{ $data->unit_batch_qty }}"
-                                        data-primary_parkaging="{{ $data->primary_parkaging }}" data-toggle="modal"
+                                        data-primary_parkaging="{{ $data->primary_parkaging }}"
+                                        data-secondary_parkaging="{{ $data->secondary_parkaging }}" data-toggle="modal"
                                         data-target="#update_modal" {{ $auth_update }}>
                                         <i class="fas fa-edit"></i>
                                     </button>
@@ -329,8 +334,10 @@
             modal.find('input[name="batch_size"]').val(button.data('batch_size'));
             modal.find('input[name="batch_qty"]').val(button.data('batch_qty'));
             modal.find('input[name="unit_batch_qty"]').val(button.data('unit_batch_qty'));
-            modal.find('input[name="primary_parkaging"]').prop('checked', button.data(
+            modal.find('input[name="primary_parkaging"]').prop('checked', !!button.data(
                 'primary_parkaging'));
+            modal.find('input[name="secondary_parkaging"]').prop('checked', !!button.data(
+                'secondary_parkaging'));
         });
 
 
@@ -582,6 +589,12 @@
 
 
 <script>
+    // 2 cột ĐGSC (primary_parkaging) / ĐGTC (secondary_parkaging) của bảng lịch sử
+    function packagingText(row) {
+        var tick = function(v) { return v == 1 ? '<i class="fas fa-check-circle text-primary"></i>' : ''; };
+        return tick(row.primary_parkaging) + '</td><td class="text-center align-middle">' + tick(row.secondary_parkaging);
+    }
+
     $(document).ready(function() {
         $(document).on('click', '.btn-history', function() {
             var id = $(this).data('id');
@@ -630,9 +643,7 @@
                         html += '<td class="text-center align-middle">' + (current
                             .batch_qty !== null && current.batch_qty !== undefined ?
                             current.batch_qty : '') + '</td>';
-                        html += '<td class="text-center align-middle">' + (current
-                            .primary_parkaging !== null && current.primary_parkaging !==
-                            undefined ? current.primary_parkaging : '') + '</td>';
+                        html += '<td class="text-center align-middle">' + packagingText(current) + '</td>';
                         html += '<td class="text-left align-middle" style="min-width: 220px; white-space: normal;">' +
                             $('<div>').text(current.change_reason || '').html() + '</td>';
                         html += '</tr>';
@@ -675,10 +686,7 @@
                             html += '<td class="text-center align-middle">' + (item
                                 .batch_qty !== null && item.batch_qty !==
                                 undefined ? item.batch_qty : '') + '</td>';
-                            html += '<td class="text-center align-middle">' + (item
-                                .primary_parkaging !== null && item
-                                .primary_parkaging !== undefined ? item
-                                .primary_parkaging : '') + '</td>';
+                            html += '<td class="text-center align-middle">' + packagingText(item) + '</td>';
                             html += '<td class="text-left align-middle" style="min-width: 220px; white-space: normal;">' +
                                 $('<div>').text(item.change_reason || '').html() + '</td>';
                             html += '</tr>';

@@ -170,9 +170,16 @@
                                 <div class="form-group row align-items-center mb-2">
                                     <div class="col-md-6">
                                         <div class="icheck-primary">
-                                            <input type="checkbox" class="step-checkbox" id="update_checkbox1"
-                                                checked name = "primary_parkaging">
-                                            <label for="update_checkbox1">ĐGSC - ĐGTC</label>
+                                            <input type="checkbox" class="step-checkbox" id="update_checkbox1" checked
+                                                name = "primary_parkaging">
+                                            <label for="update_checkbox1">Đóng Gói Sơ Cấp (ĐGSC)</label>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <div class="icheck-primary">
+                                            <input type="checkbox" class="step-checkbox" id="update_checkbox2" checked
+                                                name = "secondary_parkaging">
+                                            <label for="update_checkbox2">Đóng Gói Thứ Cấp (ĐGTC)</label>
                                         </div>
                                     </div>
                                 </div>

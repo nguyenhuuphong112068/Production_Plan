@@ -9,9 +9,11 @@ use App\Services\SchedulingLock;
 use App\Support\LeadConfirmation;
 use App\Support\MarketFlag;
 use App\Support\StagePlanHistory;
+use App\Support\WeighSplit;
 use App\Support\WeighingScheduler;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -688,6 +690,7 @@ class SchedualController extends Controller
                         "),
                 DB::raw("
                                 CASE
+                                        WHEN sp.stage_code IN (1, 3, 4) AND sp.weigh_name IS NOT NULL THEN sp.weigh_name
                                         WHEN sp.stage_code = 2 AND dosage.name LIKE '%phim%' THEN 'Tá dược BP'
                                         WHEN sp.stage_code = 2 AND dosage.name LIKE '%nang%' THEN 'Nang Rỗng'
                                         ELSE NULL
@@ -711,6 +714,8 @@ class SchedualController extends Controller
                 'sp.plan_master_id',
                 'sp.product_caterogy_id',
                 'sp.stage_code',
+                'sp.weigh_index',
+                'sp.weigh_name',
                 'sp.finished',
                 'sp.quarantine_time',
                 'sp.tank',
@@ -864,6 +869,8 @@ class SchedualController extends Controller
                         'finished' => $plan->finished,
                         'level' => $plan->level,
                         'process_code' => $plan->process_code,
+                        'weigh_index' => $plan->weigh_index ?? 1,
+                        'weigh_name' => $plan->weigh_name ?? null,
                         'keep_dry' => $plan->keep_dry,
                         'tank' => $plan->tank,
                         'expected_date' => $plan->expected_date ? Carbon::parse($plan->expected_date)->format('Y-m-d') : null,
@@ -915,6 +922,8 @@ class SchedualController extends Controller
                         'is_clearning' => true,
                         'finished' => $plan->finished,
                         'process_code' => $plan->process_code,
+                        'weigh_index' => $plan->weigh_index ?? 1,
+                        'weigh_name' => $plan->weigh_name ?? null,
                         'campaign_code' => $plan->campaign_code,
                         'product_name' => $plan->product_name,
                         'batch_name' => $plan->batch_name,
@@ -952,6 +961,8 @@ class SchedualController extends Controller
                         'finished' => $plan->finished,
                         'level' => $plan->level,
                         'process_code' => $plan->process_code,
+                        'weigh_index' => $plan->weigh_index ?? 1,
+                        'weigh_name' => $plan->weigh_name ?? null,
                         'keep_dry' => $plan->keep_dry,
                         'tank' => $plan->tank,
                         'storage_capacity' => $storage_capacity,
@@ -975,7 +986,7 @@ class SchedualController extends Controller
                         $events->push([
                             'plan_id' => $plan->id,
                             'id' => "{$plan->id}-main",
-                            'title' => $plan->title,
+                            'title' => $plan->title . (in_array((int) $plan->stage_code, [1, 3, 4], true) && $plan->w2 ? '-' . $plan->w2 : ''),
                             'start' => $plan->actual_start,
                             'end' => $plan->actual_end,
                             'resourceId' => $plan->resourceId,
@@ -994,6 +1005,8 @@ class SchedualController extends Controller
                             'finished' => $plan->finished,
                             'level' => $plan->level,
                             'process_code' => $plan->process_code,
+                            'weigh_index' => $plan->weigh_index ?? 1,
+                            'weigh_name' => $plan->weigh_name ?? null,
                             'keep_dry' => $plan->keep_dry,
                             'tank' => $plan->tank,
                             'storage_capacity' => $storage_capacity,
@@ -1038,6 +1051,8 @@ class SchedualController extends Controller
                                 'is_clearning' => true,
                                 'finished' => $plan->finished,
                                 'process_code' => $plan->process_code,
+                                'weigh_index' => $plan->weigh_index ?? 1,
+                                'weigh_name' => $plan->weigh_name ?? null,
                                 'campaign_code' => $plan->campaign_code,
                                 'product_name' => $plan->product_name,
                                 'batch_name' => $plan->batch_name,
@@ -1075,6 +1090,8 @@ class SchedualController extends Controller
                                 'finished' => $plan->finished,
                                 'level' => $plan->level,
                                 'process_code' => $plan->process_code,
+                                'weigh_index' => $plan->weigh_index ?? 1,
+                                'weigh_name' => $plan->weigh_name ?? null,
                                 'keep_dry' => $plan->keep_dry,
                                 'tank' => $plan->tank,
                                 'storage_capacity' => $storage_capacity,
@@ -1107,6 +1124,8 @@ class SchedualController extends Controller
                                 'is_clearning' => true,
                                 'finished' => $plan->finished,
                                 'process_code' => $plan->process_code,
+                                'weigh_index' => $plan->weigh_index ?? 1,
+                                'weigh_name' => $plan->weigh_name ?? null,
                                 'campaign_code' => $plan->campaign_code,
                                 'product_name' => $plan->product_name,
                                 'batch_name' => $plan->batch_name,
@@ -1123,7 +1142,7 @@ class SchedualController extends Controller
                         $events->push([
                             'plan_id' => $plan->id,
                             'id' => "{$plan->id}-main",
-                            'title' => $plan->title,
+                            'title' => $plan->title . (in_array((int) $plan->stage_code, [1, 3, 4], true) && $plan->w2 ? '-' . $plan->w2 : ''),
                             'start' => $plan->actual_start,
                             'end' => $plan->actual_end,
                             'resourceId' => $plan->resourceId,
@@ -1142,6 +1161,8 @@ class SchedualController extends Controller
                             'finished' => $plan->finished,
                             'level' => $plan->level,
                             'process_code' => $plan->process_code,
+                            'weigh_index' => $plan->weigh_index ?? 1,
+                            'weigh_name' => $plan->weigh_name ?? null,
                             'keep_dry' => $plan->keep_dry,
                             'tank' => $plan->tank,
                             'storage_capacity' => $storage_capacity,
@@ -1173,6 +1194,8 @@ class SchedualController extends Controller
                                 'is_clearning' => true,
                                 'finished' => $plan->finished,
                                 'process_code' => $plan->process_code,
+                                'weigh_index' => $plan->weigh_index ?? 1,
+                                'weigh_name' => $plan->weigh_name ?? null,
                                 'campaign_code' => $plan->campaign_code,
                                 'product_name' => $plan->product_name,
                                 'batch_name' => $plan->batch_name,
@@ -1209,6 +1232,8 @@ class SchedualController extends Controller
                                 'finished' => $plan->finished,
                                 'level' => $plan->level,
                                 'process_code' => $plan->process_code,
+                                'weigh_index' => $plan->weigh_index ?? 1,
+                                'weigh_name' => $plan->weigh_name ?? null,
                                 'keep_dry' => $plan->keep_dry,
                                 'tank' => $plan->tank,
                                 'storage_capacity' => $storage_capacity,
@@ -1241,6 +1266,8 @@ class SchedualController extends Controller
                                 'is_clearning' => true,
                                 'finished' => $plan->finished,
                                 'process_code' => $plan->process_code,
+                                'weigh_index' => $plan->weigh_index ?? 1,
+                                'weigh_name' => $plan->weigh_name ?? null,
                                 'campaign_code' => $plan->campaign_code,
                                 'product_name' => $plan->product_name,
                                 'batch_name' => $plan->batch_name,
@@ -1272,7 +1299,8 @@ class SchedualController extends Controller
 
             // tiêu đề yêu cầu mới: chỉ so khớp start, resourceid và stage_code
             // vẫn giữ is_clearning và istheory để tránh gộp main và cleaning hoặc theory và actual
-            return $e->start . '_' . $e->resourceId . '_' . $e->stage_code . '_' . ($e->is_clearning ? 'CL' : 'MN') . '_' . ($isTheory ? 'TH' : 'AC');
+            // Cân NL nhiều lần: mỗi lần cân định mức riêng nên không gộp các lần cân khác nhau
+            return $e->start . '_' . $e->resourceId . '_' . $e->stage_code . '_' . ($e->weigh_index ?? 1) . '_' . ($e->is_clearning ? 'CL' : 'MN') . '_' . ($isTheory ? 'TH' : 'AC');
         })->map(function ($group) {
 
             $first = (object) $group->first();
@@ -1319,7 +1347,8 @@ class SchedualController extends Controller
 
                     $batchList = implode(', ', $allBatches);
 
-                    $first->title = "{$productName} ({$batchList})";
+                    $first->title = "{$productName} ({$batchList})"
+                        . ((int) $first->stage_code === 1 && ! empty($first->weigh_name) ? ' - ' . $first->weigh_name : '');
                 }
             }
 
@@ -1755,12 +1784,22 @@ class SchedualController extends Controller
 
             $pre = $plans->firstWhere('code', $plan->predecessor_code);
 
+            // Công đoạn trước tách SONG SONG (08/12/2026: Cân NL, PC - WeighSplit::PARALLEL): công đoạn sau chờ xong
+            // mọi lần, predecessor_code chỉ trỏ được 1 lần → lấy lần kết thúc muộn nhất của cùng lô làm mốc
+            if ($pre && in_array((int) $pre->stage_code, WeighSplit::PARALLEL, true)) {
+                $pre = $plans->filter(fn($w) => (int) $w->stage_code === (int) $pre->stage_code && $w->plan_master_id == $pre->plan_master_id && $w->resourceId)
+                    ->push($pre)
+                    ->sortByDesc(fn($w) => ($w->finished == 1 && $w->actual_end) ? $w->actual_end : $w->end)
+                    ->first();
+            }
+
             if ($pre) {
                 $pre_end = ($pre->finished == 1 && $pre->actual_end) ? $pre->actual_end : $pre->end;
 
                 if ($plan_start < $pre_end  && $plan_end < $pre_end) {
 
-                    $subtitles[] = "➡️ (KT {$this->stage_Name[$pre->stage_code]} tại {$room_code[$pre->resourceId]}: "
+                    $preName = (WeighSplit::isSplitStage($pre->stage_code) && ! empty($pre->weigh_name)) ? $pre->weigh_name : $this->stage_Name[$pre->stage_code];
+                    $subtitles[] = "➡️ (KT {$preName} tại {$room_code[$pre->resourceId]}: "
                         . Carbon::parse($pre_end)->format('H:i d/m/y') . ')';
 
                     $color_event = '#4d4b4bff'; // '#4d4b4bff'
@@ -1906,7 +1945,7 @@ class SchedualController extends Controller
      *
      * Trả về null nếu chưa khai báo định mức — bên gọi tự quyết định cách báo lỗi.
      */
-    protected function findQuota($intermediate_code, $finished_product_code, $room_id, $stage_code)
+    protected function findQuota($intermediate_code, $finished_product_code, $room_id, $stage_code, $weigh_index = 1)
     {
         return DB::table('quota')
             ->select(
@@ -1922,6 +1961,8 @@ class SchedualController extends Controller
             ->where('finished_product_code', (int) $stage_code === 7 ? $finished_product_code : 'NA')
             ->where('room_id', $room_id)
             ->where('stage_code', $stage_code)
+            // Cân NL nhiều lần: mỗi lần cân một định mức (quota.weigh_index)
+            ->where('weigh_index', WeighSplit::quotaIndex($stage_code, $weigh_index))
             ->where('active', 1)
             ->first();
     }
@@ -1943,6 +1984,7 @@ class SchedualController extends Controller
                 'quota.finished_product_code',
                 'quota.room_id',
                 'quota.stage_code',
+                'quota.weigh_index',
                 'quota.p_time',
                 'quota.m_time',
                 'quota.C1_time',
@@ -2006,6 +2048,8 @@ class SchedualController extends Controller
                 'sp.product_caterogy_id',
                 'sp.campaign_code',
                 'sp.stage_code',
+                'sp.weigh_index',
+                'sp.weigh_name',
                 'sp.order_by',
                 'sp.order_by_line',
                 'sp.clearning_validation',
@@ -2081,7 +2125,8 @@ class SchedualController extends Controller
         // Tạo map tra cứu nhanh
         $quotaByIntermediate = $quota->groupBy(function ($q) {
 
-            return $q->intermediate_code . '_' . $q->stage_code;
+            // Cân NL nhiều lần: mỗi lần cân có định mức (phòng) riêng
+            return $q->intermediate_code . '_' . $q->stage_code . '_' . WeighSplit::quotaIndex($q->stage_code, $q->weigh_index);
         });
 
         $quotaByFinished = $quota->groupBy(function ($q) {
@@ -2094,7 +2139,7 @@ class SchedualController extends Controller
 
             if ($plan->stage_code <= 6) {
 
-                $key = $plan->intermediate_code . '_' . $plan->stage_code;
+                $key = $plan->intermediate_code . '_' . $plan->stage_code . '_' . WeighSplit::quotaIndex($plan->stage_code, $plan->weigh_index);
 
                 $matched = $quotaByIntermediate[$key] ?? collect();
             } elseif ($plan->stage_code == 7) {
@@ -2633,11 +2678,18 @@ class SchedualController extends Controller
                 // Không dùng LIKE trên process_code: ký tự "_" là wildcard của SQL nên
                 // phòng 1 khớp nhầm cả phòng 10/13/17..., lại thiếu điều kiện active
                 // và stage_code nên có thể lấy trúng định mức đã bị vô hiệu hóa.
+                // Công đoạn tách nhiều lần (Cân NL, PC, THT): các lần có định mức khác nhau nên không thả chung một nhóm
+                if (WeighSplit::isSplitStage($firstProduct['stage_code'])
+                    && $products->pluck('weigh_index')->map(fn($w) => (int) ($w ?: 1))->unique()->count() > 1) {
+                    throw new \Exception('Các lần khác nhau của cùng công đoạn (vd Cân NL PC1 và Cân NL PC2, PC1 và PC2, THT1 và THT2) có định mức riêng, vui lòng thả riêng từng lần.');
+                }
+
                 $quota = $this->findQuota(
                     $firstProduct['intermediate_code'],
                     $firstProduct['finished_product_code'] ?? null,
                     $request->room_id,
-                    $firstProduct['stage_code']
+                    $firstProduct['stage_code'],
+                    $firstProduct['weigh_index'] ?? 1
                 );
 
                 if (! $quota) {
@@ -4716,6 +4768,7 @@ class SchedualController extends Controller
                     ->select(
                         'sp.id',
                         'sp.stage_code',
+                        'sp.weigh_index',
                         'sp.resourceId',
                         'sp.end',  // Thời gian kết thúc sản xuất = Bắt đầu vệ sinh
                         'fpc.intermediate_code',
@@ -4740,7 +4793,8 @@ class SchedualController extends Controller
                     $plan->intermediate_code,
                     $plan->finished_product_code,
                     $plan->resourceId,
-                    $plan->stage_code
+                    $plan->stage_code,
+                    $plan->weigh_index
                 );
 
                 if ($quota) {
@@ -8200,6 +8254,7 @@ class SchedualController extends Controller
                 'sp.campaign_code',
                 'sp.code',
                 'sp.stage_code',
+                'sp.weigh_index',
                 'sp.campaign_code',
                 'sp.tank',
                 'sp.keep_dry',
@@ -8269,7 +8324,10 @@ class SchedualController extends Controller
                     continue;
                 }
 
-                $campaignTasks = $tasks->where('campaign_code', $task->campaign_code)->whereNotIn('id', $this->processed_stage_code_Id)->where('stage_code', $task->stage_code)->sortBy('batch');
+                $campaignTasks = $tasks->where('campaign_code', $task->campaign_code)->whereNotIn('id', $this->processed_stage_code_Id)->where('stage_code', $task->stage_code)
+                    // Cân NL nhiều lần: chiến dịch gộp theo từng lần cân (định mức riêng), không gộp lần 1 với lần 2
+                    ->filter(fn($t) => (int) ($t->weigh_index ?? 1) === (int) ($task->weigh_index ?? 1))
+                    ->sortBy('batch');
 
                 $this->scheduleweight($campaignTasks, 0, true, $start_date);
 
@@ -8478,8 +8536,81 @@ class SchedualController extends Controller
         return null;
     }
 
+    /**
+     * Công đoạn tách nhiều lần (08/12/2026, App\Support\WeighSplit): weigh_index dùng để tra định mức của $task
+     * (Cân NL / PC / THT theo lần, công đoạn khác luôn 1). Task chưa select sp.weigh_index thì đọc từ DB.
+     */
+    protected function quotaIndexOf($task): int
+    {
+        if (! WeighSplit::isSplitStage($task->stage_code ?? 0)) {
+            return 1;
+        }
+        if (! isset($task->weigh_index)) {
+            $task->weigh_index = (int) (DB::table('stage_plan')->where('id', $task->id)->value('weigh_index') ?? 1);
+        }
+
+        return WeighSplit::quotaIndex($task->stage_code, $task->weigh_index);
+    }
+
+    /**
+     * Nhóm công đoạn trước: chính dòng predecessor_code, hoặc - khi công đoạn trước tách SONG SONG (Cân NL, PC:
+     * WeighSplit::PARALLEL) - mọi lần của công đoạn đó trong cùng lô. Công đoạn sau chờ xong TẤT CẢ các lần
+     * (user 08/12/2026), predecessor_code chỉ trỏ được 1 lần nên phải gom theo plan_master_id + stage_code.
+     */
+    protected function predecessorGroup(?string $predCode): Collection
+    {
+        if (! $predCode) {
+            return collect();
+        }
+        $cols = ['id', 'code', 'plan_master_id', 'stage_code', 'start', 'end', 'finished'];
+        $pred = DB::table('stage_plan')->where('code', $predCode)->first($cols);
+        if (! $pred) {
+            return collect();
+        }
+        if (in_array((int) $pred->stage_code, WeighSplit::PARALLEL, true)) {
+            $group = DB::table('stage_plan')->where('plan_master_id', $pred->plan_master_id)
+                ->where('stage_code', $pred->stage_code)->where('active', 1)->get($cols);
+            if ($group->count() > 1) {
+                return $group;
+            }
+        }
+
+        return collect([$pred]);
+    }
+
+    /**
+     * Công đoạn tách nhiều lần: $task chưa được xếp vì công đoạn trước chưa có lịch đủ -
+     * THT2 chờ THT1 (nối tiếp, cùng công đoạn) / THT chờ mọi lần PC (song song).
+     * Khi lần còn thiếu được xếp, lõi xếp tiếp công đoạn sau theo nextcessor_code nên $task sẽ được xếp lúc đó.
+     * Không áp cho công đoạn trước là Cân (1, 2): cân được xếp NGƯỢC theo công đoạn sau. Lô không tách giữ nguyên cách cũ.
+     */
+    protected function splitPredecessorPending($task): bool
+    {
+        if (empty($task->predecessor_code)) {
+            return false;
+        }
+        $group = $this->predecessorGroup($task->predecessor_code);
+        $pred = $group->firstWhere('code', $task->predecessor_code);
+        if (! $pred || in_array((int) $pred->stage_code, [1, 2], true)) {
+            return false;
+        }
+        $sequential = (int) $pred->stage_code === (int) ($task->stage_code ?? 0);
+        if (! $sequential && $group->count() < 2) {
+            return false;
+        }
+
+        return $group->contains(fn ($r) => empty($r->end) && ! $r->finished);
+    }
+
     protected function sheduleNotCampaing($task, $stageCode, int $waite_time = 0, ?Carbon $start_date = null, ?string $Line = null)
     {
+        // Công đoạn tách nhiều lần: THT2 có thể vừa được xếp nối theo THT1 trong cùng lượt (cùng công đoạn) → không xếp lại;
+        // công đoạn trước chưa đủ lịch thì chờ (xem splitPredecessorPending)
+        if (DB::table('stage_plan')->where('id', $task->id)->whereNotNull('start')->exists()
+            || $this->splitPredecessorPending($task)) {
+            return;
+        }
+
         $pm = DB::table('plan_master')->where('id', $task->plan_master_id)->first();
         if ($pm && $pm->main_parkaging_id != $pm->id) {
             return; // Là lô con, sẽ được xếp lịch cùng lô mẹ
@@ -8548,12 +8679,15 @@ class SchedualController extends Controller
 
         if ($task->predecessor_code != null) {
 
-            $pred = DB::table('stage_plan')
-                ->where('code', $task->predecessor_code)->first();
+            // Công đoạn trước tách song song (PC1, PC2...): lấy giờ xong muộn nhất của mọi lần
+            $predGroup = $this->predecessorGroup($task->predecessor_code);
 
-            if ($pred) {
+            if ($predGroup->isNotEmpty()) {
 
-                $candidates[] = Carbon::parse($pred->end)->addMinutes($waite_time);
+                // THT2 nối THT1 (cùng công đoạn): không áp thời gian chờ giữa 2 công đoạn
+                $sameStage = (int) ($predGroup->firstWhere('code', $task->predecessor_code)->stage_code ?? 0) === (int) $task->stage_code;
+
+                $candidates[] = Carbon::parse($predGroup->pluck('end')->filter()->max())->addMinutes($sameStage ? 0 : $waite_time);
             }
         }
 
@@ -8582,7 +8716,7 @@ class SchedualController extends Controller
             )
                 ->when($task->stage_code <= 6, function ($query) use ($task) {
 
-                    return $query->where('intermediate_code', $task->intermediate_code);
+                    return $query->where('intermediate_code', $task->intermediate_code)->where('weigh_index', $this->quotaIndexOf($task));
                 }, function ($query) use ($task) {
 
                     return $query->where('finished_product_code', $task->finished_product_code)
@@ -8614,7 +8748,7 @@ class SchedualController extends Controller
                         )
                         ->when($task->stage_code <= 6, function ($query) use ($task) {
 
-                            return $query->where('intermediate_code', $task->intermediate_code);
+                            return $query->where('intermediate_code', $task->intermediate_code)->where('weigh_index', $this->quotaIndexOf($task));
                         }, function ($query) use ($task) {
 
                             return $query->where('finished_product_code', $task->finished_product_code);
@@ -8633,7 +8767,7 @@ class SchedualController extends Controller
                     )
                         ->when($task->stage_code <= 6, function ($query) use ($task) {
 
-                            return $query->where('intermediate_code', $task->intermediate_code);
+                            return $query->where('intermediate_code', $task->intermediate_code)->where('weigh_index', $this->quotaIndexOf($task));
                         }, function ($query) use ($task) {
 
                             return $query->where('finished_product_code', $task->finished_product_code);
@@ -8665,7 +8799,7 @@ class SchedualController extends Controller
                         )
                         ->when($task->stage_code <= 6, function ($query) use ($task) {
 
-                            return $query->where('intermediate_code', $task->intermediate_code);
+                            return $query->where('intermediate_code', $task->intermediate_code)->where('weigh_index', $this->quotaIndexOf($task));
                         }, function ($query) use ($task) {
 
                             return $query->where('finished_product_code', $task->finished_product_code);
@@ -8692,7 +8826,7 @@ class SchedualController extends Controller
                     )
                         ->when($task->stage_code <= 6, function ($query) use ($task) {
 
-                            return $query->where('intermediate_code', $task->intermediate_code);
+                            return $query->where('intermediate_code', $task->intermediate_code)->where('weigh_index', $this->quotaIndexOf($task));
                         }, function ($query) use ($task) {
 
                             return $query->where('finished_product_code', $task->finished_product_code);
@@ -8712,7 +8846,7 @@ class SchedualController extends Controller
                 )
                     ->when($task->stage_code <= 6, function ($query) use ($task) {
 
-                        return $query->where('intermediate_code', $task->intermediate_code);
+                        return $query->where('intermediate_code', $task->intermediate_code)->where('weigh_index', $this->quotaIndexOf($task));
                     }, function ($query) use ($task) {
 
                         return $query->where('finished_product_code', $task->finished_product_code);
@@ -8885,7 +9019,7 @@ class SchedualController extends Controller
         $bestQuota = DB::table('quota')
             ->where('room_id', $bestRoom)
             ->when($task->stage_code <= 6, function ($query) use ($task) {
-                return $query->where('intermediate_code', $task->intermediate_code);
+                return $query->where('intermediate_code', $task->intermediate_code)->where('weigh_index', $this->quotaIndexOf($task));
             }, function ($query) use ($task) {
                 return $query->where('finished_product_code', $task->finished_product_code)
                     ->where('intermediate_code', $task->intermediate_code);
@@ -9002,12 +9136,26 @@ class SchedualController extends Controller
 
     protected function scheduleCampaign($campaignTasks, $stageCode, int $waite_time = 0, ?Carbon $start_date = null, ?string $Line = null, ?float $totalTimeCampaign = 0)
     {
-        $previous = $this->ignorePendingMaintenance;
-        $this->ignorePendingMaintenance = $this->campaignSkipsMaintenance;
-        try {
-            $this->scheduleCampaignBody($campaignTasks, $stageCode, $waite_time, $start_date, $Line, $totalTimeCampaign);
-        } finally {
-            $this->ignorePendingMaintenance = $previous;
+        // Công đoạn tách nhiều lần (08/12/2026): campaign_code gán theo lô nên PC1 và PC2 (THT1, THT2) của các lô cùng
+        // chiến dịch về chung một nhóm - tách theo lần (weigh_index) vì mỗi lần có định mức/phòng riêng; xếp lần nhỏ trước.
+        $campaignTasks = collect($campaignTasks);
+        $byIndex = $campaignTasks->groupBy(fn ($t) => $this->quotaIndexOf($t))->sortKeys();
+
+        foreach ($byIndex as $group) {
+            // Bỏ lô vừa được xếp nối theo lần trước trong cùng lượt, và lô còn chờ đủ lịch công đoạn trước
+            $scheduled = DB::table('stage_plan')->whereIn('id', $group->pluck('id')->all())->whereNotNull('start')->pluck('id')->all();
+            $group = $group->reject(fn ($t) => in_array($t->id, $scheduled) || $this->splitPredecessorPending($t))->values();
+            if ($group->isEmpty()) {
+                continue;
+            }
+
+            $previous = $this->ignorePendingMaintenance;
+            $this->ignorePendingMaintenance = $this->campaignSkipsMaintenance;
+            try {
+                $this->scheduleCampaignBody($group, $stageCode, $waite_time, $start_date, $Line, $totalTimeCampaign);
+            } finally {
+                $this->ignorePendingMaintenance = $previous;
+            }
         }
     }
 
@@ -9093,11 +9241,15 @@ class SchedualController extends Controller
 
             $predReady = null;
 
-            $pred = DB::table('stage_plan')->where('code', $campaignTask->predecessor_code)->first();
+            // Công đoạn trước tách song song (PC1, PC2...): mốc = giờ xong muộn nhất của mọi lần
+            $predGroup = $this->predecessorGroup($campaignTask->predecessor_code);
+            $pred = $predGroup->firstWhere('code', $campaignTask->predecessor_code);
+            $predEnd = $predGroup->pluck('end')->filter()->max();
 
-            if ($pred && !in_array($pred->stage_code, [1, 2]) && !empty($pred->end)) {
+            if ($pred && !in_array($pred->stage_code, [1, 2]) && !empty($predEnd)) {
 
-                $predReady = Carbon::parse($pred->end)->addMinutes($waite_time);
+                // THT2 nối THT1 (cùng công đoạn): không áp thời gian chờ giữa 2 công đoạn
+                $predReady = Carbon::parse($predEnd)->addMinutes((int) $pred->stage_code === (int) $campaignTask->stage_code ? 0 : $waite_time);
             }
 
             $predReadyList[] = $predReady;
@@ -9130,7 +9282,7 @@ class SchedualController extends Controller
             )
                 ->when($firstTask->stage_code <= 6, function ($query) use ($firstTask) {
 
-                    return $query->where('intermediate_code', $firstTask->intermediate_code);
+                    return $query->where('intermediate_code', $firstTask->intermediate_code)->where('weigh_index', $this->quotaIndexOf($firstTask));
                 }, function ($query) use ($firstTask) {
 
                     return $query->where('finished_product_code', $firstTask->finished_product_code)
@@ -9162,7 +9314,7 @@ class SchedualController extends Controller
                         )
                         ->when($firstTask->stage_code <= 6, function ($query) use ($firstTask) {
 
-                            return $query->where('intermediate_code', $firstTask->intermediate_code);
+                            return $query->where('intermediate_code', $firstTask->intermediate_code)->where('weigh_index', $this->quotaIndexOf($firstTask));
                         }, function ($query) use ($firstTask) {
 
                             return $query->where('finished_product_code', $firstTask->finished_product_code);
@@ -9181,7 +9333,7 @@ class SchedualController extends Controller
                     )
                         ->when($firstTask->stage_code <= 6, function ($query) use ($firstTask) {
 
-                            return $query->where('intermediate_code', $firstTask->intermediate_code);
+                            return $query->where('intermediate_code', $firstTask->intermediate_code)->where('weigh_index', $this->quotaIndexOf($firstTask));
                         }, function ($query) use ($firstTask) {
 
                             return $query->where('finished_product_code', $firstTask->finished_product_code);
@@ -9213,7 +9365,7 @@ class SchedualController extends Controller
                         )
                         ->when($firstTask->stage_code <= 6, function ($query) use ($firstTask) {
 
-                            return $query->where('intermediate_code', $firstTask->intermediate_code);
+                            return $query->where('intermediate_code', $firstTask->intermediate_code)->where('weigh_index', $this->quotaIndexOf($firstTask));
                         }, function ($query) use ($firstTask) {
 
                             return $query->where('finished_product_code', $firstTask->finished_product_code);
@@ -9240,7 +9392,7 @@ class SchedualController extends Controller
                     )
                         ->when($firstTask->stage_code <= 6, function ($query) use ($firstTask) {
 
-                            return $query->where('intermediate_code', $firstTask->intermediate_code);
+                            return $query->where('intermediate_code', $firstTask->intermediate_code)->where('weigh_index', $this->quotaIndexOf($firstTask));
                         }, function ($query) use ($firstTask) {
 
                             return $query->where('finished_product_code', $firstTask->finished_product_code);
@@ -9260,7 +9412,7 @@ class SchedualController extends Controller
                 )
                     ->when($firstTask->stage_code <= 6, function ($query) use ($firstTask) {
 
-                        return $query->where('intermediate_code', $firstTask->intermediate_code);
+                        return $query->where('intermediate_code', $firstTask->intermediate_code)->where('weigh_index', $this->quotaIndexOf($firstTask));
                     }, function ($query) use ($firstTask) {
 
                         return $query->where('finished_product_code', $firstTask->finished_product_code)
@@ -10033,6 +10185,7 @@ class SchedualController extends Controller
             )
                 ->where('intermediate_code', $task->intermediate_code)
                 ->where('stage_code', $task->stage_code)
+                ->where('weigh_index', WeighSplit::quotaIndex($task->stage_code, $task->weigh_index ?? 1))
                 ->where('room_id', $room_id)
                 ->get();
         } else {
@@ -10048,6 +10201,7 @@ class SchedualController extends Controller
             )
                 ->where('intermediate_code', $task->intermediate_code)
                 ->where('stage_code', $task->stage_code)
+                ->where('weigh_index', WeighSplit::quotaIndex($task->stage_code, $task->weigh_index ?? 1))
                 ->where('active', 1)
                 ->orderBy('room_id', 'desc')
                 ->get();
@@ -10576,6 +10730,7 @@ class SchedualController extends Controller
                 'quota.intermediate_code',
                 'quota.finished_product_code',
                 'quota.stage_code',
+                'quota.weigh_index',
                 'quota.room_id',
                 'room.code'
             )
@@ -10583,7 +10738,8 @@ class SchedualController extends Controller
 
         $quotaByIntermediate = $quota->groupBy(function ($q) {
 
-            return $q->intermediate_code . '_' . $q->stage_code;
+            // Cân NL nhiều lần: mỗi lần cân có định mức (phòng) riêng
+            return $q->intermediate_code . '_' . $q->stage_code . '_' . WeighSplit::quotaIndex($q->stage_code, $q->weigh_index);
         });
 
         $quotaByFinished = $quota->groupBy(function ($q) {
@@ -10599,7 +10755,7 @@ class SchedualController extends Controller
 
             if ($stage_code <= 6) {
 
-                $key = ($product['intermediate_code'] ?? '') . '_' . $stage_code;
+                $key = ($product['intermediate_code'] ?? '') . '_' . $stage_code . '_' . WeighSplit::quotaIndex($stage_code, $product['weigh_index'] ?? 1);
 
                 $matched = $quotaByIntermediate[$key] ?? collect();
             } elseif ($stage_code == 7) {

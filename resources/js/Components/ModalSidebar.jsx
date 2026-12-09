@@ -998,6 +998,10 @@ const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
       return (
         <div className="d-flex flex-column">
           <span>{name}</span>
+          {Number(rowData.stage_code) === 1 && rowData.weigh_name && (
+            // Cân NL nhiều lần: tên lần cân (mỗi lần định mức riêng)
+            <span className="badge bg-info text-dark align-self-start">{rowData.weigh_name}</span>
+          )}
           {rowData.not_schedule === 1 && (
             <span className="badge bg-danger mt-1" style={{ fontSize: '10px', width: 'fit-content' }}>
               Không sắp lịch tự động
@@ -1038,7 +1042,8 @@ const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
         name: rowData.name,
         finished_product_code: rowData.finished_product_code,
         intermediate_code: rowData.intermediate_code,
-        stage_code: rowData.stage_code
+        stage_code: rowData.stage_code,
+        weigh_index: rowData.weigh_index ?? 1  // Cân NL nhiều lần: định mức của lần cân này
       });
       setShowModalQuota(true);
     }
@@ -2182,7 +2187,7 @@ const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
                 <Col md={9}>
                   <Form.Group >
                     <Form.Label>Tên Sản Phẩm</Form.Label>
-                    <Form.Control type="text" name='name' value={modalQuotaData.name ?? ""} readOnly />
+                    <Form.Control type="text" name='name' value={(modalQuotaData.name ?? "") + (Number(modalQuotaData.stage_code) === 1 && Number(modalQuotaData.weigh_index) > 1 ? ` - lần cân ${modalQuotaData.weigh_index}` : "")} readOnly />
                   </Form.Group>
                 </Col>
                 <Col md={3}>

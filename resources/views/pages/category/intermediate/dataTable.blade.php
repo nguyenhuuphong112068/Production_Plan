@@ -193,6 +193,11 @@
                                         @if ($data->weight_1 != '1')
                                             <span class="badge badge-info mt-1">{{ $data->weight_1 }}</span>
                                         @endif
+                                        @if ($data->weight_1_names)
+                                            @foreach (explode('|', $data->weight_1_names) as $weighName)
+                                                <small class="text-muted text-nowrap">{{ $loop->iteration }}. {{ $weighName }}</small>
+                                            @endforeach
+                                        @endif
                                     @endif
                                 </div>
                             </td>
@@ -212,6 +217,11 @@
                                         @if ($data->prepering != '1')
                                             <span class="badge badge-info mt-1">{{ $data->prepering }}</span>
                                         @endif
+                                        @if ($data->prepering_names)
+                                            @foreach (explode('|', $data->prepering_names) as $splitName)
+                                                <small class="text-muted text-nowrap">{{ $loop->iteration }}. {{ $splitName }}</small>
+                                            @endforeach
+                                        @endif
                                     @endif
                                 </div>
                             </td>
@@ -222,6 +232,11 @@
                                         <i class="fas fa-check-circle text-primary fs-4"></i>
                                         @if ($data->blending != '1')
                                             <span class="badge badge-info mt-1">{{ $data->blending }}</span>
+                                        @endif
+                                        @if ($data->blending_names)
+                                            @foreach (explode('|', $data->blending_names) as $splitName)
+                                                <small class="text-muted text-nowrap">{{ $loop->iteration }}. {{ $splitName }}</small>
+                                            @endforeach
                                         @endif
                                     @endif
                                 </div>
@@ -315,6 +330,9 @@
                                         data-dosage_id="{{ $data->dosage_id }}"
                                         data-pharmacist_id="{{ $data->pharmacist_id }}"
                                         data-weight_1="{{ $data->weight_1 }}"
+                                        data-weight_1_names="{{ $data->weight_1_names }}"
+                                        data-prepering_names="{{ $data->prepering_names }}"
+                                        data-blending_names="{{ $data->blending_names }}"
                                         data-weight_2="{{ $data->weight_2 }}" data-prepering="{{ $data->prepering }}"
                                         data-blending="{{ $data->blending }}" data-forming="{{ $data->forming }}"
                                         data-coating="{{ $data->coating }}"
@@ -439,7 +457,167 @@
     </script>
 @endif
 
+<style>
+    /* Bảng "Công Đoạn Bao Gồm" trong modal Tạo mới / Cập nhật BTP (_stage_fields.blade.php) */
+    .stage-box { border: 1px solid #dee2e6; border-radius: .35rem; overflow: hidden; }
+    .stage-box .stage-head { margin: 0; padding: .45rem .25rem; background: #f4f6f9; border-bottom: 1px solid #dee2e6;
+        font-size: .8rem; font-weight: 600; color: #495057; }
+    .stage-box .stage-row { margin: 0; padding: .4rem .25rem; border-bottom: 1px solid #eef0f2; transition: background .15s; }
+    .stage-box .stage-row:last-child { border-bottom: 0; }
+    .stage-box .stage-row:not(.stage-off):not(.stage-sub):not(.stage-total) { border-left: 3px solid #007bff; }
+    .stage-box .stage-name label { font-weight: 600; }
+    .stage-box .stage-name .weigh-split-opt { margin-left: 1.6rem; }
+    .stage-box .stage-name .weigh-split-opt label { font-weight: 500; font-size: .85rem; color: #117a8b; }
+    .stage-box .stage-off { background: #fafafa; border-left: 3px solid transparent; }
+    .stage-box .stage-off .stage-name label,
+    .stage-box .stage-off .stage-sub-label { color: #adb5bd; font-weight: 400; }
+    .stage-box .stage-off .input-group { opacity: .45; }
+    .stage-box .stage-off .ratio-hint { display: none; }
+    .stage-box .stage-na { display: none; font-size: .78rem; font-style: italic; color: #adb5bd; }
+    .stage-box .stage-off .stage-na { display: inline; }
+    .stage-box .ratio-hint { font-size: .72rem; color: #6c757d; line-height: 1.2; margin-top: 2px; }
+    .stage-box .stage-sub { background: #fbfcfd; }
+    .stage-box .stage-sub-label { padding-left: 1.75rem; font-style: italic; }
+    .stage-box .stage-total { background: #fff7f7; border-top: 2px dashed #f1b0b7; }
+    .stage-box .stage-total label { font-weight: 600; }
+    .stage-box .weigh-names-panel { margin-top: .4rem; padding: .4rem .6rem; background: #eef6ff; border: 1px dashed #8bbcf0; border-radius: .3rem; }
+    .stage-box .weigh-names-title { font-size: .8rem; font-weight: 600; color: #0c5aa6; margin-bottom: .35rem; }
+    .stage-box .stage-off .weigh-names-box { display: none; }
+</style>
+
 <script>
+    // Công đoạn tách 2 lần (Cân NL, Pha Chế, Trộn Hoàn Tất – dòng .stage-row[data-split]): tick "<CĐ> 2 lần"
+    // rồi nhập tỷ lệ khối lượng a:b; mỗi lần một tên. Khi Gửi kế hoạch, mỗi lần thành 1 dòng lịch riêng,
+    // có định mức riêng (Định mức > Cân NL / Pha Chế / Trộn Hoàn Tất).
+    function weighCount(val) {
+        val = String(val || '').trim();
+        if (val === '' || val === '0') return 0;
+        if (val.indexOf(':') !== -1) return val.split(':').filter(x => x !== '').length;
+        return parseInt(val, 10) || 0;
+    }
+
+    function renderSplitNames(row) {
+        const box = row.find('.weigh-names-box');
+        if (!box.length) return;
+        const field = row.data('names-field');
+        const prefix = row.data('prefix');
+        // giữ tên đang gõ dở, chưa có thì lấy tên đã lưu
+        let names = box.find('input.split-name').map(function() { return $(this).val(); }).get();
+        if (!names.length) names = String(box.attr('data-names') || '').split('|').filter(x => x !== '');
+        // Hiện ô tên ngay khi tick "<CĐ> 2 lần" (chưa cần nhập tỷ lệ). Ô bỏ trống thì khi lưu lấy tên mặc định
+        // (Cân NL PC1, PC1, THT1...) – xem IntermediateCategoryController::splitNames().
+        const isSplit = row.find('.step-checkbox').is(':checked') && row.find('.split-chk').is(':checked');
+        const ratioVal = String(row.find('.step-ratio').val() || '').trim();
+        const n = isSplit ? Math.max(2, weighCount(ratioVal)) : 0;
+        if (n < 2) { box.empty(); return; }
+        // % khối lượng từng lần theo tỷ lệ đang nhập (3:1 -> 75% / 25%)
+        let pct = [];
+        if (/^[1-9][0-9]*(:[1-9][0-9]*)+$/.test(ratioVal)) {
+            const parts = ratioVal.split(':').map(Number);
+            const sum = parts.reduce((a, b) => a + b, 0);
+            pct = parts.map(x => Math.round(x * 100 / sum) + '%');
+        }
+        const examples = String(row.data('examples') || '').split('|');
+        const esc = (t) => $('<div>').text(t).html().replace(/"/g, '&quot;');
+        let html = '<div class="weigh-names-panel"><div class="weigh-names-title"><i class="fas fa-tag mr-1"></i>' +
+            'Tên từng lần ' + esc(row.data('split-label')).replace(/ 2 lần$/, '') +
+            ' <span class="font-weight-normal text-muted">– hiện trên lịch sản xuất và trang định mức; để trống = tên mặc định. ' +
+            esc(row.data('note')) + '</span></div><div class="d-flex flex-wrap">';
+        for (let i = 0; i < n; i++) {
+            const v = (names[i] !== undefined) ? names[i] : '';
+            const ex = examples[i] ? 'VD: ' + examples[i] : '';
+            html += '<div class="input-group input-group-sm mr-2 mb-1" style="max-width: 300px">' +
+                '<div class="input-group-prepend"><span class="input-group-text">Lần ' + (i + 1) + '</span></div>' +
+                '<input type="text" class="form-control split-name" maxlength="100" name="' + field + '[]" value="' +
+                esc(v) + '" placeholder="' + esc(prefix + (i + 1) + (ex ? ' (' + ex + ')' : '')) + '">' +
+                (pct[i] ? '<div class="input-group-append"><span class="input-group-text">' + pct[i] + '</span></div>' : '') +
+                '</div>';
+        }
+        box.html(html + '</div></div>');
+    }
+
+    function renderWeighNames(modal) {
+        modal.find('.stage-row[data-split]').each(function() { renderSplitNames($(this)); });
+    }
+
+    // Bảng "Công Đoạn Bao Gồm" (_stage_fields.blade.php): gạch xám dòng không tick, giải nghĩa ô tỷ lệ
+    // (vd "3:1" -> "2 mẻ: 75% / 25%"), báo đỏ khi sai định dạng, và hiện đơn vị ngày/giờ cạnh ô biệt trữ.
+    const RATIO_RE = /^[1-9][0-9]*(:[1-9][0-9]*)*$/;
+    // Có tick "<CĐ> 2 lần": bắt buộc tỷ lệ khối lượng đúng 2 phần (1:1, 3:1...), không nhận "1" hay "2"
+    const SPLIT_WEIGH_RE = /^[1-9][0-9]*:[1-9][0-9]*$/;
+
+    function ratioHint(val, unit) {
+        val = String(val || '').trim();
+        if (!RATIO_RE.test(val)) return { ok: false, text: 'Sai: nhập 1, 2 hoặc 3:1' };
+        const parts = val.indexOf(':') !== -1 ? val.split(':').map(Number) : new Array(parseInt(val, 10)).fill(1);
+        if (parts.length > 20) return { ok: false, text: 'Quá nhiều ' + unit + ' (' + parts.length + ')' };
+        if (parts.length === 1) return { ok: true, text: unit === 'mẻ' ? 'Không chia mẻ' : '1 ' + unit };
+        const sum = parts.reduce((a, b) => a + b, 0);
+        return { ok: true, text: parts.length + ' ' + unit + ': ' + parts.map(x => Math.round(x * 100 / sum) + '%').join(' / ') };
+    }
+
+    function refreshStageUi(modal) {
+        modal.find('.stage-row[data-stage]').each(function() {
+            const row = $(this);
+            const on = row.find('.step-checkbox').is(':checked');
+            row.toggleClass('stage-off', !on);
+            const ratio = row.find('.step-ratio');
+            if (!ratio.length) return;
+            let h;
+            const splitChk = row.find('.split-chk');
+            if (splitChk.length) {
+                // Không tick "<CĐ> 2 lần" thì cố định 1 lần; tick thì bắt buộc nhập tỷ lệ a:b
+                if (!on) splitChk.prop('checked', false);
+                row.find('.weigh-split-opt').toggle(on);
+                const isSplit = on && splitChk.is(':checked');
+                const unit = ratio.data('unit');
+                if (!isSplit && ratio.val() !== '1') ratio.val('1');
+                ratio.prop('readonly', !isSplit).prop('required', isSplit)
+                    .attr('pattern', isSplit ? SPLIT_WEIGH_RE.source : RATIO_RE.source);
+                h = !isSplit ? { ok: true, text: '1 ' + unit } :
+                    SPLIT_WEIGH_RE.test(String(ratio.val()).trim()) ? ratioHint(ratio.val(), unit) :
+                    { ok: false, text: 'Bắt buộc nhập tỷ lệ 2 ' + unit + ', VD 1:1 hoặc 3:1' };
+            } else {
+                h = ratioHint(ratio.val(), ratio.data('unit'));
+            }
+            ratio.toggleClass('is-invalid', on && !h.ok);
+            row.find('.ratio-hint').text(h.text).toggleClass('text-danger', !h.ok);
+        });
+        modal.find('.dry-granule-row').toggleClass('stage-off', !modal.find('input[name="prepering_chk"]').is(':checked'));
+        modal.find('.bt-unit').text(modal.find('input[name="quarantine_time_unit"]').is(':checked') ? 'ngày' : 'giờ');
+    }
+
+    $(document).ready(function() {
+        // Đăng ký trong ready: trang nạp jQuery nhiều lần (update.blade + layout.js), sự kiện tuỳ biến
+        // (shown.bs.modal, switchChange.bootstrapSwitch) chỉ tới handler của bản jQuery cuối cùng.
+        $(document).on('input change', '.stage-row[data-split] .step-ratio, .stage-row[data-split] .step-checkbox', function() {
+            renderSplitNames($(this).closest('.stage-row'));
+        });
+        $(document).on('shown.bs.modal', '#create_modal', function() {
+            renderWeighNames($(this));
+        });
+        $(document).on('change', '.split-chk', function() {
+            const row = $(this).closest('.stage-row');
+            const ratio = row.find('.step-ratio');
+            // tick: xoá "1" để người dùng buộc phải tự nhập tỷ lệ; bỏ tick: về 1 lần
+            ratio.val(this.checked ? '' : '1');
+            refreshStageUi($(this).closest('.modal'));
+            renderSplitNames(row);
+            if (this.checked) ratio.trigger('focus');
+        });
+        $(document).on('input change', '.stage-box input', function() {
+            refreshStageUi($(this).closest('.modal'));
+        });
+        $(document).on('switchChange.bootstrapSwitch', 'input[name="quarantine_time_unit"]', function() {
+            refreshStageUi($(this).closest('.modal'));
+        });
+        $(document).on('shown.bs.modal', '#create_modal, #update_modal', function() {
+            refreshStageUi($(this));
+        });
+        $('#create_modal, #update_modal').each(function() { refreshStageUi($(this)); });
+        $('.stage-box [data-toggle="tooltip"]').tooltip();
+    });
+
     $(document).ready(function() {
 
         document.body.style.overflowY = "auto";
@@ -513,6 +691,13 @@
                 2);
             setCheckboxAndRatio('prepering', button.data('prepering'));
             setCheckboxAndRatio('blending', button.data('blending'));
+            // Công đoạn tách 2 lần: tick ô "<CĐ> 2 lần" theo số phần đã lưu, nạp tên từng lần rồi vẽ lại ô tên
+            ['weight_1', 'prepering', 'blending'].forEach(function(col) {
+                const row = modal.find('.stage-row[data-split="' + col + '"]');
+                row.find('.split-chk').prop('checked', weighCount(button.data(col)) >= 2);
+                row.find('.weigh-names-box').empty().attr('data-names', button.attr('data-' + col + '_names') || '');
+                renderSplitNames(row);
+            });
             setCheckboxAndRatio('forming', button.data('forming'));
             setCheckboxAndRatio('coating', button.data('coating'));
 

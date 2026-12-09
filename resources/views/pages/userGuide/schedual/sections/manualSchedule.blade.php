@@ -60,7 +60,8 @@
             <tr><td>Sản Phẩm Chưa Được Định Mức</td><td>Lô chưa có định mức phòng. Khai ở Định Mức › Định Mức Sản Xuất hoặc bấm ô <b>Thiếu Định Mức</b> trên danh sách KHSX.</td></tr>
             <tr><td>Sản Phẩm Sắp Lịch Không Đúng Phòng Đã Định Mức</td><td>Thả vào phòng không có định mức cho sản phẩm. Rê chuột vào dòng lô trong danh sách chờ sắp để xem nhanh các phòng đã định mức (phòng chỉ định có dấu ✔), hoặc xem cột Phòng SX ở chế độ toàn màn hình.</td></tr>
             <tr><td>Thời gian bắt đầu nhỏ hơn thời gian hiện tại!</td><td>Thả vào giờ đã qua. Chỉ xếp được từ bây giờ trở đi.</td></tr>
-            <tr><td>Không tạo được lịch - Chưa có định mức cho ... tại phòng ...</td><td>Định mức của sản phẩm tại phòng này chưa khai hoặc đã bị vô hiệu.</td></tr>
+            <tr><td>Không tạo được lịch - Chưa có định mức cho ... tại phòng ...</td><td>Định mức của sản phẩm tại phòng này chưa khai hoặc đã bị vô hiệu. BTP cân NL nhiều lần: mỗi lần cân có định mức riêng, lần 2 chưa khai thì vẫn báo dù lần 1 đã có.</td></tr>
+            <tr><td>Các lần khác nhau của cùng công đoạn ... vui lòng thả riêng từng lần</td><td>Đã chọn cùng lúc các lần khác nhau của một công đoạn (ví dụ Cân NL PC1 và Cân NL PC2, PC1 và PC2, THT1 và THT2) để thả chung. Mỗi lần có định mức riêng nên phải thả riêng từng lần (nhiều lô cùng lần thì thả chung được).</td></tr>
         </tbody>
     </table>
 </div>
