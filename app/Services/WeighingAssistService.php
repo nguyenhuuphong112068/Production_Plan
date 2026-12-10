@@ -51,6 +51,9 @@ class WeighingAssistService
     /** @var array<int, object> */
     private array $rooms = [];
 
+    /** Cân NL nhiều lần: lần cân đã có giờ theo "plan_master_id|weigh_index" (ids, room, start, end, stop, source, block) */
+    private array $prevParts = [];
+
     public function __construct()
     {
         $this->tz = config('app.timezone');
@@ -97,16 +100,33 @@ class WeighingAssistService
     public function suggest(string $production, array $nextIds, array $reserved = [], bool $merge = false): array
     {
         $draftIds = [];
+        $draftParts = []; // khối nháp có giờ kết thúc cân: làm "lần trước" cho Cân NL nhiều lần
         foreach ($reserved as $r) {
             foreach ((array) ($r['ids'] ?? []) as $id) {
                 $draftIds[(int) $id] = true;
             }
             try {
-                $this->addBusy((int) ($r['room_id'] ?? 0),
-                    Carbon::parse($r['start'], $this->tz)->getTimestamp(),
-                    Carbon::parse($r['end_clearning'], $this->tz)->getTimestamp());
+                $s = Carbon::parse($r['start'], $this->tz)->getTimestamp();
+                $stop = Carbon::parse($r['end_clearning'], $this->tz)->getTimestamp();
+                $this->addBusy((int) ($r['room_id'] ?? 0), $s, $stop);
+                if (! empty($r['end'])) {
+                    $draftParts[] = ['ids' => array_map('intval', (array) ($r['ids'] ?? [])), 'room' => (int) ($r['room_id'] ?? 0),
+                        'start' => $s, 'end' => Carbon::parse($r['end'], $this->tz)->getTimestamp(), 'stop' => $stop];
+                }
             } catch (\Throwable $e) {
                 // khối nháp lỗi giờ: bỏ qua giữ chỗ
+            }
+        }
+        $this->prevParts = [];
+        if ($draftParts) {
+            $meta = DB::table('stage_plan')->whereIn('id', collect($draftParts)->pluck('ids')->flatten()->all() ?: [0])
+                ->where('stage_code', 1)->get(['id', 'plan_master_id', 'weigh_index'])->keyBy('id');
+            foreach ($draftParts as $d) {
+                foreach ($d['ids'] as $id) {
+                    if ($m = $meta->get($id)) {
+                        $this->prevParts[$m->plan_master_id . '|' . max(1, (int) $m->weigh_index)] = $d + ['source' => 'draft'];
+                    }
+                }
             }
         }
 
@@ -138,6 +158,19 @@ class WeighingAssistService
         }
 
         $roomCodes = DB::table('room')->pluck('code', 'id');
+
+        // Lần cân đã có lịch (chưa nhận phòng): làm "lần trước" cho lần sau cùng lô
+        foreach ($weighs as $w) {
+            if ((int) $w->stage_code === 1 && $w->start && $w->end && $w->resourceId && (int) $w->finished === 0 && ! $w->actual_start) {
+                $key = $w->plan_master_id . '|' . max(1, (int) $w->weigh_index);
+                $s = Carbon::parse($w->start, $this->tz)->getTimestamp();
+                $e = Carbon::parse($w->end, $this->tz)->getTimestamp();
+                $part = $this->prevParts[$key] ?? ['ids' => [], 'room' => (int) $w->resourceId, 'start' => $s, 'end' => $e,
+                    'stop' => max($e, $w->end_clearning ? Carbon::parse($w->end_clearning, $this->tz)->getTimestamp() : $e), 'source' => 'db'];
+                $part['ids'][] = (int) $w->id;
+                $this->prevParts[$key] = $part;
+            }
+        }
 
         $todo = collect();
         foreach ($weighs as $w) {
@@ -194,7 +227,8 @@ class WeighingAssistService
                         ? "c|{$w->stage_code}.{$w->weigh_index}|{$w->campaign_code}|{$w->intermediate_code}"
                         : "s|{$w->id}"))
                 ->map(fn($g) => $g->sortBy(fn($w) => [$w->next_start, $w->batch])->values())
-                ->sortBy(fn($g) => $g->first()->next_start); // lô công đoạn sau chạy sớm nhất xếp trước
+                // lô công đoạn sau chạy sớm nhất xếp trước; Cân NL nhiều lần: lần 1 trước lần 2 (lần 2 xếp liền lần 1)
+                ->sortBy(fn($g) => [$g->first()->next_start, (int) $g->first()->weigh_index]);
 
             if ($merge) {
                 $multi = $groups->filter(fn($g) => $g->count() > 1)->count();
@@ -225,7 +259,15 @@ class WeighingAssistService
                         break;
                     }
 
+                    // Cân NL nhiều lần (user 10/12/2026): lần sau CÙNG phòng với lần trước thì phải liền ngay sau lần
+                    // trước (+ vệ sinh cấp I); phòng đó không liền được thì bỏ phòng đó. Khác phòng: khe sớm nhất (song
+                    // song được). Không phòng nào xếp được thì lấy khe sớm nhất như thường ($fallback).
                     $best = null;
+                    $fallback = null;
+                    $better = fn($plan, $chunk, $cur) => $cur === null
+                        || $plan['start'] < $cur['start']
+                        || ($plan['start'] === $cur['start'] && $chunk->count() > $cur['chunk']->count())
+                        || ($plan['start'] === $cur['start'] && $chunk->count() === $cur['chunk']->count() && $plan['end'] < $cur['end']);
                     foreach ($quotas as $q) {
                         $chunk = match ($mode) {
                             'm' => $rows,
@@ -233,14 +275,20 @@ class WeighingAssistService
                             default => $rows->take(1),
                         };
                         $plan = $this->planChunk($q, $chunk, $now, $mode === 'm');
+                        if ($plan && $better($plan, $chunk, $fallback)) {
+                            $fallback = $plan + ['chunk' => $chunk, 'quota' => $q];
+                        }
 
-                        if ($plan && ($best === null
-                            || $plan['start'] < $best['start']
-                            || ($plan['start'] === $best['start'] && $chunk->count() > $best['chunk']->count())
-                            || ($plan['start'] === $best['start'] && $chunk->count() === $best['chunk']->count() && $plan['end'] < $best['end']))) {
+                        $prev = $this->previousPartOf($production, $chunk);
+                        if ($prev && $prev['room'] === (int) $q->room_id) {
+                            $plan = $this->planChunk($q, $chunk, $now, $mode === 'm', $prev);
+                        }
+
+                        if ($plan && $better($plan, $chunk, $best)) {
                             $best = $plan + ['chunk' => $chunk, 'quota' => $q];
                         }
                     }
+                    $best ??= $fallback;
 
                     if ($best === null) {
                         foreach ($rows as $w) {
@@ -249,9 +297,37 @@ class WeighingAssistService
                         break;
                     }
 
+                    // Xếp liền lần cân trước: rút vệ sinh lần trước về cấp I (khối vừa gợi ý: sửa luôn khối nháp;
+                    // khối đã lưu / nháp cũ: lưu xong WeighingAssistController::apply chuẩn hoá lại)
+                    if (! empty($best['contig'])) {
+                        $prev = $best['contig'];
+                        $this->replaceBusy($prev['room'], $prev['start'], $prev['stop'], $prev['contig_stop']);
+                        if (($prev['source'] ?? '') === 'run') {
+                            $blocks[$prev['block']]['end_clearning'] = $this->fmt($prev['contig_stop']);
+                            $blocks[$prev['block']]['clearning_type'] = 'VS-I';
+                        }
+                        foreach ($this->prevParts as $k => $p) {
+                            if ($p['room'] === $prev['room'] && $p['start'] === $prev['start']) {
+                                $this->prevParts[$k]['stop'] = $prev['contig_stop'];
+                            }
+                        }
+                    }
+
                     // Giữ chỗ để khối sau không chồng lên
                     $this->addBusy((int) $best['quota']->room_id, $best['start'], $best['end_clearning']);
                     $block = $this->blockOut($best, count($blocks) + 1);
+                    if (! empty($best['contig']) && ($best['contig']['source'] ?? '') !== 'run') {
+                        $block['warnings'][] = 'Xếp liền sau lần cân trước cùng phòng: vệ sinh lần trước rút về VS-I khi lưu.';
+                    }
+                    foreach ($best['chunk'] as $w) {
+                        if ((int) $w->stage_code === 1) {
+                            $this->prevParts[$w->plan_master_id . '|' . max(1, (int) $w->weigh_index)] = [
+                                'ids' => $best['chunk']->pluck('id')->map(fn($i) => (int) $i)->all(),
+                                'room' => (int) $best['quota']->room_id, 'start' => $best['start'], 'end' => $best['end'],
+                                'stop' => $best['end_clearning'], 'source' => 'run', 'block' => count($blocks),
+                            ];
+                        }
+                    }
                     $max = (int) $best['quota']->maxofbatch_campaign;
                     if ($mode === 'm' && $max > 0 && $best['chunk']->count() > $max) {
                         $block['warnings'][] = "Ghép {$best['chunk']->count()} lô, vượt Số lô tối đa / chiến dịch của định mức ({$max} lô).";
@@ -298,7 +374,7 @@ class WeighingAssistService
      *
      * @return array{start:int,end:int,end_clearning:int,clearning_type:string}|null
      */
-    private function planChunk(object $q, Collection $chunk, int $now, bool $merge = false): ?array
+    private function planChunk(object $q, Collection $chunk, int $now, bool $merge = false, ?array $prev = null): ?array
     {
         // Khối GHÉP: mốc 3 ngày theo lô cần dùng SỚM NHẤT (lô cần dùng muộn được cân sớm hơn 3 ngày, chỉ cảnh báo —
         // yêu cầu user 25/11/2026). Khối chiến dịch: theo lô cần dùng muộn nhất (campaignChunk đã tách để vẫn kịp lô đầu).
@@ -327,9 +403,74 @@ class WeighingAssistService
             }
         }
 
-        $slot = $this->findSlot($this->room((int) $q->room_id), $this->ceilStep($earliest), $dur, $clean);
+        $type = $c2 > 0 ? 'VS-II' : 'VS-I';
+        $room = $this->room((int) $q->room_id);
 
-        return $slot ? $slot + ['clearning_type' => $c2 > 0 ? 'VS-II' : 'VS-I'] : null;
+        if ($prev !== null) {
+            // Liền sau lần trước: bắt đầu = hết vệ sinh cấp I của lần trước (tính theo ca phòng), vệ sinh lần trước tạm
+            // rút về cấp I để thử; khe đó bị lịch khác chiếm / sớm hơn mốc của lô thì phòng này không dùng được
+            $windows = $this->shiftWindows($room);
+            $contigStop = $this->walk($prev['end'], (int) round($prev['c1'] * 60), $windows);
+            $expected = $this->ceilStep($this->alignToShift($contigStop, $windows));
+            if ($expected < $earliest) {
+                return null;
+            }
+            $saved = $this->busyOf((int) $room->id);
+            $this->replaceBusy((int) $room->id, $prev['start'], $prev['stop'], $contigStop);
+            $slot = $this->findSlot($room, $contigStop, $dur, $clean);
+            $this->busy[(int) $room->id] = $saved;
+
+            return ($slot && $slot['start'] === $expected)
+                ? $slot + ['clearning_type' => $type, 'contig' => $prev + ['contig_stop' => $contigStop]]
+                : null;
+        }
+
+        $slot = $this->findSlot($room, $this->ceilStep($earliest), $dur, $clean);
+
+        return $slot ? $slot + ['clearning_type' => $type] : null;
+    }
+
+    /**
+     * Lần cân trước (k-1) của các lô trong khối lần k (Cân NL nhiều lần): khối vừa gợi ý, khối nháp hoặc lịch đã lưu.
+     * Chỉ trả khi MỌI lô của khối có lần trước nằm chung một khối (cùng phòng + giờ bắt đầu); kèm C1 định mức lần trước.
+     */
+    private function previousPartOf(string $production, Collection $chunk): ?array
+    {
+        $first = $chunk->first();
+        if ((int) $first->stage_code !== 1 || (int) $first->weigh_index < 2) {
+            return null;
+        }
+        $prev = null;
+        foreach ($chunk as $w) {
+            $p = $this->prevParts[$w->plan_master_id . '|' . ((int) $w->weigh_index - 1)] ?? null;
+            if (! $p || ($prev && ($p['room'] !== $prev['room'] || $p['start'] !== $prev['start']))) {
+                return null;
+            }
+            $prev = $p;
+        }
+        $prevRow = clone $first;
+        $prevRow->weigh_index = (int) $first->weigh_index - 1;
+        $q = $this->quotasFor($production, $prevRow)->firstWhere('room_id', $prev['room']);
+
+        return $prev + ['c1' => (float) ($q->c1_minutes ?? 0)];
+    }
+
+    /** Đổi khoảng bận [start, stop] của phòng thành [start, newStop] (rút vệ sinh lần cân trước) */
+    private function replaceBusy(int $roomId, int $start, int $stop, int $newStop): void
+    {
+        $list = $this->busyOf($roomId);
+        foreach ($list as $i => $r) {
+            if ($r[0] === $start && $r[1] === $stop) {
+                $list[$i][1] = $newStop;
+                break;
+            }
+        }
+        $this->busy[$roomId] = $list;
+    }
+
+    private function fmt(int $ts): string
+    {
+        return Carbon::createFromTimestamp($ts, $this->tz)->format('Y-m-d H:i:s');
     }
 
     private function blockOut(array $best, int $no): array
@@ -447,6 +588,10 @@ class WeighingAssistService
                     ->where('finished', 0)
                     ->whereNotNull('start')
                     ->whereNotIn('id', $ids)
+                    // Cân NL nhiều lần: vệ sinh của lần cân trước cùng lô không tính là trùng (lưu xong sẽ rút về VS-I)
+                    ->where(fn($q) => $q->whereNotIn('plan_master_id', $valid->pluck('plan_master_id')->all() ?: [0])
+                        ->orWhere('stage_code', '!=', 1)
+                        ->orWhere('end', '>', $start))
                     ->where('start', '<', $endClean)
                     ->whereRaw('GREATEST(`end`, COALESCE(end_clearning, `end`)) > ?', [$start])
                     ->value('title');
@@ -514,6 +659,9 @@ class WeighingAssistService
                 'w.campaign_code',
                 'w.nextcessor_code',
                 'w.start',
+                'w.end',
+                'w.end_clearning',
+                'w.actual_start',
                 'w.resourceId',
                 'w.finished',
                 'w.not_schedule',

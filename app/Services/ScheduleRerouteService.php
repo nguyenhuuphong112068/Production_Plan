@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Support\PackagingDate;
+use App\Support\Stage;
 use App\Support\StagePlanHistory;
 use App\Support\WeighSplit;
 use Carbon\Carbon;
@@ -103,8 +104,8 @@ class ScheduleRerouteService
      */
     public const OVERDUE_LOOKBACK_SECONDS = 2 * 86400;
 
-    /** Công đoạn có Nhận / Trả phòng (Cân → Đóng gói), lô quá giờ thuộc các công đoạn này mới bị dời. */
-    public const OVERDUE_STAGES = [1, 2, 3, 4, 5, 6, 7];
+    /** Công đoạn có Nhận / Trả phòng (Cân → ĐGSC, khu ĐGTC từ 10/12/2026 - RoomOccupancyService::ROOM_STAGES), lô quá giờ thuộc các công đoạn này mới bị dời. */
+    public const OVERDUE_STAGES = RoomOccupancyService::ROOM_STAGES;
 
     public const OVERDUE_REASON_PREFIX = 'Tịnh tuyến tự động: quá giờ chưa Nhận phòng';
 
@@ -1054,6 +1055,7 @@ class ScheduleRerouteService
                 'sp.id',
                 'sp.code',
                 'sp.predecessor_code',
+                'sp.nextcessor_code',
                 'sp.stage_code',
                 'sp.yields',
                 'sp.resourceId',
@@ -1133,7 +1135,7 @@ class ScheduleRerouteService
                     }
                 }
             }
-            if ($stage === 7 && $r->after_parkaging_date) {
+            if (Stage::isPackaging($stage) && $r->after_parkaging_date) { // ĐGSC, ĐGTC (mã chỉ ĐGTC)
                 $material = max($material ?? 0, Carbon::parse($r->after_parkaging_date)->startOfDay()->getTimestamp());
             }
 
@@ -1141,6 +1143,7 @@ class ScheduleRerouteService
                 'id' => (int) $r->id,
                 'code' => $r->code,
                 'pred_code' => $r->predecessor_code,
+                'next_code' => $r->nextcessor_code,
                 'stage' => $stage,
                 'room' => $r->resourceId ? (int) $r->resourceId : null,
                 'title' => $r->title,
@@ -1186,21 +1189,32 @@ class ScheduleRerouteService
             }
         }
 
-        // Công đoạn trước tách SONG SONG (08/12/2026: PC1, PC2 - WeighSplit::PARALLEL): THT chỉ trỏ (predecessor_code)
-        // lần PC cuối nhưng phải chờ MỌI lần PC của lô → gom các lần theo "<lô>_<CĐ>", nối THT với từng lần
-        // (ràng buộc công đoạn trước + đẩy lan truyền khi bất kỳ lần PC nào bị dời).
+        // Công đoạn trước tách SONG SONG (Cân NL; PC / THT khai song song ở danh mục BTP - WeighSplit): lô sau chỉ trỏ
+        // (predecessor_code) lần cuối nhưng phải chờ MỌI lần cùng nhóm → gom các lần theo "<lô>_<CĐ>" + nextcessor_code
+        // (nối tiếp THT1 → THT2: mỗi lần nextcessor khác nhau nên không gom), nối lô sau với từng lần
+        // (ràng buộc công đoạn trước + đẩy lan truyền khi bất kỳ lần nào bị dời).
+        $splitKey = function (?string $code): ?string {
+            $id = $code !== null ? ($this->idByCode[$code] ?? null) : null;
+            if ($id === null || ! preg_match('/^(\d+)_(\d+)_\d+$/', $code, $m) || ! WeighSplit::isSplitStage((int) $m[2])
+                || empty($this->nodes[$id]['next_code'])) {
+                return null;
+            }
+
+            return $m[1] . '_' . $m[2] . '>' . $this->nodes[$id]['next_code'];
+        };
         $splitGroups = [];
         foreach ($this->idByCode as $code => $id) {
-            if (preg_match('/^(\d+)_(\d+)(?:_\d+)?$/', (string) $code, $m) && in_array((int) $m[2], WeighSplit::PARALLEL, true)) {
-                $splitGroups[$m[1] . '_' . $m[2]][] = $id;
+            if (($key = $splitKey((string) $code)) !== null) {
+                $splitGroups[$key][] = $id;
             }
         }
         foreach ($this->nodes as $id => $n) {
             $predIds = [];
             if ($n['pred_code'] && isset($this->idByCode[(string) $n['pred_code']])) {
                 $predIds[] = $this->idByCode[(string) $n['pred_code']];
-                if (preg_match('/^(\d+)_(\d+)(?:_\d+)?$/', (string) $n['pred_code'], $m) && count($splitGroups[$m[1] . '_' . $m[2]] ?? []) > 1) {
-                    $predIds = $splitGroups[$m[1] . '_' . $m[2]];
+                $key = $splitKey((string) $n['pred_code']);
+                if ($key !== null && count($splitGroups[$key] ?? []) > 1) {
+                    $predIds = $splitGroups[$key];
                     foreach ($predIds as $pid) {
                         $pcode = (string) $this->nodes[$pid]['code'];
                         if (! in_array($id, $this->successorsByCode[$pcode] ?? [], true)) {

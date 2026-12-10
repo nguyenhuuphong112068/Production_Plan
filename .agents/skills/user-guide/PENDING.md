@@ -1,0 +1,24 @@
+# Hướng dẫn sử dụng – thay đổi chờ cập nhật
+
+Từ 10/12/2026 user yêu cầu **ngưng cập nhật Hướng Dẫn Sử Dụng mỗi lần sửa chức năng**: ghi thay đổi vào file này, khi user yêu cầu thì cập nhật một lần (sửa section, `updated_at` trong `UserGuideController::GUIDES`, chụp lại ảnh, chạy `php artisan pms:user-guide-check`), xong thì xoá mục đã làm.
+
+Mỗi mục: ngày · mục hướng dẫn (`<khoá>#<id mục>`) · thay đổi người dùng thấy · việc cần làm.
+
+## Đang chờ
+
+- 10/12/2026 · cần chụp lại ảnh (chữ đã sửa trước khi ngưng):
+  - `danhMuc#ban-thanh-pham` (form BTP: radio Song song / Nối tiếp cho PC 2 lần, THT 2 lần; badge ở bảng)
+  - `schedual#thuc-thi-san-xuat` (khu ĐGTC có thẻ phòng Nhận / Trả phòng)
+  - `schedual#xac-nhan-hoan-thanh` (tab "10 ĐGTC", hết tab trùng)
+  - `duLieuGoc#phong-san-xuat`, `danhMuc#thanh-pham`, `dinhMuc#dinh-muc-san-xuat` (đổi giao diện 08–10/12)
+- 10/12/2026 · `pms:user-guide-check` còn 71 cảnh báo cũ (phần lớn "chụp lại ảnh" / "sửa sau hướng dẫn" từ 20/11–09/12, gồm cả nhóm `phanQuyen#bang-*` do `GuidePermissions.php` sửa 09/12) – rà một lần khi cập nhật.
+- 10/12/2026 · `danhMuc#ban-thanh-pham` · form Cập Nhật BTP: ô Đơn Vị của Cỡ Lô Theo Khối Lượng nay là danh sách chọn Kg / Lít (trước khoá cứng Kg); mã đang lưu đơn vị khác (Lt, viên) vẫn giữ nguyên khi mở sửa · sửa chữ + chụp lại ảnh form.
+- 10/12/2026 · `schedual#goi-y-lich-can` (weighAssist) + `schedual#sua-lich-thu-cong` (manualEdit/manualSchedule) · Cân NL nhiều lần: Gợi ý lịch cân xếp lần 2 liền sau lần 1 khi cùng phòng (vệ sinh lần 1 thành VS-I, khối đã lưu có cảnh báo ⚠); kéo thả / thả lần 2 vào cùng phòng lần 1 thì tự kéo về liền sau lần 1, kéo sang phòng khác thì lần 1 trả về VS-II; kéo lần 1 thì lần 2 cùng phòng chạy theo · sửa chữ (kiểm tra lại id mục).
+- 10/12/2026 · Lịch Công Tác Sản Xuất (ngày, tuần, sơ đồ, trang công khai) · tổ ĐGSC và ĐGTC KHÔNG còn xem chung phòng. Tổ ĐGSC (7) chỉ thấy phòng công đoạn ĐGSC (stage 7), tổ ĐGTC (8) chỉ thấy khu ĐGTC (stage 10, vd SP1-KV1..16); phân công và nhân sự cũng chỉ của tổ đang chọn. Lô ĐGTC hiện tên thành phẩm (như ĐGSC) · sửa chữ + chụp lại ảnh tổ ĐGTC.
+- 10/12/2026 · `danhMuc#ban-thanh-pham` (+ `danhMuc#thanh-pham`, `keHoach` thêm lô / Gửi) · Chấp nhận danh mục BTP: tạo mới / cập nhật BTP → "Chờ chấp nhận", Scheduler cùng phân xưởng (quyền `category_intermediate_approve`, không phải người tạo / sửa) nhận thông báo, bấm [Chấp nhận] ở cột Chấp Nhận; BTP chờ không chọn được khi tạo mã TP, thêm lô, không Gửi được kế hoạch; Lịch sử có cột Chấp Nhận + đơn vị cỡ lô · viết mục mới + ảnh; dòng quyền đã thêm vào `GuidePermissions`.
+
+- 10/12/2026 · `batDau#home` (+ `batDau#menu` phần chuông) · Home có 2 trạng thái: công tắc góc phải [Trang chủ | Thông báo (số chưa xem)]; bảng thẻ chỉ hiện thông báo CHƯA XEM (tối đa 200 mới nhất), lọc theo loại, bấm thẻ = mở chi tiết + đã xem, nút ✓ Đã xem, nút Đã xem tất cả / Đã xem nhóm này; vào Home luôn hiện nền 3D, bảng thẻ chỉ mở khi bấm nút chuyển (không tự mở, không nhớ). Chuông = lịch sử, nút "Xem thêm thông báo cũ hơn" nay hoạt động (+20 dòng mỗi lần) · viết mục + chụp ảnh.
+- 10/12/2026 · `danhMuc#ban-thanh-pham` · modal Tạo mới / Cập nhật BTP làm lại giao diện: rộng hơn (1180px), chia khối Thông tin chung / Công Đoạn Bao Gồm / Lý Do Thay Đổi; cỡ lô và đơn vị nằm liền một ô; bảng công đoạn 4 cột (Công đoạn | Chia nhiều lần | Số mẻ / Tỷ lệ | Biệt trữ), "<CĐ> 2 lần" + Song song / Nối tiếp nằm ở cột Chia nhiều lần; ô Tên từng lần dàn ngang, ghi chú ở dưới · chụp lại ảnh 2 form (chữ hướng dẫn nếu có nhắc vị trí ô).
+- 10/12/2026 · `schedual` (mục màu sự kiện / Submit lịch) · Thông báo vi phạm viết lại dạng "vấn đề + Cách xử lý" (⏳ biệt trữ có hạn chót, 📅 trễ KCS chỉ rõ công đoạn nào trễ, ⛔ sai trình tự, 📦 ngày NL/BB, ⚠️ lịch cách hôm nay >180 ngày → nghi nhầm năm); màu mới xanh ngọc đậm #0f766e "Thiếu Lịch Công Đoạn Liền Trước" (vd xếp ĐGSC mà chưa xếp BP; không áp Cân) – cảnh báo, không chặn; Gantt so trình tự / KCS cả với công đoạn nằm ngoài khung xem; màu xám đổi tên "Sai Trình Tự Công Đoạn"; hộp lỗi Submit ghi kèm (công đoạn - phòng); hộp xác nhận Submit liệt kê lịch thiếu CĐ trước / lịch quá xa · sửa chữ + bảng chú thích + chụp ảnh.
+- 10/12/2026 · `schedual` (mục quyền / đổi phân xưởng) · Admin sắp lịch, sửa lịch được ở MỌI phân xưởng (trước chỉ PX của mình, như BOD): đổi PX bằng menu chọn phân xưởng rồi thao tác bình thường; Admin cũng thấy lịch Bảo Trì chưa Submit của PX khác · sửa chữ phần quyền.
+- 10/12/2026 · `schedual#sua-lich-thu-cong` (manualSchedule/manualEdit) + `duLieuGoc#phong-san-xuat` (hộp thoại 🔗) · ĐGSC ở phòng **Online**: thả / kéo / sửa lịch ĐGSC thì ĐGTC tự xếp **cùng giờ** (bắt đầu + kết thúc) vào khu liên kết (khu đang ở, rồi khu trống); khu bận hoặc chưa liên kết → hộp cảnh báo "ĐGTC Online". Phòng **Offline**: ĐGTC không đi theo, phải thả riêng; **Sắp lịch tự động không xếp ĐGTC Offline**. Kéo riêng ĐGTC không đổi ĐGSC · sửa chữ (+ ảnh hộp cảnh báo nếu cần).

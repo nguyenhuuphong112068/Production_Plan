@@ -15,8 +15,8 @@
     $afterWhat = $event ? 'sự kiện' : 'bảo trì';
     // Phòng đôi gói đầu đang giữ nhiều lô sản xuất (room.max_parallel), khác phòng cân nhận chung nhiều lô
     $multiLot = $busy && !$notLot && $plans->count() > 1 && !in_array((int) $room->stage_code, $ROS::GROUP_STAGES, true);
-    // Đóng Gói giữ nhiều lô chia thị trường (cùng plan_master.main_parkaging_id): Trả phòng chung 1 lần cho mọi lô
-    $splitLots = $multiLot && (int) $room->stage_code === $ROS::SPLIT_STAGE
+    // Đóng Gói (ĐGSC, ĐGTC) giữ nhiều lô chia thị trường (cùng plan_master.main_parkaging_id): Trả phòng chung 1 lần cho mọi lô
+    $splitLots = $multiLot && in_array((int) $room->stage_code, $ROS::SPLIT_STAGES, true)
         && $plans->pluck('pack_group')->filter()->unique()->count() === 1 && $plans->every(fn($p) => $p->pack_group);
     // Phòng gói đầu (room.max_parallel > 1, kể cả phòng cân như LT2) giữ lô nhận ở nhiều lượt: Trả phòng chọn từng lượt
     // (lô cân chung cùng lượt trả chung)
@@ -46,7 +46,7 @@
     $sinceSec = $st->since ? max(0, (int) $st->since->diffInSeconds(now(), false)) : 0;
 
     if ($plan) {
-        $markets = (int) $plan->stage_code === 7 ? $plans->pluck('market')->filter()->unique()->implode(', ') : '';
+        $markets = \App\Support\Stage::isPackaging($plan->stage_code) ? $plans->pluck('market')->filter()->unique()->implode(', ') : '';
         $title = $notLot ? $plan->title : ($plan->product_name ?? $plan->title) . ($markets !== '' ? ' - ' . $markets : '');
     }
     if ($busy || $cleaning) {
@@ -65,7 +65,7 @@
         'state'    => $st->state,
         'weighing' => in_array((int) $room->stage_code, $ROS::GROUP_STAGES, true),
         // Đóng Gói: thêm thị trường để phân biệt các lô chia thị trường (thường cùng số lô)
-        'plans'    => $plans->map(fn($p) => $p->label . ((int) $p->stage_code === 7 && $p->market && !$p->not_lot ? ' - ' . $p->market : ''))->values(),
+        'plans'    => $plans->map(fn($p) => $p->label . (\App\Support\Stage::isPackaging($p->stage_code) && $p->market && !$p->not_lot ? ' - ' . $p->market : ''))->values(),
         'since'    => $st->since ? $fmt($st->since) : null,
         // Trạng thái sau khi Trả phòng (hộp xác nhận): bảo trì có vệ sinh → Chờ VS Sau BT
         'after'    => $busy && $notLot && $plans->every(fn($p) => $p->title_clearning)

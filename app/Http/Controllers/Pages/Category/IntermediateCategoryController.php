@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages\Category;
 
 use App\Http\Controllers\Controller;
+use App\Support\IntermediateApproval;
 use App\Support\WeighSplit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,6 +19,7 @@ class IntermediateCategoryController extends Controller
          *
          * Giá trị lưu vào ô tỷ lệ (weight_1 / prepering / blending): không tick công đoạn = '0'; tick công đoạn
          * nhưng không tick "2 lần" = '1'; tick "2 lần" = tỷ lệ khối lượng 2 phần dạng a:b (kiểm tra ở splitRules).
+         * PC, THT tách 2 lần có thêm ô Song song / Nối tiếp (<cột>_parallel, 10/12/2026 - xem splitParallel).
          */
         private function splitStageValue(Request $request, string $column): string
         {
@@ -63,6 +65,15 @@ class IntermediateCategoryController extends Controller
                         $out[] = $name !== '' ? mb_substr($name, 0, 100) : WeighSplit::defaultName($i + 1, $stageCode);
                 }
                 return implode('|', $out);
+        }
+
+        /**
+         * Ô "Song song / Nối tiếp" của PC, THT tách 2 lần (user 10/12/2026): 1 = song song (mặc định), 0 = nối tiếp.
+         * Cột intermediate_category.prepering_parallel / blending_parallel (WeighSplit::STAGES[..]['mode']).
+         */
+        private function splitParallel(Request $request, int $stageCode): int
+        {
+                return (string) $request->input(WeighSplit::STAGES[$stageCode]['mode'], '1') === '0' ? 0 : 1;
         }
 
         /**
@@ -236,8 +247,10 @@ class IntermediateCategoryController extends Controller
                         'weight_2' => $weight_2,
                         'prepering' => $this->splitStageValue($request, 'prepering'),
                         'prepering_names' => $this->splitNames($request, 3),
+                        'prepering_parallel' => $this->splitParallel($request, 3),
                         'blending' => $this->splitStageValue($request, 'blending'),
                         'blending_names' => $this->splitNames($request, 4),
+                        'blending_parallel' => $this->splitParallel($request, 4),
                         'forming' => $request->has('forming_chk') ? ($request->forming ?? '1') : '0',
                         'coating' => $request->has('coating_chk') ? ($request->coating ?? '1') : '0',
 
@@ -253,10 +266,44 @@ class IntermediateCategoryController extends Controller
                         'deparment_code' => session('user')['production_code'],
                         'pharmacist_id' => $request->pharmacist_id ?: null,
                         'prepared_by' => session('user')['fullName'],
+                        'prepared_by_id' => session('user')['userId'],
+                        // Danh mục mới chờ Scheduler phân xưởng [Chấp nhận] mới được dùng (IntermediateApproval)
+                        'approved' => 0,
                         'created_at' => now(),
                 ]);
 
-                return redirect()->back()->with('success', 'Đã thêm thành công!');
+                IntermediateApproval::notifyPending($request->intermediate_code, 'tạo mới');
+
+                return redirect()->back()->with('success', 'Đã thêm thành công! Danh mục chờ Scheduler phân xưởng Chấp nhận trước khi được sử dụng.');
+        }
+
+        /**
+         * [Chấp nhận] danh mục BTP mới tạo / vừa sửa (IntermediateApproval): người có quyền
+         * category_intermediate_approve cùng phân xưởng, không phải người tạo / sửa.
+         */
+        public function approve(Request $request)
+        {
+                $row = DB::table('intermediate_category')->where('id', $request->id)->first();
+                if (! $row) {
+                        return redirect()->back()->with('error', 'Không tìm thấy danh mục BTP.');
+                }
+                if ((int) $row->approved === 1) {
+                        return redirect()->back()->with('success', 'Danh mục ' . $row->intermediate_code . ' đã được chấp nhận trước đó.');
+                }
+                if (! IntermediateApproval::canApprove($row)) {
+                        $why = $row->prepared_by_id && (int) $row->prepared_by_id === (int) session('user')['userId']
+                                ? 'Người tạo / sửa danh mục không được tự Chấp nhận.'
+                                : 'Bạn không có quyền Chấp nhận danh mục BTP của phân xưởng này.';
+                        return redirect()->back()->with('error', $why);
+                }
+
+                DB::table('intermediate_category')->where('id', $row->id)->where('approved', 0)->update([
+                        'approved' => 1,
+                        'approved_by' => session('user')['fullName'],
+                        'approved_at' => now(),
+                ]);
+
+                return redirect()->back()->with('success', 'Đã Chấp nhận danh mục ' . $row->intermediate_code . '.');
         }
 
         public function update(Request $request)
@@ -301,7 +348,8 @@ class IntermediateCategoryController extends Controller
                 $intermediate_code = DB::table('intermediate_category')->where('id', $request->id)->value('intermediate_code');
 
                 // Sửa cỡ lô BTP và đồng bộ cỡ lô cho các mã TP phải cùng thành công hoặc cùng huỷ.
-                $synced = DB::transaction(function () use ($request, $weight_2, $intermediate_code) {
+                $relinked = 0;
+                $synced = DB::transaction(function () use ($request, $weight_2, $intermediate_code, &$relinked) {
 
                         $this->logHistory($request->id);
 
@@ -320,8 +368,10 @@ class IntermediateCategoryController extends Controller
                                 'weight_2' => $weight_2,
                                 'prepering' => $this->splitStageValue($request, 'prepering'),
                                 'prepering_names' => $this->splitNames($request, 3),
+                                'prepering_parallel' => $this->splitParallel($request, 3),
                                 'blending' => $this->splitStageValue($request, 'blending'),
                                 'blending_names' => $this->splitNames($request, 4),
+                                'blending_parallel' => $this->splitParallel($request, 4),
                                 'forming' => $request->has('forming_chk') ? ($request->forming ?? '1') : '0',
                                 'coating' => $request->has('coating_chk') ? ($request->coating ?? '1') : '0',
 
@@ -338,17 +388,32 @@ class IntermediateCategoryController extends Controller
                                 'pharmacist_id' => $request->pharmacist_id ?: null,
                                 'change_reason' => trim($request->change_reason),
                                 'prepared_by' => session('user')['fullName'],
+                                'prepared_by_id' => session('user')['userId'],
+                                // Sửa xong phải chờ Scheduler phân xưởng [Chấp nhận] lại (IntermediateApproval)
+                                'approved' => 0,
+                                'approved_by' => null,
+                                'approved_at' => null,
                                 'updated_at' => now(),
                         ]);
 
                         $this->syncSplitNames($request, $intermediate_code);
 
+                        // Lô đã Gửi chưa chạy PC / THT: nối lại các lần theo ô Song song / Nối tiếp vừa lưu
+                        foreach ([3, 4] as $splitStage) {
+                                $relinked += WeighSplit::relinkCategory($intermediate_code, $splitStage, (bool) $this->splitParallel($request, $splitStage));
+                        }
+
                         return $this->syncFinishedProductBatch($intermediate_code, $request->batch_qty, $request->unit_batch_qty, trim($request->change_reason));
                 });
 
-                $message = 'Đã cập nhật thành công!';
+                IntermediateApproval::notifyPending($intermediate_code, 'cập nhật');
+
+                $message = 'Đã cập nhật thành công! Danh mục chờ Scheduler phân xưởng Chấp nhận trước khi được sử dụng.';
                 if ($synced > 0) {
                         $message .= ' Đã cập nhật cỡ lô cho ' . $synced . ' mã thành phẩm tương ứng.';
+                }
+                if ($relinked > 0) {
+                        $message .= ' Đã nối lại ' . $relinked . ' dòng lịch PC / THT của các lô đã gửi theo chế độ Song song / Nối tiếp; lô đã có lịch nên sắp lại để giờ chạy theo cách nối mới.';
                 }
 
                 return redirect()->back()->with('success', $message);

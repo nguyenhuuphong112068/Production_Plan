@@ -28,13 +28,13 @@ class UserGuideController extends Controller
             'title' => 'Bắt Đầu',
             'icon' => 'fas fa-flag-checkered',
             'summary' => 'Đăng nhập, mật khẩu và khoá tài khoản, màn hình xem nhanh không cần đăng nhập, Trang chủ, thông báo, chọn phân xưởng, các nhóm menu và thao tác chung trên màn hình danh sách.',
-            'updated_at' => '2026-11-06',
+            'updated_at' => '2026-12-09',
         ],
         'duLieuGoc' => [
             'title' => 'Dữ Liệu Gốc',
             'icon' => 'fas fa-database',
             'summary' => 'Tên sản phẩm, dạng bào chế, đơn vị, thị trường, qui cách, phòng sản xuất, liên kết phòng, tổ quản lý, phòng ban, ngày nghỉ, khuôn mẫu và nhóm máy (máy ép vỉ, máy Định hình).',
-            'updated_at' => '2026-12-03',
+            'updated_at' => '2026-12-10',
         ],
         'danhMuc' => [
             'title' => 'Danh Mục',
@@ -51,8 +51,8 @@ class UserGuideController extends Controller
         'keHoach' => [
             'title' => 'Kế Hoạch',
             'icon' => 'fas fa-file-import',
-            'summary' => 'Kế hoạch năm dự kiến, kế hoạch sản xuất tháng (thêm lô, ngày NL/BB, ưu tiên, gửi, chia lô đóng gói, dự trù), phản hồi KHSX, theo dõi thẩm định, hồ sơ KCS, xuất kho EU, thông báo đóng gói và kế hoạch HC-BT.',
-            'updated_at' => '2026-12-08',
+            'summary' => 'Kế hoạch sản xuất tháng (thêm lô, ngày NL/BB, ưu tiên, gửi, chia lô đóng gói, dự trù), phản hồi KHSX, theo dõi thẩm định, hồ sơ KCS, xuất kho EU, thông báo đóng gói và kế hoạch HC-BT.',
+            'updated_at' => '2026-12-09',
         ],
         'schedual' => [
             'title' => 'Lịch Sản Xuất',

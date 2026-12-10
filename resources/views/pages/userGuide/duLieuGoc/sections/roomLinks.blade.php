@@ -1,6 +1,7 @@
 <p>
     Quy định phòng Trộn Hoàn Tất nào nhận bán thành phẩm từ phòng Pha Chế nào (ví dụ hai phòng nối đường ống). Chỉ liệt kê
-    phòng của phân xưởng đang chọn.
+    phòng của phân xưởng đang chọn. Liên kết Đóng gói sơ cấp → thứ cấp (ĐGSC → ĐGTC) khai ở
+    <a href="#phong-san-xuat">Phòng Sản Xuất</a>, không hiện ở đây.
 </p>
 @include('pages.userGuide.shared.shot', ['src' => 'img/userGuide/duLieuGoc/lien-ket-phong.png', 'caption' => 'Màn hình Dữ Liệu Gốc › Liên kết Phòng'])
 

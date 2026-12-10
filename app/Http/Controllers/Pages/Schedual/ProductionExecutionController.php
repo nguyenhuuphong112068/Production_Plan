@@ -13,6 +13,7 @@ use App\Services\ScheduleRerouteService;
 use App\Services\SchedulingLock;
 use App\Support\WeighingScheduler;
 use App\Support\MarketFlag;
+use App\Support\Stage;
 use App\Support\WeighKind;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -111,7 +112,7 @@ class ProductionExecutionController extends Controller
         {
                 $departments = DB::table('deparments')
                         ->where('active', 1)
-                        ->whereIn('shortName', DB::table('room')->where('active', 1)->whereBetween('stage_code', [1, 7])->distinct()->pluck('deparment_code'))
+                        ->whereIn('shortName', DB::table('room')->where('active', 1)->whereIn('stage_code', RoomOccupancyService::ROOM_STAGES)->distinct()->pluck('deparment_code'))
                         ->orderBy('id')
                         ->pluck('name', 'shortName');
                 $production = $departments->has($request->production_code) ? $request->production_code : ($departments->keys()->first() ?? 'PXV1');
@@ -172,11 +173,11 @@ class ProductionExecutionController extends Controller
                         'type_label'  => $p->maintenance ? (RoomOccupancyService::MAINTENANCE_TYPE_LABELS[$p->maintenance_type] ?? $p->maintenance_type) : null,
                         'group'       => $p->maintenance ? $p->title . ($p->due ? ' · Tới hạn ' . $p->due : '')
                                 : ($p->event && !in_array(trim((string) $p->plan_note), ['', 'NA'], true) ? $p->plan_note : null),
-                        'market'      => $p->stage_code == 7 ? $p->market : null,
+                        'market'      => Stage::isPackaging($p->stage_code) ? $p->market : null,
                         // Cờ quốc gia sau mã thị trường (public/img/flags)
-                        'market_flags' => $p->stage_code == 7 ? MarketFlag::urls($p->market) : [],
-                        // Qui cách đóng gói của mã TP (specification), hiện sau thị trường
-                        'specification' => $p->stage_code == 7 ? $p->specification : null,
+                        'market_flags' => Stage::isPackaging($p->stage_code) ? MarketFlag::urls($p->market) : [],
+                        // Qui cách đóng gói của mã TP (specification), hiện sau thị trường (ĐGSC, ĐGTC)
+                        'specification' => Stage::isPackaging($p->stage_code) ? $p->specification : null,
                         'batch'       => $p->batch,
                         'codes'       => trim(($p->intermediate_code ?? '') . ' / ' . ($p->finished_product_code ?? ''), ' /'),
                         'btp'         => $p->intermediate_code,
@@ -442,12 +443,12 @@ class ProductionExecutionController extends Controller
 
         private function ownRoom($roomId): ?object
         {
-                // Chỉ phòng sản xuất: phòng chỉ dùng cho bảo trì (only_maintenance) không Nhận / Trả phòng
+                // Chỉ phòng sản xuất (1-7, khu ĐGTC 10): phòng chỉ dùng cho bảo trì (only_maintenance) không Nhận / Trả phòng
                 $room = DB::table('room')
                         ->where('id', (int) $roomId)
                         ->where('deparment_code', session('user')['production_code'])
                         ->where('active', 1)
-                        ->whereBetween('stage_code', [1, 7])
+                        ->whereIn('stage_code', RoomOccupancyService::ROOM_STAGES)
                         ->where('only_maintenance', 0)
                         ->first();
 

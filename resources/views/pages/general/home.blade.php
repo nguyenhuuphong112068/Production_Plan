@@ -10,7 +10,40 @@
 
 
 @section('mainContent')
-    <div class="content-wrapper">
+    <div class="content-wrapper home-wrapper">
+        {{-- Công tắc 2 trạng thái của Home: nền 3D  <->  bảng thẻ thông báo chưa đọc.
+             Bảng thẻ = hộp thư cần xử lý; chuông bên phải vẫn là lịch sử thông báo. --}}
+        <div class="home-mode-switch" role="tablist">
+            <button type="button" class="hm-btn" data-mode="hero" title="Màn hình 3D">
+                <i class="fas fa-cube"></i><span>Trang chủ</span>
+            </button>
+            <button type="button" class="hm-btn" data-mode="board" title="Thông báo chưa xem">
+                <i class="fas fa-bell"></i><span>Thông báo</span>
+                <b class="hm-count" id="hmCount" style="display:none">0</b>
+            </button>
+        </div>
+
+        <div id="homeBoard" style="display:none">
+            <div class="hb-head">
+                <div>
+                    <h2>Thông báo chưa xem <span id="hbTotal" class="hb-total">0</span></h2>
+                    <div class="hb-sub">Bấm vào thẻ để mở chi tiết; bấm <i class="fas fa-check"></i> để đánh dấu đã
+                        xem. Thông báo đã xem nằm trong <a href="#" id="hbOpenHistory">lịch sử (chuông)</a>.</div>
+                </div>
+                <div class="hb-actions">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="hbRefresh" title="Làm mới">
+                        <i class="fas fa-sync-alt"></i>
+                    </button>
+                    <button type="button" class="btn btn-sm btn-success" id="hbReadAll">
+                        <i class="fas fa-check-double"></i> <span>Đã xem tất cả</span>
+                    </button>
+                </div>
+            </div>
+            <div class="hb-filters" id="hbFilters"></div>
+            <div class="hb-grid" id="hbGrid"></div>
+            <div class="hb-more" id="hbMore" style="display:none"></div>
+        </div>
+
         <div id="hero3d">
             {{-- Nền hạt bay nhẹ (parallax theo chuột) --}}
             <canvas id="heroParticles"></canvas>
@@ -415,8 +448,346 @@
             }
         }
 
+        /* ================= CÔNG TẮC TRẠNG THÁI HOME ================= */
+        /* topNAV là fixed-top: chừa chỗ bằng chiều cao thật của nó (--home-top do JS đo lại khi
+           tải / đổi cỡ cửa sổ; 70px là mặc định) — chiều cao đổi theo thu phóng / cỡ chữ trình duyệt */
+        .home-wrapper {
+            position: relative;
+            --home-top: 70px;
+            padding-top: var(--home-top);
+        }
+
+        .home-wrapper #hero3d,
+        .home-wrapper #homeBoard {
+            height: calc(100vh - var(--home-top));
+        }
+
+        .home-mode-switch {
+            position: absolute;
+            top: calc(var(--home-top) + 12px);
+            right: 18px;
+            z-index: 20;
+            display: flex;
+            gap: 2px;
+            padding: 3px;
+            background: rgba(255, 255, 255, 0.92);
+            border: 1px solid #e3e6ea;
+            border-radius: 999px;
+            box-shadow: 0 4px 14px rgba(0, 58, 79, 0.08);
+        }
+
+        .hm-btn {
+            position: relative;
+            border: 0;
+            background: transparent;
+            color: #5f6b75;
+            font-size: 13px;
+            font-weight: 600;
+            padding: 6px 14px;
+            border-radius: 999px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+            transition: background .2s, color .2s;
+        }
+
+        .hm-btn:hover {
+            color: var(--hero-navy);
+        }
+
+        .hm-btn.active {
+            background: var(--hero-navy);
+            color: #fff;
+        }
+
+        .hm-count {
+            min-width: 20px;
+            height: 20px;
+            padding: 0 6px;
+            border-radius: 10px;
+            background: #e53935;
+            color: #fff;
+            font-size: 11px;
+            line-height: 20px;
+            text-align: center;
+        }
+
+        .hm-btn:not(.active) .hm-count {
+            animation: hmPulse 1.6s ease-in-out infinite;
+        }
+
+        @keyframes hmPulse {
+
+            0%,
+            100% {
+                box-shadow: 0 0 0 0 rgba(229, 57, 53, .55);
+            }
+
+            50% {
+                box-shadow: 0 0 0 6px rgba(229, 57, 53, 0);
+            }
+        }
+
+        /* ================= BẢNG THẺ THÔNG BÁO ================= */
+        #homeBoard {
+            height: calc(100vh - 57px);
+            min-height: 520px;
+            overflow-y: auto;
+            background: #f4f6f8;
+            padding: 22px 26px 30px;
+        }
+
+        .hb-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            gap: 16px;
+            flex-wrap: wrap;
+            padding-right: 250px;
+            /* chừa chỗ cho công tắc ở góc phải */
+            margin-bottom: 14px;
+        }
+
+        .hb-head h2 {
+            font-size: 1.35rem;
+            font-weight: 700;
+            color: var(--hero-navy);
+            margin: 0 0 4px;
+        }
+
+        .hb-total {
+            display: inline-block;
+            min-width: 28px;
+            padding: 0 9px;
+            border-radius: 14px;
+            background: var(--hero-gold);
+            color: #fff;
+            font-size: 0.9rem;
+            vertical-align: middle;
+            text-align: center;
+        }
+
+        .hb-sub {
+            color: #7a8590;
+            font-size: 13px;
+        }
+
+        .hb-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        .hb-filters {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+
+        .hb-chip {
+            border: 1px solid #d8dde2;
+            background: #fff;
+            color: #44505a;
+            border-radius: 999px;
+            padding: 4px 12px;
+            font-size: 12.5px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .hb-chip i.dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--c, #999);
+        }
+
+        .hb-chip b {
+            font-weight: 700;
+            color: #8a949c;
+        }
+
+        .hb-chip.active {
+            border-color: var(--hero-navy);
+            background: var(--hero-navy);
+            color: #fff;
+        }
+
+        .hb-chip.active b {
+            color: #fff;
+        }
+
+        .hb-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+            gap: 16px;
+            align-items: start;
+        }
+
+        .hb-card {
+            position: relative;
+            background: #fff;
+            border-radius: 12px;
+            border-top: 4px solid var(--c, #999);
+            box-shadow: 0 2px 8px rgba(0, 58, 79, 0.07);
+            padding: 14px 16px 12px;
+            cursor: pointer;
+            transition: transform .15s, box-shadow .15s, opacity .3s;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            animation: hbIn .35s ease both;
+        }
+
+        @keyframes hbIn {
+            from {
+                opacity: 0;
+                transform: translateY(8px);
+            }
+        }
+
+        .hb-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(0, 58, 79, 0.13);
+        }
+
+        .hb-card.leaving {
+            opacity: 0;
+            transform: scale(.96);
+        }
+
+        .hb-card-top {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .hb-avatar {
+            flex: 0 0 36px;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: var(--c, #999);
+            color: #fff;
+            font-weight: 700;
+            font-size: 13px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .hb-who {
+            flex: 1;
+            min-width: 0;
+            line-height: 1.25;
+        }
+
+        .hb-who b {
+            display: block;
+            color: #2b3640;
+            font-size: 13.5px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .hb-who span {
+            font-size: 11.5px;
+            color: #8a949c;
+        }
+
+        .hb-type {
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--c, #555);
+            text-transform: none;
+        }
+
+        .hb-msg {
+            font-size: 13px;
+            color: #3d4852;
+            line-height: 1.45;
+            max-height: 7.3em;
+            overflow: hidden;
+            word-break: break-word;
+        }
+
+        .hb-card-foot {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-top: 1px dashed #e6e9ec;
+            padding-top: 8px;
+            font-size: 12px;
+            color: #8a949c;
+        }
+
+        .hb-card-foot .hb-open {
+            color: var(--hero-navy);
+            font-weight: 600;
+        }
+
+        .hb-done {
+            border: 1px solid #cfe9d3;
+            background: #effaf1;
+            color: #2e7d32;
+            border-radius: 8px;
+            padding: 3px 10px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .hb-done:hover {
+            background: #2e7d32;
+            color: #fff;
+        }
+
+        .hb-mention {
+            position: absolute;
+            top: 10px;
+            right: 12px;
+            font-size: 10.5px;
+        }
+
+        .hb-empty {
+            grid-column: 1 / -1;
+            text-align: center;
+            padding: 70px 20px;
+            color: #8a949c;
+        }
+
+        .hb-empty i {
+            font-size: 46px;
+            color: #b9d8bd;
+            margin-bottom: 14px;
+        }
+
+        .hb-more {
+            text-align: center;
+            color: #8a949c;
+            font-size: 12.5px;
+            margin-top: 18px;
+        }
+
+        @media (max-width: 768px) {
+            .hb-head {
+                padding-right: 0;
+                margin-top: 44px;
+            }
+
+            .hm-btn span {
+                display: none;
+            }
+        }
+
         @media (prefers-reduced-motion: reduce) {
 
+            .hm-count,
+            .hb-card,
             .hero-rings span,
             .logo-glow,
             .planet3d {
@@ -567,6 +938,11 @@
             let t0 = performance.now();
 
             function frame(now) {
+                // Đang xem bảng thẻ thông báo: nền 3D ẩn -> không tốn CPU vẽ
+                if (window.__heroPaused) {
+                    requestAnimationFrame(frame);
+                    return;
+                }
                 const t = now - t0;
 
                 // Nghiêng sân khấu theo chuột (lerp mượt)
@@ -631,6 +1007,10 @@
             }
 
             function drawBg() {
+                if (window.__heroPaused) {
+                    requestAnimationFrame(drawBg);
+                    return;
+                }
                 bctx.clearRect(0, 0, bg.width, bg.height);
                 const px = (mouseX - 0.5) * 36;
                 const py = (mouseY - 0.5) * 36;
@@ -659,7 +1039,247 @@
             initBg();
             requestAnimationFrame(frame);
             requestAnimationFrame(drawBg);
-            window.addEventListener('resize', initBg);
+            window.__heroResize = function() {
+                if (!window.__heroPaused) initBg();
+            };
+            window.addEventListener('resize', window.__heroResize);
         })();
+
+        /* =====================================================================
+           BẢNG THẺ THÔNG BÁO (trạng thái thứ hai của Home)
+           - Chỉ thông báo CHƯA XEM; xem xong (bấm thẻ / nút ✓) thẻ biến mất.
+           - Chuông bên phải (master.blade) vẫn là lịch sử đầy đủ.
+           - Script trang chạy TRƯỚC khi jQuery nạp (layout.js nằm sau
+             @yield('script')) nên khởi động ở DOMContentLoaded.
+           ===================================================================== */
+        document.addEventListener('DOMContentLoaded', function() {
+            'use strict';
+
+            const LIST_URL = "{{ route('notifications.list') }}";
+            const READ_URL = "{{ route('notifications.markAsRead') }}";
+            const READ_ALL_URL = "{{ route('notifications.markAllAsRead') }}";
+            const TOKEN = "{{ csrf_token() }}";
+
+            // Chừa chỗ cho topNAV (fixed-top) theo chiều cao thật, đo lại khi đổi cỡ cửa sổ
+            function fitTop() {
+                const nav = $('nav.main-header.fixed-top');
+                if (nav.length) {
+                    document.querySelector('.home-wrapper').style.setProperty('--home-top', Math.ceil(nav.outerHeight()) + 'px');
+                }
+                if (window.__heroResize) window.__heroResize(); // canvas hạt theo chiều cao mới
+            }
+            fitTop();
+            $(window).on('resize', fitTop);
+
+            const $board = $('#homeBoard');
+            const $hero = $('#hero3d');
+            const $grid = $('#hbGrid');
+
+            let items = [];
+            let total = 0;
+            let filter = '';
+            let loadedOnce = false;
+            let busy = false;
+
+            const PALETTE = ['#1e88e5', '#8e24aa', '#00897b', '#f4511e', '#3949ab', '#6d4c41', '#c0ca33', '#d81b60'];
+            const FIXED = {
+                'Nhắc tên': '#e53935',
+                'Nhắc nhở lịch chưa sắp': '#f9a825'
+            };
+
+            function colorOf(type) {
+                if (FIXED[type]) return FIXED[type];
+                let h = 0;
+                for (let i = 0; i < (type || '').length; i++) h = (h * 31 + type.charCodeAt(i)) >>> 0;
+                return PALETTE[h % PALETTE.length];
+            }
+
+            function esc(s) {
+                return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({
+                    '&': '&amp;',
+                    '<': '&lt;',
+                    '>': '&gt;',
+                    '"': '&quot;',
+                    "'": '&#39;'
+                } [c]));
+            }
+
+            function initials(name) {
+                const p = String(name || 'PMS').trim().split(/\s+/);
+                return (p.length > 1 ? p[p.length - 2][0] + p[p.length - 1][0] : p[0].slice(0, 2)).toUpperCase();
+            }
+
+            function timeText(ts) {
+                const m = moment(ts);
+                if (moment().diff(m, 'hours') < 24) return m.fromNow() + ' · ' + m.format('HH:mm');
+                return m.format('HH:mm DD/MM/YYYY');
+            }
+
+            /* ---------- Chuyển trạng thái ---------- */
+            // Mặc định luôn là nền 3D; bảng thẻ chỉ mở khi bấm nút chuyển (không tự mở, không nhớ)
+            function setMode(mode) {
+                const board = mode === 'board';
+                $board.toggle(board);
+                $hero.toggle(!board);
+                window.__heroPaused = board;
+                if (!board && window.__heroResize) window.__heroResize(); // canvas lấy lại kích thước
+                $('.hm-btn').removeClass('active').filter('[data-mode="' + mode + '"]').addClass('active');
+                if (board) load();
+            }
+
+            $('.hm-btn').on('click', function() {
+                setMode($(this).data('mode'), true);
+            });
+
+            /* ---------- Tải dữ liệu ---------- */
+            function load() {
+                if (busy) return;
+                busy = true;
+                $.get(LIST_URL, {
+                    unread: 1
+                }, function(res) {
+                    items = res.items || [];
+                    total = res.total || 0;
+                    loadedOnce = true;
+                    render();
+                }).always(function() {
+                    busy = false;
+                });
+            }
+
+            function render() {
+                $('#hmCount').text(total > 99 ? '99+' : total).toggle(total > 0);
+                $('#hbTotal').text(total);
+
+                // Bộ lọc theo loại hoạt động
+                const counts = {};
+                items.forEach(n => counts[n.activity_type] = (counts[n.activity_type] || 0) + 1);
+                if (filter && !counts[filter]) filter = '';
+                let chips = `<span class="hb-chip ${filter ? '' : 'active'}" data-f="">Tất cả <b>${items.length}</b></span>`;
+                Object.keys(counts).sort((a, b) => counts[b] - counts[a]).forEach(t => {
+                    chips += `<span class="hb-chip ${filter === t ? 'active' : ''}" data-f="${esc(t)}" style="--c:${colorOf(t)}">
+                        <i class="dot"></i>${esc(t)} <b>${counts[t]}</b></span>`;
+                });
+                $('#hbFilters').html(items.length ? chips : '');
+
+                const shown = filter ? items.filter(n => n.activity_type === filter) : items;
+                $('#hbReadAll span').text(filter ? 'Đã xem nhóm này (' + shown.length + ')' : 'Đã xem tất cả');
+                $('#hbReadAll').prop('disabled', shown.length === 0);
+
+                if (!shown.length) {
+                    $grid.html(`<div class="hb-empty"><div><i class="fas fa-check-circle"></i></div>
+                        <h5>Bạn đã xem hết thông báo</h5>
+                        <div>Thông báo cũ vẫn xem lại được trong lịch sử (chuông góc trên).</div></div>`);
+                } else {
+                    $grid.html(shown.map(card).join(''));
+                }
+                $('#hbMore').toggle(total > items.length)
+                    .text('Đang hiện ' + items.length + '/' + total +
+                        ' thông báo mới nhất — xem bớt để hiện tiếp các thông báo cũ hơn.');
+            }
+
+            function card(n) {
+                const c = colorOf(n.activity_type);
+                const sender = n.sender_name || 'PMS';
+                const hasTarget = !!n.modal_content_extend || (n.url && n.url !== 'null');
+                const mention = n.activity_type === 'Nhắc tên' ?
+                    '<span class="badge badge-danger hb-mention">Bạn được nhắc đến</span>' : '';
+                return `<div class="hb-card" data-id="${n.id}" style="--c:${c}">
+                    ${mention}
+                    <div class="hb-card-top">
+                        <div class="hb-avatar">${esc(initials(sender))}</div>
+                        <div class="hb-who"><b>${esc(sender)}</b><span>${esc(timeText(n.created_at))}</span></div>
+                    </div>
+                    <div class="hb-type">${esc(n.activity_type)}</div>
+                    <div class="hb-msg">${n.message || ''}</div>
+                    <div class="hb-card-foot">
+                        <span class="hb-open">${hasTarget ? '<i class="fas fa-external-link-alt"></i> Mở chi tiết' : ''}</span>
+                        <button type="button" class="hb-done" title="Đánh dấu đã xem"><i class="fas fa-check"></i> Đã xem</button>
+                    </div>
+                </div>`;
+            }
+
+            /* ---------- Thao tác ---------- */
+            function removeLocal(ids) {
+                const set = new Set(ids.map(Number));
+                items = items.filter(n => !set.has(Number(n.id)));
+                total = Math.max(0, total - ids.length);
+            }
+
+            function syncBell() {
+                if (window.pmsLoadNotifications) window.pmsLoadNotifications();
+            }
+
+            $grid.on('click', '.hb-done', function(e) {
+                e.stopPropagation();
+                const $c = $(this).closest('.hb-card');
+                const id = $c.data('id');
+                $c.addClass('leaving');
+                $.post(READ_URL, {
+                    _token: TOKEN,
+                    notification_id: id
+                }, function() {
+                    removeLocal([id]);
+                    setTimeout(render, 250);
+                    syncBell();
+                });
+            });
+
+            // Bấm thẻ = như bấm trong chuông: đánh dấu đã xem + mở modal chi tiết / chuyển trang
+            $grid.on('click', '.hb-card', function() {
+                const id = $(this).data('id');
+                const n = items.find(x => Number(x.id) === Number(id));
+                if (!n) return;
+                const extend = n.modal_content_extend ? btoa(unescape(encodeURIComponent(n.modal_content_extend))) : '';
+                removeLocal([id]);
+                render();
+                if (window.handleNotifClick) window.handleNotifClick(n.id, n.url, extend);
+            });
+
+            $('#hbFilters').on('click', '.hb-chip', function() {
+                filter = String($(this).data('f') || '');
+                render();
+            });
+
+            $('#hbRefresh').on('click', load);
+
+            $('#hbOpenHistory').on('click', function(e) {
+                e.preventDefault();
+                $('#notif-bell-btn').trigger('click');
+            });
+
+            $('#hbReadAll').on('click', function() {
+                const shown = filter ? items.filter(n => n.activity_type === filter) : items;
+                if (!shown.length) return;
+                const all = !filter;
+                const label = all ? 'tất cả ' + total : shown.length;
+                if (!confirm('Đánh dấu đã xem ' + label + ' thông báo?')) return;
+                $.post(READ_ALL_URL, {
+                    _token: TOKEN,
+                    // Không lọc: gửi rỗng = mọi thông báo chưa xem (kể cả ngoài 200 thẻ đang hiện)
+                    notification_ids: all ? [] : shown.map(n => n.id)
+                }, function() {
+                    if (all) {
+                        items = [];
+                        total = 0;
+                    } else {
+                        removeLocal(shown.map(n => n.id));
+                    }
+                    filter = '';
+                    render();
+                    syncBell();
+                    if (all || total > items.length) load();
+                });
+            });
+
+            // Chuông tự làm mới mỗi 60 giây / sau khi bấm đọc -> làm mới bảng thẻ theo
+            $(document).on('pms:notifications-loaded', function() {
+                load();
+            });
+
+            /* ---------- Khởi động ---------- */
+            setMode('hero');
+            if (!loadedOnce) load();
+        });
     </script>
 @endsection

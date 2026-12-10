@@ -7,7 +7,7 @@
 @if (empty($ugLeft))
     <p>Danh sách quyền hiện <b>không còn quyền thừa</b>: mọi quyền trên màn hình Nhóm Phân Quyền đều đang được phần mềm kiểm tra.
         Các quyền của chức năng đã bỏ (Thống Kê, Trạng Thái, tồn kho MMS, thêm danh mục giả định...) đã được gỡ khỏi danh sách
-        ngày 06/11/2026.</p>
+        ngày 06/11/2026; quyền Kế Hoạch Năm Dự Kiến gỡ ngày 09/12/2026.</p>
 @else
     <p>Các quyền dưới đây còn trong danh sách quyền nhưng phần mềm <b>không còn kiểm tra</b> ở đâu: tick hay bỏ tick đều không
         có tác dụng, và sẽ được gỡ khỏi danh sách. Không cần cấp các quyền này cho nhóm quyền mới.</p>

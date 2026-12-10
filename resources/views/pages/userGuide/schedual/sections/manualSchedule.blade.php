@@ -33,7 +33,9 @@
         giờ hành chính), 6:00 (phòng có ca 1), 14:00 (phòng chỉ chạy ca 2).</li>
     <li><b>Chờ công đoạn trước:</b> lô nào bị đẩy sớm hơn lúc công đoạn trước của <b>chính lô đó</b> xong thì được kéo về
         đúng mốc đó, nên giữa các lô có thể hở khoảng trống. Đây là chủ ý: lô N của công đoạn sau chỉ chờ lô N của công
-        đoạn trước, các lô khác vẫn bám sát nhau.</li>
+        đoạn trước, các lô khác vẫn bám sát nhau. Công đoạn trước tách 2 lần chạy song song (PC1, PC2 hoặc THT1, THT2) thì mốc là lần kết thúc muộn nhất,
+        nối tiếp thì lần 2 chờ lần 1;
+        ĐGTC chờ ĐGSC theo hình thức của phòng ĐGSC (Online: bắt đầu cùng ĐGSC, Offline: sau khi ĐGSC xong).</li>
     <li><b>Pha Chế:</b> các lô thả cùng một lần được gán <b>chung một mã chiến dịch</b> cho mọi công đoạn.</li>
     <li><b>Đóng gói lô chia nhỏ:</b> chọn một phần của lô đóng gói đã chia thì các phần còn lại của lô đó được xếp theo.</li>
     <li><b>Khuôn:</b> Đóng gói và Định hình ở phòng cần khuôn (phòng Định hình có loại máy) được gán khuôn luôn, chỉ khuôn lắp được cho loại máy của phòng, ưu tiên khuôn đã chọn ở cột Khuôn của

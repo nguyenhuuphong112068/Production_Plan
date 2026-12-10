@@ -1,8 +1,15 @@
 <p>
     Khai báo phòng và thời gian cho từng mã ở từng công đoạn. Chọn công đoạn ở ô lọc đầu trang (<b>Cân NL, Pha Chế, Trộn Hoàn
-    Tất, Định Hình, Bao Phim, Đóng Gói</b>): bảng liệt kê các mã có công đoạn đó (theo danh mục BTP / TP) của phân xưởng đang
-    chọn. Mã chưa có định mức hiện nút thêm ở cột <b>Thêm</b>.
+    Tất, Định Hình, Bao Phim, Đóng Gói Sơ Cấp (ĐGSC), Đóng Gói Thứ Cấp (ĐGTC)</b>): bảng liệt kê các mã có công đoạn đó (theo
+    danh mục BTP / TP) của phân xưởng đang chọn. Mã chưa có định mức hiện nút thêm ở cột <b>Thêm</b>.
 </p>
+<div class="ug-callout">
+    <i class="fas fa-info-circle"></i>
+    <div><b>Định mức ĐGTC</b> lập riêng cho từng khu ĐGTC, độc lập với ĐGSC. Khi thêm định mức ĐGSC cho một phòng đã liên kết
+        khu ĐGTC (nút 🔗 ở Dữ Liệu Gốc › Phòng Sản Xuất), phần mềm tự tạo định mức ĐGTC ở khu đó với cùng thời gian (nếu khu đó
+        chưa có định mức cho mã này). Sau đó sửa định mức ĐGTC riêng; sửa ĐGSC không làm thay đổi ĐGTC. Mã chỉ làm ĐGTC thì thêm
+        định mức thẳng ở công đoạn ĐGTC.</div>
+</div>
 @include('pages.userGuide.shared.shot', ['src' => 'img/userGuide/dinhMuc/dinh-muc-san-xuat.png', 'caption' => 'Màn hình Định Mức › Sản Xuất'])
 
 <h3>Các ô nhập (thêm định mức)</h3>

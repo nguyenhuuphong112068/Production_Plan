@@ -6,7 +6,7 @@
         <tbody>
             <tr><td><b>Gửi</b></td><td>Gửi kế hoạch: phần mềm tạo các công đoạn (Cân, PC, THT, ĐH, BP, ĐG theo danh mục BTP / TP) cho
                 từng lô và nối thứ tự công đoạn. BTP khai Cân NL nhiều lần thì mỗi lô có một lịch Cân NL cho từng lần cân
-                (khối lượng chia theo tỷ lệ, cùng cấp cho mẻ Pha Chế đầu); khai PC 2 lần / THT 2 lần thì mỗi lô có 2 lịch PC (chạy song song) / 2 lịch THT (THT1 rồi THT2) - xem hướng dẫn Danh Mục › Bán Thành Phẩm. Sau khi gửi, lô hiện trong danh sách <b>KHSX</b> chờ sắp lịch của Lịch Sản Xuất
+                (khối lượng chia theo tỷ lệ, cùng cấp cho mẻ Pha Chế đầu); khai PC 2 lần / THT 2 lần thì mỗi lô có 2 lịch PC / 2 lịch THT, chạy song song hoặc nối tiếp theo ô <i>Các lần chạy</i> của BTP - xem hướng dẫn Danh Mục › Bán Thành Phẩm. Sau khi gửi, lô hiện trong danh sách <b>KHSX</b> chờ sắp lịch của Lịch Sản Xuất
                 Chart và các màn hình Phản Hồi KHSX, Thông Báo Đóng Gói. Thêm lô sau khi đã gửi thì bấm Gửi lại để tạo công đoạn
                 cho lô mới.</td></tr>
             <tr><td>Cập nhật / Vô hiệu (trên dòng)</td><td>Sửa lô: bắt buộc ghi <b>Lý do cập nhật</b>. Hủy lô: nhập lý do hủy, lô

@@ -127,21 +127,4 @@ Route::prefix('/plan')
                 Route::post('history', 'history')->name('history');
                 Route::post('source_material', 'source_material')->name('source_material');
             });
-
-        Route::prefix('/annual')
-            ->name('annual.')
-            ->controller(\App\Http\Controllers\Pages\Plan\AnnualPlanController::class)
-            ->group(function () {
-                Route::get('', 'index')->name('list');
-                Route::get('/{id}', 'show')->name('show');
-                Route::get('/{id}/unassigned-products', 'unassignedProducts')->name('unassigned_products');
-                Route::post('', 'store')->name('store');
-                Route::post('/{id}/add-products', 'addProducts')->name('add_products');
-                Route::post('update-monthly-data', 'updateMonthlyData')->name('update_monthly_data');
-                Route::get('/{id}/equipment-allocation', 'getEquipmentAllocation')->name('equipment_allocation');
-                Route::get('/{id}/equipment-allocation-batches', 'getEquipmentAllocationBatches')->name('equipment_allocation_batches');
-                Route::get('/wip-details/{productId}/{month}', 'getWipDetails')->name('wip_details');
-                Route::get('/inventory-details/{productId}/{month}', 'getInventoryDetails')->name('inventory_details');
-                Route::post('/{id}/push-to-monthly', 'pushToMonthly')->name('push_to_monthly');
-            });
     });

@@ -1,6 +1,7 @@
 <p>
     Xác nhận lô đã hoàn thành ở từng công đoạn, kèm thời gian thực tế, sản lượng và số thùng. Chọn công đoạn ở ô lọc (Cân NL, Cân
-    NL Khác / Xử lý Bao Bì, Pha Chế, Trộn Hoàn Tất, Định Hình, Bao Phim, Đóng Gói).
+    NL Khác / Xử lý Bao Bì, Pha Chế, Trộn Hoàn Tất, Định Hình, Bao Phim, ĐGSC, ĐGTC; mỗi công đoạn một mục, tên theo phòng của phân xưởng).
+    Lô ĐGTC hiện ở mục ĐGTC sau khi Nhận phòng ở khu ĐGTC.
 </p>
 <p>
     Trang <b>chỉ hiện lô đã Nhận phòng</b>. Lô chưa hiện trong danh sách thì <b>Nhận phòng</b> trước ở trang

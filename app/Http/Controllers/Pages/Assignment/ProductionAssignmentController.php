@@ -16,6 +16,22 @@ use App\Services\EmployeeProductService;
 
 class ProductionAssignmentController extends Controller
 {
+    /**
+     * Lọc phòng theo tổ. Từ 10/12/2026 ĐGSC và ĐGTC có phòng riêng nên tách theo
+     * công đoạn của phòng: tổ 7 ĐGSC → phòng stage 7, tổ 8 ĐGTC → khu stage 10.
+     * Các tổ khác vẫn theo room.group_code.
+     */
+    private static function filterRoomsByGroup($query, $groupCode)
+    {
+        if ((int) $groupCode === 7) {
+            return $query->where('stage_code', \App\Support\Stage::PRIMARY_PACKAGING);
+        }
+        if ((int) $groupCode === 8) {
+            return $query->where('stage_code', \App\Support\Stage::SECONDARY_PACKAGING);
+        }
+        return $query->where('group_code', $groupCode);
+    }
+
     public function index(Request $request)
     {
 
@@ -77,11 +93,7 @@ class ProductionAssignmentController extends Controller
             ->where('only_maintenance', 0);
 
         if ($active_group_code) {
-            if ($active_group_code == 7 || $active_group_code == 8) {
-                $roomQuery->whereIn('group_code', [7, 8]);
-            } else {
-                $roomQuery->where('group_code', $active_group_code);
-            }
+            self::filterRoomsByGroup($roomQuery, $active_group_code);
         }
 
         $rooms = $roomQuery->orderBy('group_code')->orderBy('order_by')->get();
@@ -92,7 +104,7 @@ class ProductionAssignmentController extends Controller
             ->join('plan_list as pl', 'pm.plan_list_id', '=', 'pl.id')
             ->leftJoin('finished_product_category as fpc', 'sp.product_caterogy_id', '=', 'fpc.id')
             ->leftJoin('product_name', 'fpc.product_name_id', 'product_name.id')
-            // Tên hiển thị: CĐ 1-6 theo BTP (intermediate_category), CĐ 7 (Đóng gói) theo thành phẩm
+            // Tên hiển thị: CĐ 1-6 theo BTP (intermediate_category), CĐ 7/10 (ĐGSC/ĐGTC) theo thành phẩm
             ->leftJoin('intermediate_category as ic_name', 'ic_name.intermediate_code', '=', 'fpc.intermediate_code')
             ->leftJoin('product_name as pn_btp', 'pn_btp.id', '=', 'ic_name.product_name_id')
             ->where('sp.deparment_code', $production_code)
@@ -124,7 +136,7 @@ class ProductionAssignmentController extends Controller
                 'sp.title_clearning',
                 'sp.stage_code',
                 'pm.batch',
-                DB::raw('CASE WHEN sp.stage_code = 7 THEN product_name.name ELSE COALESCE(pn_btp.name, product_name.name) END as product_name')
+                DB::raw('CASE WHEN sp.stage_code IN (7, 10) THEN product_name.name ELSE COALESCE(pn_btp.name, product_name.name) END as product_name')
             )
             ->get()
             ->groupBy('room_id');
@@ -139,11 +151,7 @@ class ProductionAssignmentController extends Controller
             ->where('a.active', 1);
 
         if ($active_group_code) {
-            if ($active_group_code == 7 || $active_group_code == 8) {
-                $assignmentQuery->whereIn('a.stage_groups_code', [7, 8]);
-            } else {
-                $assignmentQuery->where('a.stage_groups_code', $active_group_code);
-            }
+            $assignmentQuery->where('a.stage_groups_code', $active_group_code);
         }
 
         $allAssignments = $assignmentQuery->get()->groupBy('room_id');
@@ -600,11 +608,7 @@ class ProductionAssignmentController extends Controller
             ->where('only_maintenance', 0);
 
         if ($active_group_code) {
-            if ($active_group_code == 7 || $active_group_code == 8) {
-                $roomQuery->whereIn('group_code', [7, 8]);
-            } else {
-                $roomQuery->where('group_code', $active_group_code);
-            }
+            self::filterRoomsByGroup($roomQuery, $active_group_code);
         }
 
         $rooms = $roomQuery->orderBy('group_code')->orderBy('order_by')->get();
@@ -619,11 +623,7 @@ class ProductionAssignmentController extends Controller
             ->select('a.*', 'u.fullname as assigner_name');
 
         if ($active_group_code) {
-            if ($active_group_code == 7 || $active_group_code == 8) {
-                $assignmentQuery->whereIn('a.stage_groups_code', [7, 8]);
-            } else {
-                $assignmentQuery->where('a.stage_groups_code', $active_group_code);
-            }
+            $assignmentQuery->where('a.stage_groups_code', $active_group_code);
         }
 
         $assignments = $assignmentQuery->orderBy('a.start')->get();
@@ -822,7 +822,7 @@ class ProductionAssignmentController extends Controller
 
         $population = AssignmentWeek::population(
             $production_code,
-            $active_group_code ? (($active_group_code == 7 || $active_group_code == 8) ? [7, 8] : [$active_group_code]) : null,
+            $active_group_code ? [$active_group_code] : null,
             $weekEnd->format('Y-m-d')
         );
 
@@ -1767,11 +1767,7 @@ class ProductionAssignmentController extends Controller
             ->where('only_maintenance', 0);
 
         if ($group_code) {
-            if ($group_code == 7 || $group_code == 8) {
-                $roomQuery->whereIn('group_code', [7, 8]);
-            } else {
-                $roomQuery->where('group_code', $group_code);
-            }
+            self::filterRoomsByGroup($roomQuery, $group_code);
         }
 
         $rooms = $roomQuery->orderBy('group_code')->orderBy('order_by')->get();
@@ -1782,7 +1778,7 @@ class ProductionAssignmentController extends Controller
             ->join('plan_list as pl', 'pm.plan_list_id', '=', 'pl.id')
             ->leftJoin('finished_product_category as fpc', 'sp.product_caterogy_id', '=', 'fpc.id')
             ->leftJoin('product_name', 'fpc.product_name_id', 'product_name.id')
-            // Tên hiển thị: CĐ 1-6 theo BTP (intermediate_category), CĐ 7 (Đóng gói) theo thành phẩm
+            // Tên hiển thị: CĐ 1-6 theo BTP (intermediate_category), CĐ 7/10 (ĐGSC/ĐGTC) theo thành phẩm
             ->leftJoin('intermediate_category as ic_name', 'ic_name.intermediate_code', '=', 'fpc.intermediate_code')
             ->leftJoin('product_name as pn_btp', 'pn_btp.id', '=', 'ic_name.product_name_id')
             ->where('sp.deparment_code', $production_code)
@@ -1803,7 +1799,7 @@ class ProductionAssignmentController extends Controller
             'sp.title_clearning',
             'sp.stage_code',
             'pm.batch',
-            DB::raw('CASE WHEN sp.stage_code = 7 THEN product_name.name ELSE COALESCE(pn_btp.name, product_name.name) END as product_name')
+            DB::raw('CASE WHEN sp.stage_code IN (7, 10) THEN product_name.name ELSE COALESCE(pn_btp.name, product_name.name) END as product_name')
         )
             ->get()
             ->groupBy('room_id');
@@ -1818,11 +1814,7 @@ class ProductionAssignmentController extends Controller
             ->where('a.active', 1);
 
         if ($group_code) {
-            if ($group_code == 7 || $group_code == 8) {
-                $assignmentsQuery->whereIn('a.stage_groups_code', [7, 8]);
-            } else {
-                $assignmentsQuery->where('a.stage_groups_code', $group_code);
-            }
+            $assignmentsQuery->where('a.stage_groups_code', $group_code);
         }
 
         $allAssignments = $assignmentsQuery->get()->groupBy('room_id');
@@ -2123,11 +2115,7 @@ class ProductionAssignmentController extends Controller
             ->where('deparment_code', $production_code)
             ->where('only_maintenance', 0);
         if ($group_code) {
-            if ($group_code == 7 || $group_code == 8) {
-                $roomQuery->whereIn('group_code', [7, 8]);
-            } else {
-                $roomQuery->where('group_code', $group_code);
-            }
+            self::filterRoomsByGroup($roomQuery, $group_code);
         }
         $rooms = $roomQuery->orderBy('order_by')->get();
 
@@ -2158,7 +2146,7 @@ class ProductionAssignmentController extends Controller
             ->join('plan_list as pl', 'pm.plan_list_id', '=', 'pl.id')
             ->leftJoin('finished_product_category as fpc', 'sp.product_caterogy_id', '=', 'fpc.id')
             ->leftJoin('product_name', 'fpc.product_name_id', 'product_name.id')
-            // Tên hiển thị: CĐ 1-6 theo BTP (intermediate_category), CĐ 7 (Đóng gói) theo thành phẩm
+            // Tên hiển thị: CĐ 1-6 theo BTP (intermediate_category), CĐ 7/10 (ĐGSC/ĐGTC) theo thành phẩm
             ->leftJoin('intermediate_category as ic_name', 'ic_name.intermediate_code', '=', 'fpc.intermediate_code')
             ->leftJoin('product_name as pn_btp', 'pn_btp.id', '=', 'ic_name.product_name_id')
             ->where('sp.deparment_code', $production_code)
@@ -2189,7 +2177,7 @@ class ProductionAssignmentController extends Controller
             'sp.title_clearning',
             'sp.stage_code',
             'pm.batch',
-            DB::raw('CASE WHEN sp.stage_code = 7 THEN product_name.name ELSE COALESCE(pn_btp.name, product_name.name) END as product_name')
+            DB::raw('CASE WHEN sp.stage_code IN (7, 10) THEN product_name.name ELSE COALESCE(pn_btp.name, product_name.name) END as product_name')
         )->get();
 
         $events = [];
@@ -2274,11 +2262,7 @@ class ProductionAssignmentController extends Controller
             ->whereRaw('(a.start < ? AND a.end > ?)', [$endDate, $startDate]);
 
         if ($group_code) {
-            if ($group_code == 7 || $group_code == 8) {
-                $assignmentQuery->whereIn('a.stage_groups_code', [7, 8]);
-            } else {
-                $assignmentQuery->where('a.stage_groups_code', $group_code);
-            }
+            $assignmentQuery->where('a.stage_groups_code', $group_code);
         }
 
         $assignments = $assignmentQuery->select(
@@ -2387,11 +2371,7 @@ class ProductionAssignmentController extends Controller
                 ->where('active', 1);
 
             if ($group_code) {
-                if ($group_code == 7 || $group_code == 8) {
-                    $deleteQuery->whereIn('stage_groups_code', [7, 8]);
-                } else {
-                    $deleteQuery->where('stage_groups_code', $group_code);
-                }
+                $deleteQuery->where('stage_groups_code', $group_code);
             }
             $deleteQuery->update(['active' => 0, 'updated_at' => now()]);
 

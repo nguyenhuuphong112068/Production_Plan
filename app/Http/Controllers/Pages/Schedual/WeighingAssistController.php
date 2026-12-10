@@ -60,6 +60,11 @@ class WeighingAssistController extends SchedualController
 
         try {
             $result = $service->apply($production, $request->input('blocks'));
+            // Cân NL nhiều lần (user 10/12/2026): khối lần sau cùng phòng với lần trước thì xếp liền, vệ sinh lần trước
+            // VS-I; khác phòng thì lần trước giữ / trả về VS-II - kể cả khi người dùng đã kéo khối nháp đi chỗ khác
+            DB::transaction(fn() => $this->normalizeWeighContiguity(
+                collect($request->input('blocks'))->pluck('ids')->flatten()->all()
+            ));
         } catch (\Throwable $e) {
             Log::error('Gợi ý lịch cân - lỗi ghi', ['error' => $e->getMessage()]);
 

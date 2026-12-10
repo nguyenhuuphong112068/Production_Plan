@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use Illuminate\Support\Facades\DB;
+
 /**
  * Tách công đoạn thành nhiều lần/phần có định mức riêng.
  *
@@ -13,11 +15,15 @@ namespace App\Support;
  * (code "<lô>_<CĐ>_<phần>", weigh_index = phần, weigh_name = tên), khối lượng lý thuyết chia theo tỷ lệ.
  * (Cột tên weigh_index / weigh_name giữ từ bản Cân NL, nay dùng chung cho mọi công đoạn tách.)
  *
- * Cách nối công đoạn (user chốt 08/12/2026):
- *  - Cân NL (1) và PC (3) là phần SONG SONG: mọi phần đều nối (nextcessor_code) vào phần ĐẦU của công
- *    đoạn sau; công đoạn sau chờ XONG TẤT CẢ các phần (lõi lấy giờ kết thúc muộn nhất của cả nhóm,
- *    xem predecessorGroupStages()).
- *  - THT (4) là phần NỐI TIẾP: THT1 → THT2 → ... → công đoạn sau (predecessor của THT2 là THT1).
+ * Cách nối công đoạn (user chốt 08/12/2026, đổi 10/12/2026):
+ *  - SONG SONG: mọi phần cùng chờ công đoạn trước (predecessor_code = lần cuối của công đoạn trước) và cùng nối
+ *    (nextcessor_code) vào phần ĐẦU của công đoạn sau; công đoạn sau chờ XONG TẤT CẢ các phần.
+ *  - NỐI TIẾP: phần 1 → phần 2 → ... → công đoạn sau (predecessor của phần k là phần k-1).
+ *  - Cân NL (1) luôn song song (lịch cân xếp riêng; từ 10/12/2026 lần k xếp CÙNG PHÒNG với lần k-1 thì liên tục,
+ *    khác phòng thì chạy song song). PC (3) và THT (4) theo ô "Song song / Nối tiếp" của danh mục BTP
+ *    (intermediate_category.prepering_parallel / blending_parallel, mặc định 1 = song song).
+ *  - Khi chạy, "nhóm song song" nhận theo LIÊN KẾT chứ không theo công đoạn: các phần cùng lô, cùng công đoạn,
+ *    cùng nextcessor_code (xem siblingQuery()). Phần nối tiếp có nextcessor khác nhau nên mỗi phần một nhóm.
  *
  * Mỗi phần có định mức riêng: quota.weigh_index = phần; process_code của phần ≥ 2 thêm hậu tố
  * "_L<phần>" (vd "<BTP>_NA_<phòng>_L2") để không trùng định mức phần 1.
@@ -26,16 +32,101 @@ class WeighSplit
 {
     /** Công đoạn được tách: stage_code => [cột tỷ lệ, cột tên, tên mặc định] */
     public const STAGES = [
-        1 => ['ratio' => 'weight_1', 'names' => 'weight_1_names', 'prefix' => 'Cân NL PC', 'label' => 'Cân'],
-        3 => ['ratio' => 'prepering', 'names' => 'prepering_names', 'prefix' => 'PC', 'label' => 'PC'],
-        4 => ['ratio' => 'blending', 'names' => 'blending_names', 'prefix' => 'THT', 'label' => 'THT'],
+        1 => ['ratio' => 'weight_1', 'names' => 'weight_1_names', 'prefix' => 'Cân NL PC', 'label' => 'Cân', 'mode' => null],
+        3 => ['ratio' => 'prepering', 'names' => 'prepering_names', 'prefix' => 'PC', 'label' => 'PC', 'mode' => 'prepering_parallel'],
+        4 => ['ratio' => 'blending', 'names' => 'blending_names', 'prefix' => 'THT', 'label' => 'THT', 'mode' => 'blending_parallel'],
     ];
 
-    /** Công đoạn tách song song (công đoạn sau chờ xong mọi phần) */
-    public const PARALLEL = [1, 3];
+    /** Danh mục BTP chưa khai chế độ (cột null / thiếu): song song (user 10/12/2026) */
+    public const DEFAULT_PARALLEL = true;
 
-    /** Công đoạn tách nối tiếp (phần k chờ phần k-1) */
-    public const SEQUENTIAL = [4];
+    /**
+     * Các phần của công đoạn $stageCode (dòng $category của intermediate_category, hoặc object / mảng có cột
+     * <cột>_parallel) chạy song song không. Cân NL (cột mode null) luôn song song.
+     */
+    public static function isParallel($category, $stageCode): bool
+    {
+        $col = self::STAGES[(int) $stageCode]['mode'] ?? null;
+        if ($col === null) {
+            return true;
+        }
+        $value = is_array($category) ? ($category[$col] ?? null) : ($category->{$col} ?? null);
+
+        return $value === null || $value === '' ? self::DEFAULT_PARALLEL : (bool) (int) $value;
+    }
+
+    /**
+     * Các phần CÙNG NHÓM SONG SONG với dòng $row (cần plan_master_id, stage_code, nextcessor_code): cùng lô, cùng công
+     * đoạn tách, cùng nextcessor_code, còn hiệu lực. Dòng không thuộc công đoạn tách / thiếu nextcessor → null.
+     * Nối tiếp (THT1 → THT2): mỗi phần có nextcessor khác nhau nên nhóm chỉ có chính nó.
+     */
+    public static function siblingQuery(object $row)
+    {
+        if (! self::isSplitStage($row->stage_code ?? 0) || empty($row->nextcessor_code) || empty($row->plan_master_id)) {
+            return null;
+        }
+
+        return DB::table('stage_plan')
+            ->where('plan_master_id', $row->plan_master_id)
+            ->where('stage_code', (int) $row->stage_code)
+            ->where('nextcessor_code', $row->nextcessor_code)
+            ->where('active', 1);
+    }
+
+    /**
+     * Nối lại các phần của công đoạn tách $stageCode của 1 lô theo chế độ mới (đổi ô Song song / Nối tiếp ở danh mục BTP).
+     * Chỉ đổi liên kết BÊN TRONG nhóm phần: phần 1 giữ predecessor (lần cuối công đoạn trước), phần cuối giữ nextcessor
+     * (phần đầu công đoạn sau); công đoạn trước / sau không đổi. Lô đã có phần nhận phòng / hoàn thành giữ nguyên.
+     * Trả về số dòng đã đổi.
+     */
+    public static function relinkLot(int $planMasterId, int $stageCode, bool $parallel): int
+    {
+        $parts = DB::table('stage_plan')
+            ->where('plan_master_id', $planMasterId)
+            ->where('stage_code', $stageCode)
+            ->where('active', 1)
+            ->orderBy('weigh_index')
+            ->get(['id', 'code', 'predecessor_code', 'nextcessor_code', 'finished', 'actual_start'])
+            ->values();
+        if ($parts->count() < 2 || $parts->contains(fn ($p) => $p->finished || $p->actual_start)) {
+            return 0;
+        }
+        $outerPred = $parts->first()->predecessor_code;
+        $outerNext = $parts->last()->nextcessor_code;
+        $last = $parts->count() - 1;
+        $changed = 0;
+        foreach ($parts as $i => $p) {
+            $pred = ($parallel || $i === 0) ? $outerPred : $parts[$i - 1]->code;
+            $next = ($parallel || $i === $last) ? $outerNext : $parts[$i + 1]->code;
+            if ($pred !== $p->predecessor_code || $next !== $p->nextcessor_code) {
+                $changed += DB::table('stage_plan')->where('id', $p->id)
+                    ->update(['predecessor_code' => $pred, 'nextcessor_code' => $next]);
+            }
+        }
+
+        return $changed;
+    }
+
+    /** relinkLot() cho mọi lô đã Gửi (kế hoạch chính thức) của BTP $intermediateCode. Trả về số dòng đã đổi. */
+    public static function relinkCategory(?string $intermediateCode, int $stageCode, bool $parallel): int
+    {
+        if (! $intermediateCode || ! self::isSplitStage($stageCode)) {
+            return 0;
+        }
+        $lots = DB::table('stage_plan as sp')
+            ->join('plan_master as pm', 'sp.plan_master_id', '=', 'pm.id')
+            ->join('plan_list as pl', 'pm.plan_list_id', '=', 'pl.id')
+            ->join('finished_product_category as fpc', 'pm.product_caterogy_id', '=', 'fpc.id')
+            ->where('pl.type', 1)
+            ->where('fpc.intermediate_code', $intermediateCode)
+            ->where('sp.stage_code', $stageCode)
+            ->where('sp.weigh_index', '>', 1)
+            ->where('sp.active', 1)
+            ->distinct()
+            ->pluck('sp.plan_master_id');
+
+        return $lots->sum(fn ($pm) => self::relinkLot((int) $pm, $stageCode, $parallel));
+    }
 
     public static function isSplitStage($stageCode): bool
     {

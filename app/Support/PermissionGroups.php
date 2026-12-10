@@ -24,7 +24,6 @@ class PermissionGroups
         11 => ['label' => 'Chính Sách Sản Lượng', 'icon' => 'fa-balance-scale'],
         12 => ['label' => 'Cảnh Báo Lịch NL/BB', 'icon' => 'fa-calendar-times'],
         13 => ['label' => 'Tồn Kho MMS', 'icon' => 'fa-warehouse'],
-        14 => ['label' => 'Kế Hoạch Năm', 'icon' => 'fa-calendar-alt'],
         15 => ['label' => 'Theo Dõi', 'icon' => 'fa-tasks'],
     ];
 

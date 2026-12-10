@@ -66,7 +66,8 @@
                                 <option {{ $stage_code == 4 ? 'selected' : '' }} value=4>Trộn Hoàn Tất</option>
                                 <option {{ $stage_code == 5 ? 'selected' : '' }} value=5>Định Hình</option>
                                 <option {{ $stage_code == 6 ? 'selected' : '' }} value=6>Bao Phim</option>
-                                <option {{ $stage_code == 7 ? 'selected' : '' }} value=7>Đóng Gói</option>
+                                <option {{ $stage_code == 7 ? 'selected' : '' }} value=7>Đóng Gói Sơ Cấp (ĐGSC)</option>
+                                <option {{ $stage_code == 10 ? 'selected' : '' }} value=10>Đóng Gói Thứ Cấp (ĐGTC)</option>
                             </select>
                         </div>
                     </form>
@@ -82,7 +83,7 @@
                         @if ($stage_code == 3 || $stage_code == 4)
                             <th rowspan="2" style="width:1%">Bồn LP</th>
                         @endif
-                        @if ($stage_code == 7)
+                        @if (\App\Support\Stage::isPackaging($stage_code))
                             <th rowspan="2" style="width:3%">Khử Ẩm EV</th>
                         @endif
 
@@ -144,7 +145,7 @@
                                 $field =
                                     $stage_code == 3 || $stage_code == 4
                                         ? 'tank'
-                                        : ($stage_code == 7
+                                        : (\App\Support\Stage::isPackaging($stage_code)
                                             ? 'keep_dry'
                                             : null);
                             @endphp
@@ -303,7 +304,7 @@
                 modal.find('input[name="intermediate_code"]').show();
                 modal.find('input[name="finished_product_code"]').hide();
 
-            } else if (button.data('stage_code') === 7) {
+            } else if (button.data('stage_code') >= 7) {
                 modal.find('input[name="intermediate_code"]').hide();
                 modal.find('input[name="finished_product_code"]').show();
             }

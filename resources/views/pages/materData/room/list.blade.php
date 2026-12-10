@@ -17,4 +17,5 @@
   @include('pages.materData.room.create')
   @include('pages.materData.room.update') 
   @include('pages.materData.room.history')
+  @include('pages.materData.room.packagingLinks')
 @endsection

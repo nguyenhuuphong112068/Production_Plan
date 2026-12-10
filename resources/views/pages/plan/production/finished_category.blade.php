@@ -62,8 +62,10 @@
                       <td> {{$data->specification}}</td>
                       
                       <td class="text-center align-middle">
-                          
-
+                        @if ((int) ($data->intermediate_approved ?? 1) !== 1)
+                          {{-- BTP chưa được Scheduler phân xưởng Chấp nhận (App\Support\IntermediateApproval) --}}
+                          <span class="badge badge-warning" title="Danh mục BTP {{ $data->intermediate_code }} chưa được Scheduler phân xưởng Chấp nhận">Chờ chấp nhận BTP</span>
+                        @else
                         <button type="button" class="btn btn-success btn-plus" 
                           data-id="{{ $data->id }}"
                           data-intermediate_code="{{ $data->intermediate_code }}"
@@ -83,7 +85,7 @@
                           <i class="fas fa-plus"></i>
 
                         </button>
-                         
+                        @endif
                       </td>
                     </tr>
                   @endforeach

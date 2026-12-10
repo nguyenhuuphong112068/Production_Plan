@@ -9,6 +9,9 @@
     <li>Ô tìm phòng / sản phẩm / số lô ở đầu trang; nút <i class="fas fa-sync-alt"></i> tải lại trạng thái các phòng.</li>
     <li>Phòng bận hiện lô đang chạy, thời gian <i>tính từ lúc nhận phòng</i>, nhãn <i>Thẩm định</i> và <i>Thu hồi dư phẩm</i> nếu có.</li>
     <li>Thẻ hiện người được phân công tại phòng lúc này theo <b>Lịch Công Tác › Sản Xuất</b>.</li>
+    <li>Khu Đóng gói thứ cấp (ĐGTC) nằm trong nhóm riêng <b>Đóng Gói Thứ Cấp</b> và Nhận / Trả phòng như phòng sản xuất (từ
+        10/12/2026). ĐGTC Online chạy cùng lúc với ĐGSC nên khu ĐGTC nhận lô độc lập với phòng ĐGSC. Khu khai
+        <i>Khu Vực Không Sắp Lịch Sản Xuất</i> không hiện trên trang này.</li>
     <li>Nút <i class="fas fa-history"></i> <b>Lịch sử nhận trả phòng</b>: các lần Nhận phòng, Kết thúc BT, SK / Nhận VS, Trả phòng, thời gian giữ phòng.</li>
 </ul>
 
@@ -20,7 +23,7 @@
         1 sự kiện, bên phải ghi <i>Có vệ sinh sau</i> / <i>Không vệ sinh</i>). Lọc <i>Tất cả công đoạn</i> hoặc từng công đoạn; ô tìm sản phẩm, số lô, thiết bị, mã.
         Lô mà công đoạn kế tiếp đã xác nhận hoàn thành không hiện trong danh sách. Ở phòng cân, sau tên sản phẩm có nhãn loại
         nguyên liệu: <b>🧪 NL PC</b> / <b>🧪 NL THT</b>, <b>💊 Nang rỗng</b>, <b>🖌️ NL BP</b>, <b>📦 NL ĐG</b> (cùng nhãn trên
-        Gantt, xem <a href="#sap-lich-can">Sắp lịch cân bán tự động</a>). Ở phòng Đóng gói, sau mã thị trường có cờ quốc gia
+        Gantt, xem <a href="#sap-lich-can">Sắp lịch cân bán tự động</a>). Ở phòng Đóng gói (ĐGSC và khu ĐGTC), sau mã thị trường có cờ quốc gia
         (thị trường không phải quốc gia như Tender, ALDE... không có cờ), tiếp theo là qui cách đóng gói của mã TP
         (vd. <i>240 hộp x 3 vỉ x 10 viên</i>).</li>
     <li>Chọn lô / lịch rồi bấm <b>Nhận phòng</b>. Phòng chuyển sang Bận. Nhận phòng trễ so với lịch thì các lô sau được đẩy trễ
@@ -52,7 +55,7 @@
         Khi giữ lô nhận ở nhiều lượt, <b>Trả phòng</b> hỏi trả lô nào (mặc định lô nhận trước; các lô cân chung cùng một lượt được trả
         chung), phòng vẫn Bận với lô còn lại; trả lượt cuối thì về Sẵn Sàng. Phòng đang giữ lô gói đầu nhận ở nhiều lượt thì không
         Đổi sản phẩm được — dùng Hoàn tác hoặc Trả phòng lô nhầm.</li>
-    <li>Đóng Gói lô chia thị trường (1 lô chia nhiều thị trường ở Kế Hoạch Sản Xuất): sau khi Nhận phòng 1 lô, nếu còn lô cùng
+    <li>Đóng Gói (ĐGSC, ĐGTC) lô chia thị trường (1 lô chia nhiều thị trường ở Kế Hoạch Sản Xuất): sau khi Nhận phòng 1 lô, nếu còn lô cùng
         nhóm chia đã sắp lịch vào phòng đó thì thẻ có nút <b>Nhận lô chia TT (n)</b> — nhận thêm 1 hay nhiều lô mà <b>không cần
         Trả phòng</b>. Cỡ lô của mỗi dòng là số lượng phần chia cho thị trường đó (không phải cỡ lô gốc).
         Thẻ hiện số lô và các thị trường đang giữ. Bấm <b>Trả phòng</b> một lần là ghi chung giờ trả phòng cho

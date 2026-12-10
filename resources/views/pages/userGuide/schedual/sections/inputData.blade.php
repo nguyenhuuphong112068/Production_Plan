@@ -57,7 +57,8 @@
             </tr>
             <tr>
                 <td>Số lần Pha chế / Trộn hoàn tất của BTP (khai 2 lần theo tỷ lệ khối lượng, ví dụ PC1 – PC2, THT1 – THT2)</td>
-                <td>Mỗi lần là một lịch riêng, có phòng và thời gian theo định mức riêng của lần đó.</td>
+                <td>Mỗi lần là một lịch riêng, có phòng và thời gian theo định mức riêng của lần đó. Hai lần chạy song song hoặc
+                    nối tiếp theo ô <i>Các lần chạy</i> của BTP (mặc định song song).</td>
             </tr>
         </tbody>
     </table>

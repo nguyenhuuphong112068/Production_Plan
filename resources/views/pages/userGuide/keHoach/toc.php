@@ -14,14 +14,9 @@ $byWs = ['Theo phân xưởng đang chọn', ''];
 return [
     'Bắt đầu' => [
         ['id' => 'tong-quan', 'file' => 'overview', 'title' => 'Tổng Quan & Dòng Chảy Kế Hoạch', 'icon' => 'fas fa-compass',
-            'keywords' => 'ke hoach nam thang gui sap lich phan hoi'],
+            'keywords' => 'ke hoach thang gui sap lich phan hoi'],
     ],
     'Kế hoạch sản xuất' => [
-        ['id' => 'ke-hoach-nam', 'file' => 'annual', 'title' => 'Kế Hoạch Năm Dự Kiến', 'icon' => 'fas fa-calendar-alt',
-            'path' => 'Kế Hoạch › Kế Hoạch Năm Dự Kiến', 'route' => 'pages.plan.annual.list', 'perm' => 'layout_annual_plan',
-            'helpRoutes' => ['pages.plan.annual.show'],
-            'sources' => [$pc . 'AnnualPlanController.php', $pv . 'annual'],
-            'keywords' => 'nam du kien so lo thang day vao ke hoach thang phan bo thiet bi ton kho do dang'],
         ['id' => 'ke-hoach-san-xuat', 'file' => 'production', 'title' => 'Kế Hoạch Sản Xuất (Tháng)', 'icon' => 'fas fa-clipboard-list',
             'path' => 'Kế Hoạch › Kế Hoạch Sản Xuất', 'route' => 'pages.plan.production.list', 'chips' => [$byWs],
             'helpRoutes' => ['pages.plan.production.open'],

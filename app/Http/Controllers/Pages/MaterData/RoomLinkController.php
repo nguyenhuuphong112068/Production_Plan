@@ -17,6 +17,8 @@ class RoomLinkController extends Controller
         $datas = RoomLink::select('room_links.*')
             ->join('room as src', 'src.id', '=', 'room_links.source_room_id')
             ->where('src.deparment_code', $department_code)
+            // Liên kết ĐGSC → ĐGTC cùng bảng room_links, quản lý ở Phòng Sản Xuất
+            ->where('src.stage_code', '!=', \App\Support\Stage::PRIMARY_PACKAGING)
             ->with(['sourceRoom', 'targetRoom'])
             ->get();
 

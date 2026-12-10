@@ -112,6 +112,7 @@
 
                         <th rowspan="2">Phân Xưởng</th>
                         <th rowspan="2">Người Tạo/ Ngày Tạo</th>
+                        <th rowspan="2" class="text-center">Chấp Nhận</th>
                         @if (!$auth_update)
                             <th rowspan="2">Cập Nhật</th>
                         @endif
@@ -221,6 +222,7 @@
                                             @foreach (explode('|', $data->prepering_names) as $splitName)
                                                 <small class="text-muted text-nowrap">{{ $loop->iteration }}. {{ $splitName }}</small>
                                             @endforeach
+                                            <small class="badge badge-light border">{{ \App\Support\WeighSplit::isParallel($data, 3) ? 'song song' : 'nối tiếp' }}</small>
                                         @endif
                                     @endif
                                 </div>
@@ -237,6 +239,7 @@
                                             @foreach (explode('|', $data->blending_names) as $splitName)
                                                 <small class="text-muted text-nowrap">{{ $loop->iteration }}. {{ $splitName }}</small>
                                             @endforeach
+                                            <small class="badge badge-light border">{{ \App\Support\WeighSplit::isParallel($data, 4) ? 'song song' : 'nối tiếp' }}</small>
                                         @endif
                                     @endif
                                 </div>
@@ -315,7 +318,30 @@
                                 </div>
                             </td>
 
-
+                            {{-- Chấp nhận danh mục (IntermediateApproval): tạo mới / sửa xong chờ Scheduler phân xưởng Chấp nhận --}}
+                            <td class="text-center align-middle">
+                                @if ((int) ($data->approved ?? 1) === 1)
+                                    <span class="badge badge-success"><i class="fas fa-check"></i> Đã chấp nhận</span>
+                                    @if ($data->approved_by)
+                                        <div class="small text-muted mt-1">{{ $data->approved_by }}</div>
+                                        <div class="small text-muted">{{ \Carbon\Carbon::parse($data->approved_at)->format('d/m/Y H:i') }}</div>
+                                    @endif
+                                @else
+                                    <span class="badge badge-warning d-block mb-1">Chờ chấp nhận</span>
+                                    @if (\App\Support\IntermediateApproval::canApprove($data))
+                                        <form class="form-approve" action="{{ route('pages.category.intermediate.approve') }}" method="post">
+                                            @csrf
+                                            <input type="hidden" name="id" value="{{ $data->id }}">
+                                            <button type="submit" class="btn btn-sm btn-primary"
+                                                data-name="{{ $data->intermediate_code . ' - ' . $data->product_name }}">
+                                                <i class="fas fa-check-double"></i> Chấp nhận
+                                            </button>
+                                        </form>
+                                    @elseif ($data->prepared_by_id && (int) $data->prepared_by_id === (int) session('user')['userId'])
+                                        <div class="small text-muted">Chờ Scheduler khác của phân xưởng</div>
+                                    @endif
+                                @endif
+                            </td>
 
                             @if (!$auth_update)
                                 <td class="text-center align-middle">
@@ -333,6 +359,8 @@
                                         data-weight_1_names="{{ $data->weight_1_names }}"
                                         data-prepering_names="{{ $data->prepering_names }}"
                                         data-blending_names="{{ $data->blending_names }}"
+                                        data-prepering_parallel="{{ \App\Support\WeighSplit::isParallel($data, 3) ? 1 : 0 }}"
+                                        data-blending_parallel="{{ \App\Support\WeighSplit::isParallel($data, 4) ? 1 : 0 }}"
                                         data-weight_2="{{ $data->weight_2 }}" data-prepering="{{ $data->prepering }}"
                                         data-blending="{{ $data->blending }}" data-forming="{{ $data->forming }}"
                                         data-coating="{{ $data->coating }}"
@@ -458,30 +486,59 @@
 @endif
 
 <style>
-    /* Bảng "Công Đoạn Bao Gồm" trong modal Tạo mới / Cập nhật BTP (_stage_fields.blade.php) */
+    /* Modal Tạo mới / Cập nhật BTP (create/update.blade.php): rộng hơn, nền xám nhạt, chia khối trắng */
+    /* bootstrap.min.css của dự án là 4.1.3 (chưa có .modal-xl) nên tự đặt chiều rộng */
+    @media (min-width: 992px) { .modal-dialog.btp-modal { max-width: 960px; } }
+    @media (min-width: 1200px) { .modal-dialog.btp-modal { max-width: 1180px; } }
+    .btp-modal .modal-body { background: #f4f6f9; padding: 1rem 1.25rem; }
+    .btp-modal .btp-section { background: #fff; border: 1px solid #e3e6ea; border-radius: .4rem;
+        padding: .85rem 1rem; margin-bottom: .85rem; box-shadow: 0 1px 2px rgba(0,0,0,.03); }
+    .btp-modal .btp-section-title { font-size: .95rem; font-weight: 700; color: #1f4e79; margin-bottom: .65rem; }
+    .btp-modal .btp-section-title > i { color: #4a90d9; }
+    .btp-modal .form-group > label, .btp-modal .form-group label:not([for]) { font-size: .85rem; font-weight: 600;
+        color: #495057; margin-bottom: .25rem; }
+    .btp-modal .btp-qty-unit { display: flex; }
+    .btp-modal .btp-qty-unit > input { flex: 1 1 auto; min-width: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+    .btp-modal .btp-qty-unit > .btp-unit { flex: 0 0 96px; margin-left: -1px; }
+    .btp-modal .btp-qty-unit .select2-selection { border-top-left-radius: 0 !important; border-bottom-left-radius: 0 !important;
+        background: #f8f9fa; }
+
+    /* Bảng "Công Đoạn Bao Gồm" (_stage_fields.blade.php) */
     .stage-box { border: 1px solid #dee2e6; border-radius: .35rem; overflow: hidden; }
-    .stage-box .stage-head { margin: 0; padding: .45rem .25rem; background: #f4f6f9; border-bottom: 1px solid #dee2e6;
-        font-size: .8rem; font-weight: 600; color: #495057; }
-    .stage-box .stage-row { margin: 0; padding: .4rem .25rem; border-bottom: 1px solid #eef0f2; transition: background .15s; }
+    .stage-box .stage-head { margin: 0; padding: .5rem .25rem; background: #eef2f7; border-bottom: 1px solid #dee2e6;
+        font-size: .78rem; font-weight: 700; color: #495057; text-transform: uppercase; letter-spacing: .02em; }
+    .stage-box .stage-row { margin: 0; padding: .55rem .25rem; border-bottom: 1px solid #eef0f2; transition: background .15s;
+        border-left: 3px solid transparent; }
     .stage-box .stage-row:last-child { border-bottom: 0; }
-    .stage-box .stage-row:not(.stage-off):not(.stage-sub):not(.stage-total) { border-left: 3px solid #007bff; }
+    .stage-box .stage-row:not(.stage-off):not(.stage-sub):not(.stage-total) { border-left-color: #007bff; }
+    .stage-box .stage-row:not(.stage-off):not(.stage-total):hover { background: #f8fbff; }
     .stage-box .stage-name label { font-weight: 600; }
-    .stage-box .stage-name .weigh-split-opt { margin-left: 1.6rem; }
-    .stage-box .stage-name .weigh-split-opt label { font-weight: 500; font-size: .85rem; color: #117a8b; }
-    .stage-box .stage-off { background: #fafafa; border-left: 3px solid transparent; }
+    .stage-box .stage-opt { display: flex; flex-wrap: wrap; align-items: center; min-height: 31px; }
+    .stage-box .stage-opt .weigh-split-opt { margin-right: 1rem; }
+    .stage-box .stage-opt .weigh-split-opt label { font-weight: 600; font-size: .85rem; color: #117a8b; }
+    .stage-box .stage-opt-none { color: #ced4da; }
+    .stage-box .split-mode { display: flex; align-items: center; font-size: .85rem; padding: .1rem .5rem;
+        background: #f1f9fb; border: 1px solid #d1ecf1; border-radius: 1rem; }
+    .stage-box .split-mode .icheck-info > label { min-height: 18px; line-height: 18px; }
+    .stage-box .stage-off { background: #fafafa; }
     .stage-box .stage-off .stage-name label,
     .stage-box .stage-off .stage-sub-label { color: #adb5bd; font-weight: 400; }
     .stage-box .stage-off .input-group { opacity: .45; }
-    .stage-box .stage-off .ratio-hint { display: none; }
+    .stage-box .stage-off .ratio-hint, .stage-box .stage-off .stage-opt-none { display: none; }
     .stage-box .stage-na { display: none; font-size: .78rem; font-style: italic; color: #adb5bd; }
     .stage-box .stage-off .stage-na { display: inline; }
     .stage-box .ratio-hint { font-size: .72rem; color: #6c757d; line-height: 1.2; margin-top: 2px; }
-    .stage-box .stage-sub { background: #fbfcfd; }
-    .stage-box .stage-sub-label { padding-left: 1.75rem; font-style: italic; }
+    .stage-box .stage-sub { background: #fbfcfd; padding-top: .35rem; padding-bottom: .35rem; }
+    .stage-box .stage-sub-label { padding-left: 1.75rem; font-style: italic; color: #495057; }
     .stage-box .stage-total { background: #fff7f7; border-top: 2px dashed #f1b0b7; }
     .stage-box .stage-total label { font-weight: 600; }
-    .stage-box .weigh-names-panel { margin-top: .4rem; padding: .4rem .6rem; background: #eef6ff; border: 1px dashed #8bbcf0; border-radius: .3rem; }
-    .stage-box .weigh-names-title { font-size: .8rem; font-weight: 600; color: #0c5aa6; margin-bottom: .35rem; }
+    .stage-box .stage-total-note { padding-left: 1.75rem; }
+    .stage-box .weigh-names-panel { margin-top: .5rem; padding: .5rem .65rem; background: #f3f8fe; border: 1px solid #cfe2f7;
+        border-radius: .35rem; }
+    .stage-box .weigh-names-title { font-size: .8rem; font-weight: 700; color: #0c5aa6; margin-bottom: .4rem; }
+    .stage-box .weigh-names-grid { display: flex; flex-wrap: wrap; margin: 0 -.25rem; }
+    .stage-box .weigh-names-grid > .input-group { flex: 1 1 240px; margin: 0 .25rem .35rem; width: auto; }
+    .stage-box .weigh-names-note { font-size: .75rem; color: #6c757d; line-height: 1.35; }
     .stage-box .stage-off .weigh-names-box { display: none; }
 </style>
 
@@ -520,20 +577,28 @@
         const examples = String(row.data('examples') || '').split('|');
         const esc = (t) => $('<div>').text(t).html().replace(/"/g, '&quot;');
         let html = '<div class="weigh-names-panel"><div class="weigh-names-title"><i class="fas fa-tag mr-1"></i>' +
-            'Tên từng lần ' + esc(row.data('split-label')).replace(/ 2 lần$/, '') +
-            ' <span class="font-weight-normal text-muted">– hiện trên lịch sản xuất và trang định mức; để trống = tên mặc định. ' +
-            esc(row.data('note')) + '</span></div><div class="d-flex flex-wrap">';
+            'Tên từng lần ' + esc(row.data('split-label')).replace(/ 2 lần$/, '') + '</div><div class="weigh-names-grid">';
         for (let i = 0; i < n; i++) {
             const v = (names[i] !== undefined) ? names[i] : '';
             const ex = examples[i] ? 'VD: ' + examples[i] : '';
-            html += '<div class="input-group input-group-sm mr-2 mb-1" style="max-width: 300px">' +
+            html += '<div class="input-group input-group-sm">' +
                 '<div class="input-group-prepend"><span class="input-group-text">Lần ' + (i + 1) + '</span></div>' +
                 '<input type="text" class="form-control split-name" maxlength="100" name="' + field + '[]" value="' +
                 esc(v) + '" placeholder="' + esc(prefix + (i + 1) + (ex ? ' (' + ex + ')' : '')) + '">' +
                 (pct[i] ? '<div class="input-group-append"><span class="input-group-text">' + pct[i] + '</span></div>' : '') +
                 '</div>';
         }
-        box.html(html + '</div></div>');
+        html += '</div><div class="weigh-names-note"><i class="fas fa-info-circle mr-1"></i>Tên hiện trên lịch sản xuất ' +
+            'và trang định mức; để trống = tên mặc định; ' + esc(splitNote(row)) + '.</div>';
+        box.html(html + '</div>');
+    }
+
+    // Giải thích dưới ô tên: ghi chú chung + cách chạy theo ô Song song / Nối tiếp (PC, THT)
+    function splitNote(row) {
+        const field = row.data('mode-field');
+        if (!field) return String(row.data('note') || '');
+        const seq = row.find('input[name="' + field + '"]:checked').val() === '0';
+        return row.data('note') + '; ' + (seq ? row.data('note-seq') : row.data('note-par'));
     }
 
     function renderWeighNames(modal) {
@@ -570,6 +635,7 @@
                 if (!on) splitChk.prop('checked', false);
                 row.find('.weigh-split-opt').toggle(on);
                 const isSplit = on && splitChk.is(':checked');
+                row.find('.split-mode').toggle(isSplit);
                 const unit = ratio.data('unit');
                 if (!isSplit && ratio.val() !== '1') ratio.val('1');
                 ratio.prop('readonly', !isSplit).prop('required', isSplit)
@@ -590,7 +656,7 @@
     $(document).ready(function() {
         // Đăng ký trong ready: trang nạp jQuery nhiều lần (update.blade + layout.js), sự kiện tuỳ biến
         // (shown.bs.modal, switchChange.bootstrapSwitch) chỉ tới handler của bản jQuery cuối cùng.
-        $(document).on('input change', '.stage-row[data-split] .step-ratio, .stage-row[data-split] .step-checkbox', function() {
+        $(document).on('input change', '.stage-row[data-split] .step-ratio, .stage-row[data-split] .step-checkbox, .stage-row[data-split] .split-mode input', function() {
             renderSplitNames($(this).closest('.stage-row'));
         });
         $(document).on('shown.bs.modal', '#create_modal', function() {
@@ -666,6 +732,14 @@
             modal.find('input[name="intermediate_code"]').val(button.data('intermediate_code'));
             modal.find('select[name="product_name_id"]').val(button.data('product_name_id')).trigger('change.select2');
             modal.find('input[name="batch_size"]').val(button.data('batch_size'));
+            // Đơn vị cỡ lô: Kg / Lít; giá trị cũ khác (Lt, viên...) thì thêm tạm vào danh sách để không bị đổi ngầm về Kg
+            const $unitSize = modal.find('select[name="unit_batch_size"]');
+            const unitSize = String(button.data('unit_batch_size') || 'Kg');
+            $unitSize.find('option[data-legacy]').remove();
+            if (!$unitSize.find('option').filter(function () { return this.value === unitSize; }).length) {
+                $unitSize.append($('<option data-legacy>').val(unitSize).text(unitSize));
+            }
+            $unitSize.val(unitSize);
             modal.find('input[name="batch_qty"]').val(button.data('batch_qty'));
             modal.find('select[name="unit_batch_qty"]').val(button.data('unit_batch_qty')).trigger('change.select2');
             modal.find('input[name="excution_time"]').val(button.data('excution-time'));
@@ -695,6 +769,12 @@
             ['weight_1', 'prepering', 'blending'].forEach(function(col) {
                 const row = modal.find('.stage-row[data-split="' + col + '"]');
                 row.find('.split-chk').prop('checked', weighCount(button.data(col)) >= 2);
+                // PC, THT: ô Song song / Nối tiếp theo danh mục (thiếu dữ liệu = song song)
+                const modeField = row.data('mode-field');
+                if (modeField) {
+                    const par = String(button.attr('data-' + modeField) ?? '1') !== '0';
+                    row.find('input[name="' + modeField + '"][value="' + (par ? '1' : '0') + '"]').prop('checked', true);
+                }
                 row.find('.weigh-names-box').empty().attr('data-names', button.attr('data-' + col + '_names') || '');
                 renderSplitNames(row);
             });
@@ -724,6 +804,24 @@
 
         });
 
+
+        // [Chấp nhận] danh mục BTP (gắn qua document để chạy cả ở các trang sau của DataTable)
+        $(document).on('submit', '.form-approve', function(e) {
+            e.preventDefault();
+            const form = this;
+            const name = $(form).find('button[type="submit"]').data('name');
+            Swal.fire({
+                title: 'Chấp nhận danh mục BTP?',
+                html: 'Đã kiểm tra danh mục <b>' + $('<div>').text(name).html() +
+                    '</b>.<br>Sau khi Chấp nhận, danh mục được dùng để tạo mã TP, thêm lô và Gửi kế hoạch.',
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonText: 'Chấp nhận',
+                cancelButtonText: 'Huỷ'
+            }).then(function(result) {
+                if (result.isConfirmed) form.submit();
+            });
+        });
 
         $('.form-deActive').on('submit', function(e) {
             e.preventDefault(); // chặn submit mặc định
@@ -1006,8 +1104,8 @@
             html += '<td class="text-center align-middle">' + esc(item.intermediate_code) + '</td>';
             html += '<td class="text-center align-middle">' + esc(item.dosage_name) + '</td>';
             html += '<td class="text-center align-middle">' + esc(item.pharmacist_name) + '</td>';
-            html += '<td class="text-center align-middle">' + esc(item.batch_size) + '</td>';
-            html += '<td class="text-center align-middle">' + esc(item.batch_qty) + '</td>';
+            html += '<td class="text-center align-middle">' + esc(item.batch_size) + ' ' + esc(item.unit_batch_size) + '</td>';
+            html += '<td class="text-center align-middle">' + esc(item.batch_qty) + ' ' + esc(item.unit_batch_qty) + '</td>';
             html += '<td class="text-center align-middle">' + (item.quarantine_time_unit == 1 ? 'Ngày' : 'Giờ') + '</td>';
             html += stepCell(item.weight_1, item.quarantine_weight, unit);
             html += stepCell(item.prepering, item.quarantine_preparing, unit, dryGranule);
@@ -1016,6 +1114,10 @@
             html += stepCell(item.coating, item.quarantine_coating, unit);
             html += '<td class="text-center align-middle">' + total + '</td>';
             html += '<td class="text-left align-middle" style="min-width: 220px; white-space: normal;">' + esc(item.change_reason) + '</td>';
+            // Chấp nhận danh mục (IntermediateApproval): dòng cũ trước 10/12/2026 không có người chấp nhận
+            var approval = item.approved == 0 ? '<span class="badge badge-warning">Chờ chấp nhận</span>' :
+                (item.approved_by ? esc(item.approved_by) + '<br><small class="text-muted">' + esc(item.approved_at) + '</small>' : '');
+            html += '<td class="text-center align-middle">' + approval + '</td>';
             html += '</tr>';
             return html;
         }

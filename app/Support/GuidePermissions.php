@@ -28,7 +28,8 @@ class GuidePermissions
     /**
      * Quyền mã nguồn không còn kiểm tra ở đâu. Cả 12 quyền được gỡ khỏi CSDL bằng
      * database/sql/2026_11_05-06_forming_mold_and_cleanup_permissions.sql (hoặc migration
-     * 2026_11_06_100000_remove_permissions_of_deleted_features). Giữ danh sách để mục "Quyền Không Còn Dùng"
+     * 2026_11_06_100000_remove_permissions_of_deleted_features); layout_annual_plan gỡ bằng
+     * database/sql/2026_12_09_remove_annual_plan_permission.sql. Giữ danh sách để mục "Quyền Không Còn Dùng"
      * của hướng dẫn và pms:user-guide-check nhận ra khi CSDL nào chưa chạy file đó.
      */
     public const UNUSED = [
@@ -44,6 +45,7 @@ class GuidePermissions
         'Record_KCS_Date' => 'Không còn nơi kiểm tra',
         'personnel_assignment' => 'Mục menu đã ẩn',
         'layout_monthly_report' => 'Báo Cáo Tháng đi theo quyền Xem Báo Cáo Tuần',
+        'layout_annual_plan' => 'Màn hình Kế Hoạch Năm Dự Kiến đã xoá (09/12/2026)',
         'layout_test' => 'Quyền thử nghiệm; menu Nhóm Máy (trước là Loại Máy Ép Vỉ) thôi dùng quyền này từ 07/11/2026',
     ];
 
@@ -64,6 +66,7 @@ class GuidePermissions
             ['Phòng Sản Xuất', 'Thêm mới', ['perm' => 'materData_room_store']],
             ['Phòng Sản Xuất', 'Cập nhật', ['perm' => 'materData_room_update']],
             ['Phòng Sản Xuất', 'Vô hiệu / kích hoạt', ['perm' => 'materData_room_deActive']],
+            ['Phòng Sản Xuất', 'Liên kết ĐGSC → ĐGTC (nút 🔗)', ['perm' => 'materData_room_update']],
             ['Liên Kết Phòng', 'Tạo / điều chỉnh liên kết', ['perm' => 'materData_room_links']],
             ['Dạng Bào Chế', 'Thêm mới', ['perm' => 'materData_Dosage_store']],
             ['Dạng Bào Chế', 'Cập nhật', ['perm' => 'materData_Dosage_update']],
@@ -82,6 +85,7 @@ class GuidePermissions
             ['Bán Thành Phẩm', 'Thêm mới', ['perm' => 'category_intermediate_create']],
             ['Bán Thành Phẩm', 'Cập nhật', ['perm' => 'category_intermediate_update']],
             ['Bán Thành Phẩm', 'Vô hiệu / kích hoạt', ['perm' => 'category_intermediate_deActive']],
+            ['Bán Thành Phẩm', 'Chấp nhận danh mục mới tạo / vừa sửa (cùng phân xưởng, không phải người tạo / sửa)', ['perm' => 'category_intermediate_approve']],
             ['Bán Thành Phẩm, Thành Phẩm', 'Thấy các mã giả định cũ', ['perm' => 'view_Hypothesis_category']],
             ['Thành Phẩm', 'Thêm mới', ['perm' => 'category_product_create']],
             ['Thành Phẩm', 'Cập nhật', ['perm' => 'category_product_update']],
@@ -104,7 +108,6 @@ class GuidePermissions
             ['Danh Sách Nhân Viên, Sản Phẩm Được Phép', 'Thêm, sửa nhân viên và sản phẩm được phép', ['rule' => 'Tài khoản cùng phòng ban với danh sách đang xem, hoặc nhóm quyền chính Admin.', 'roles' => ['Admin']]],
         ],
         'keHoach' => [
-            ['Kế Hoạch Năm Dự Kiến', 'Thấy mục trên menu', ['perm' => 'layout_annual_plan']],
             ['Kế Hoạch Sản Xuất', 'Tạo kế hoạch tháng mới', ['perm' => 'plan_production_create_plan_list']],
             ['Kế Hoạch Sản Xuất', 'Thấy kế hoạch tháng chưa gửi', ['perm' => 'plan_view_pending_production_plan']],
             ['Kế Hoạch Sản Xuất', 'Thêm lô', ['perm' => 'plan_production_create']],

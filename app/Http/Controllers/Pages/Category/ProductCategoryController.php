@@ -165,6 +165,12 @@ class ProductCategoryController extends Controller
                         ->where('intermediate_code', $request->intermediate_code)
                         ->first();
 
+                // BTP chưa được Scheduler phân xưởng Chấp nhận thì chưa được dùng (App\Support\IntermediateApproval)
+                if ($intermediate && (int) ($intermediate->approved ?? 1) !== 1) {
+                        return redirect()->back()->with('error', 'Danh mục BTP ' . $request->intermediate_code
+                                . ' chưa được Scheduler phân xưởng Chấp nhận, chưa tạo được mã thành phẩm.')->withInput();
+                }
+
                 DB::table('finished_product_category')->insert([
                         'process_code' => $request->process_code,
                         'finished_product_code' => $request->finished_product_code,

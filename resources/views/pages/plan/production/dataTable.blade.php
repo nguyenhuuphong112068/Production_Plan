@@ -954,6 +954,11 @@
             });
         </script>
     @endif
+    @if (session('error'))
+        <script>
+            Swal.fire('Lỗi', @json(session('error')), 'error');
+        </script>
+    @endif
 
     <table id="export_hidden_table" style="display:none;">
         <thead>

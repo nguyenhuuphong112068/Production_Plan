@@ -62,17 +62,50 @@ const quotaCodesFor = (code, stageCode, weighIndex = 1) => {
   const idx = weighIndexOf(stageCode, weighIndex);
   return [idx > 1 ? `${code}_L${idx}` : code];
 };
-// Công đoạn trước tách SONG SONG (Cân NL 1, PC 3): công đoạn sau chờ xong MỌI lần → mốc = giờ kết thúc muộn nhất
-// trong các mã "<lô>_<CĐ>" / "<lô>_<CĐ>_<lần>" (khớp SchedualController::predecessorReadyEnd)
-const PARALLEL_SPLIT_STAGES = [1, 3];
-const parallelPredecessorEnd = (preCode, eventsByCode) => {
-  const own = eventsByCode[preCode]?.end;
-  const m = String(preCode).match(/^(\d+)_(\d+)(?:_\d+)?$/);
-  if (!m || !PARALLEL_SPLIT_STAGES.includes(Number(m[2]))) return own;
-  const re = new RegExp(`^${m[1]}_${m[2]}(?:_[0-9]+)?$`);
-  return Object.keys(eventsByCode).filter(c => re.test(c)).map(c => eventsByCode[c]?.end).filter(Boolean)
-    .reduce((max, e) => (!max || dayjs(e).isAfter(dayjs(max)) ? e : max), own);
+// Công đoạn trước tách SONG SONG (Cân NL; PC / THT khai song song ở danh mục BTP, 10/12/2026): công đoạn sau chờ xong
+// MỌI lần cùng nhóm → mốc = giờ kết thúc muộn nhất. Nhóm = các mã "<lô>_<CĐ>_<lần>" cùng nextcessor_code; nối tiếp
+// (THT1 → THT2) mỗi lần nextcessor khác nhau nên không gom (khớp SchedualController::predecessorGroup, WeighSplit::siblingQuery).
+const SPLIT_PART_RE = /^(\d+)_(\d+)_\d+$/;
+const splitGroupKey = (code, nextCode) => {
+  const m = String(code ?? '').match(SPLIT_PART_RE);
+  return m && SPLIT_STAGES.includes(Number(m[2])) && nextCode ? `${m[1]}_${m[2]}>${nextCode}` : null;
 };
+const parallelPredecessorEnd = (preCode, eventsByCode) => {
+  const own = eventsByCode[preCode];
+  const key = splitGroupKey(preCode, own?.nextcessor_code);
+  if (!key) return own?.end;
+  return Object.keys(eventsByCode).filter(c => splitGroupKey(c, eventsByCode[c]?.nextcessor_code) === key)
+    .map(c => eventsByCode[c]?.end).filter(Boolean)
+    .reduce((max, e) => (!max || dayjs(e).isAfter(dayjs(max)) ? e : max), own?.end);
+};
+// Chỉ mục mã → nhóm song song của một danh sách lịch Gantt (tính 1 lần cho mỗi mảng)
+const splitIndexCache = new WeakMap();
+const splitGroupIndex = (events) => {
+  if (!Array.isArray(events)) return new Map();
+  let idx = splitIndexCache.get(events);
+  if (!idx) {
+    idx = new Map();
+    events.forEach(e => {
+      const p = e?.extendedProps ?? e;
+      const key = splitGroupKey(p?.code, p?.nextcessor_code);
+      if (key) idx.set(String(p.code), key);
+    });
+    splitIndexCache.set(events, idx);
+  }
+  return idx;
+};
+// Lịch mã `code` có phải công đoạn trước `predCode` của một lô không: trùng mã, hoặc là lần khác cùng nhóm song song
+// (lô sau chỉ trỏ predecessor_code tới 1 lần nhưng chờ xong MỌI lần → dời PC1 cũng phải đẩy THT). `events`: danh sách lịch
+const isPredecessorPart = (predCode, code, events) => {
+  if (!predCode || !code) return false;
+  if (String(predCode) === String(code)) return true;
+  const idx = splitGroupIndex(events);
+  const key = idx.get(String(predCode));
+  return key !== undefined && key === idx.get(String(code));
+};
+// Mọi lịch (không tính dòng vệ sinh) là công đoạn trước `predCode` - một dòng, hoặc mọi lần của nhóm song song
+const predecessorEvents = (predCode, events) =>
+  predCode ? events.filter(e => isPredecessorPart(predCode, e.extendedProps?.code, events) && !String(e.id).endsWith('-cleaning')) : [];
 // Định mức q có đúng lần cân của lịch ev không (công đoạn khác luôn lần 1)
 const sameWeighIndex = (q, stageCode, weighIndex) => weighIndexOf(q?.stage_code, q?.weigh_index) === weighIndexOf(stageCode, weighIndex);
 
@@ -131,11 +164,12 @@ const SELECTED_CLASS = 'is-batch-selected';
 const ERROR_REASONS = {
   '#920000ff': 'Cảnh Báo Ngày Đáp Ứng NL/BB',
   '#e54a4aff': 'Không Đáp Ứng Ngày Cần Hàng Theo Kế Hoạch',
-  '#4d4b4bff': 'Lỗi Cân Nguyên Liệu',
+  '#4d4b4bff': 'Sai Trình Tự Công Đoạn',
 };
 
 // Các màu chỉ mang tính cảnh báo, không chặn submit
 const WARNING_REASONS = {
+  '#0f766eff': 'Thiếu Lịch Công Đoạn Liền Trước',
   '#ffd500ff': 'Lỗi Khuôn (Thiếu / Sai / Trùng)',
   '#e67e22': 'Sai Thiết Bị Nguồn NL',
   '#bda124ff': 'Quá Hạn Biệt Trữ',
@@ -356,6 +390,13 @@ const ScheduleTest = () => {
   const [plan, setPlan] = useState([]);
   const [quota, setQuota] = useState([]);
   const [roomLinks, setRoomLinks] = useState([]);
+  // Phòng ĐGSC chạy Online: ĐGTC (10) song song với ĐGSC (7) - SchedualController::view / PackagingFlow
+  const [packagingOnlineRooms, setPackagingOnlineRooms] = useState([]);
+  const onlineRoomSet = useMemo(() => new Set((packagingOnlineRooms || []).map(String)), [packagingOnlineRooms]);
+  // ĐGSC Online → ĐGTC: ĐGTC được bắt đầu cùng ĐGSC (mốc = giờ BẮT ĐẦU ĐGSC thay vì giờ kết thúc)
+  const isOnlinePackEvents = (predEv, succEv) =>
+    Number(succEv?.extendedProps?.stage_code) === 10 && Number(predEv?.extendedProps?.stage_code) === 7 &&
+    onlineRoomSet.has(String(predEv?.getResources?.()[0]?.id ?? predEv?.extendedProps?.resourceId));
   const [blisterMolds, setBlisterMolds] = useState([]);
   const [finishedProductMolds, setFinishedProductMolds] = useState([]);
   // Định mức khuôn ĐH (CĐ 5) theo BTP, server đã trải ra từng product_caterogy_id
@@ -400,6 +441,19 @@ const ScheduleTest = () => {
     6: 'Bao Phim',
     7: 'ĐGSC-ĐGTC'
   };
+
+  // ĐGSC phòng Online: server xếp ĐGTC cùng giờ, báo khu ĐGTC trùng giờ / chưa liên kết (10/12/2026)
+  function showSecondaryWarnings(list) {
+    const items = (list || []).filter(Boolean);
+    if (!items.length) return false;
+    Swal.fire({
+      icon: 'warning',
+      title: 'ĐGTC Online',
+      html: `<div style="text-align:left"><ul>${items.map(w => `<li>${String(w).replace(/</g, '&lt;')}</li>`).join('')}</ul></div>`,
+      width: 720,
+    });
+    return true;
+  }
 
   function toLocalISOString(date) {
     const pad = (n) => String(n).padStart(2, '0');
@@ -476,7 +530,8 @@ const ScheduleTest = () => {
 
         setAuthorization([...SCHEDULER_ROLES, WEIGH_SCHEDULER_ROLE].includes(data.authorization) && data.production == data.department)
 
-        if (data.department == 'BOD') {
+        // Admin và BOD sắp/sửa lịch được ở mọi phân xưởng (đổi PX bằng menu chọn phân xưởng)
+        if (data.authorization === 'Admin' || data.department == 'BOD') {
           setAuthorization(true);
         }
 
@@ -508,6 +563,7 @@ const ScheduleTest = () => {
           setCurrentPassword(data.currentPassword ?? '')
           setQuota(data.quota);
           setRoomLinks(data.room_links ?? []);
+          setPackagingOnlineRooms(data.packaging_online_rooms ?? []);
           setBlisterMolds(data.blister_molds ?? []);
           setFinishedProductMolds(data.finished_product_molds ?? []);
           setIntermediateProductMolds(data.intermediate_product_molds ?? []);
@@ -1399,6 +1455,7 @@ const ScheduleTest = () => {
           if (data.resources) setResources(data.resources);
           setSumBatchByStage(data.sumBatchByStage);
           setPlan(data.plan);
+          showSecondaryWarnings(data.secondary_warnings);
 
 
           setSelectedRows([]);
@@ -1833,8 +1890,9 @@ const ScheduleTest = () => {
 
       allEvents.forEach(e => {
         if (String(e.id).endsWith('-cleaning') || anchorIds.has(String(e.id))) return;
-        if (String(e.extendedProps.predecessor_code) === String(anchorCode)) {
-          if (new Date(e.start) < anchorEnd) {
+        if (isPredecessorPart(e.extendedProps.predecessor_code, anchorCode, allEvents)) {
+          const readyAt = isOnlinePackEvents(anchor, e) ? new Date(anchor.start) : anchorEnd;
+          if (new Date(e.start) < readyAt) {
             forwardViolationIds.add(String(e.id));
           }
         }
@@ -1852,13 +1910,11 @@ const ScheduleTest = () => {
       const predCode = anchor.extendedProps.predecessor_code;
       if (!predCode) return;
 
-      const predEv = allEvents.find(e =>
-        String(e.extendedProps.code) === String(predCode) &&
-        !String(e.id).endsWith('-cleaning')
-      );
-      if (predEv && new Date(predEv.end) > anchorStart) {
-        backwardViolationIds.add(String(predEv.id));
-      }
+      predecessorEvents(predCode, allEvents).forEach(predEv => {
+        if (new Date(isOnlinePackEvents(predEv, anchor) ? predEv.start : predEv.end) > anchorStart) {
+          backwardViolationIds.add(String(predEv.id));
+        }
+      });
     });
 
     const violationIds = forwardViolationIds; // Dùng cho forward cascade phía dưới
@@ -1886,15 +1942,9 @@ const ScheduleTest = () => {
           chain.push(ev);
           // Đệ quy: tìm predecessor của predecessor
           const pCode = ev.extendedProps.predecessor_code;
-          if (pCode) {
-            const pEv = allEvents.find(e =>
-              String(e.extendedProps.code) === String(pCode) &&
-              !String(e.id).endsWith('-cleaning') &&
-              !anchorIds.has(String(e.id)) &&
-              !visited.has(String(e.id))
-            );
-            if (pEv) queue.push(String(pEv.id));
-          }
+          predecessorEvents(pCode, allEvents)
+            .filter(e => !anchorIds.has(String(e.id)) && !visited.has(String(e.id)))
+            .forEach(pEv => queue.push(String(pEv.id)));
         }
         // Sắp xếp theo stage_code GIẢM DẦN để xử lý từ gần anchor nhất ra ngoài
         return chain.sort((a, b) => (b.extendedProps.stage_code || 0) - (a.extendedProps.stage_code || 0));
@@ -1919,12 +1969,16 @@ const ScheduleTest = () => {
         if (myCode) {
           // Tìm successor của ev (event có predecessor_code = myCode)
           const successorEv = allEvents.find(e =>
-            String(e.extendedProps.predecessor_code) === String(myCode) &&
+            isPredecessorPart(e.extendedProps.predecessor_code, myCode, allEvents) &&
             !String(e.id).endsWith('-cleaning')
           );
           if (successorEv) {
             // latestEnd = thời điểm successor bắt đầu (đã có anchor lock)
             latestEnd = updatedTimesById[String(successorEv.id)]?.start || new Date(successorEv.start);
+            // ĐGSC Online: chỉ cần bắt đầu không muộn hơn ĐGTC → được kết thúc muộn hơn đúng bằng thời lượng của mình
+            if (isOnlinePackEvents(ev, successorEv)) {
+              latestEnd = new Date(latestEnd.getTime() + (new Date(ev.end).getTime() - new Date(ev.start).getTime()));
+            }
           }
         }
 
@@ -1986,13 +2040,13 @@ const ScheduleTest = () => {
             const eventMap = {};
             calendarApi.getEvents().forEach(e => {
               if (e.extendedProps?.code) {
-                eventMap[e.extendedProps.code] = { start: e.start, end: e.end, quarantine_time_limit_hour: e.extendedProps.quarantine_time_limit_hour };
+                eventMap[e.extendedProps.code] = { start: e.start, end: e.end, resourceId: e.getResources?.()[0]?.id, quarantine_time_limit_hour: e.extendedProps.quarantine_time_limit_hour };
               }
             });
             updates.forEach(u => {
               const ev = calendarApi.getEventById(u.id);
               if (ev && ev.extendedProps?.code) {
-                eventMap[ev.extendedProps.code] = { start: u.start, end: u.end, quarantine_time_limit_hour: ev.extendedProps.quarantine_time_limit_hour };
+                eventMap[ev.extendedProps.code] = { start: u.start, end: u.end, resourceId: u.resourceId ?? ev.getResources?.()[0]?.id, quarantine_time_limit_hour: ev.extendedProps.quarantine_time_limit_hour };
               }
             });
 
@@ -2051,7 +2105,7 @@ const ScheduleTest = () => {
         if (myCode) {
           allEvents.forEach(e => {
             if (
-              String(e.extendedProps.predecessor_code) === String(myCode) &&
+              isPredecessorPart(e.extendedProps.predecessor_code, myCode, allEvents) &&
               !String(e.id).endsWith('-cleaning') &&
               !anchorIds.has(String(e.id)) &&
               !visited.has(String(e.id))
@@ -2090,24 +2144,26 @@ const ScheduleTest = () => {
       const predCode = ev.extendedProps.predecessor_code;
       let earliestStart = null;
 
-      if (predCode) {
-        const predEv = allEvents.find(e =>
-          String(e.extendedProps.code) === String(predCode) &&
-          !String(e.id).endsWith('-cleaning')
-        );
-        if (predEv) {
+      // Công đoạn trước tách song song (PC1, PC2): chờ lần xong muộn nhất
+      predecessorEvents(predCode, allEvents).forEach(predEv => {
+        let ready;
+        if (isOnlinePackEvents(predEv, ev)) {
+          // ĐGSC Online → ĐGTC bắt đầu cùng ĐGSC
+          ready = updatedTimesById[String(predEv.id)]?.start || new Date(predEv.start);
+        } else {
           const predId = String(predEv.id);
-          earliestStart = updatedTimesById[predId]?.end || new Date(predEv.end);
+          ready = updatedTimesById[predId]?.end || new Date(predEv.end);
 
           const predCleaningId = predId.replace('-main', '-cleaning');
           if (updatedTimesById[predCleaningId]) {
-            earliestStart = updatedTimesById[predCleaningId].end;
+            ready = updatedTimesById[predCleaningId].end;
           } else {
             const predCleaning = allEvents.find(e => String(e.id) === predCleaningId);
-            if (predCleaning) earliestStart = new Date(predCleaning.end);
+            if (predCleaning) ready = new Date(predCleaning.end);
           }
         }
-      }
+        if (!earliestStart || ready > earliestStart) earliestStart = ready;
+      });
 
       const currentStart = updatedTimesById[evId]?.start || new Date(ev.start);
       if (!earliestStart || currentStart >= earliestStart) {
@@ -2165,13 +2221,13 @@ const ScheduleTest = () => {
         const eventMap = {};
         calendarApi.getEvents().forEach(e => {
           if (e.extendedProps?.code) {
-            eventMap[e.extendedProps.code] = { start: e.start, end: e.end, quarantine_time_limit_hour: e.extendedProps.quarantine_time_limit_hour };
+            eventMap[e.extendedProps.code] = { start: e.start, end: e.end, resourceId: e.getResources?.()[0]?.id, quarantine_time_limit_hour: e.extendedProps.quarantine_time_limit_hour };
           }
         });
         updates.forEach(u => {
           const ev = calendarApi.getEventById(u.id);
           if (ev && ev.extendedProps?.code) {
-            eventMap[ev.extendedProps.code] = { start: u.start, end: u.end, quarantine_time_limit_hour: ev.extendedProps.quarantine_time_limit_hour };
+            eventMap[ev.extendedProps.code] = { start: u.start, end: u.end, resourceId: u.resourceId ?? ev.getResources?.()[0]?.id, quarantine_time_limit_hour: ev.extendedProps.quarantine_time_limit_hour };
           }
         });
 
@@ -2508,13 +2564,13 @@ const ScheduleTest = () => {
         const eventMap = {};
         calendarApi.getEvents().forEach(e => {
           if (e.extendedProps?.code) {
-            eventMap[e.extendedProps.code] = { start: e.start, end: e.end, quarantine_time_limit_hour: e.extendedProps.quarantine_time_limit_hour };
+            eventMap[e.extendedProps.code] = { start: e.start, end: e.end, resourceId: e.getResources?.()[0]?.id, quarantine_time_limit_hour: e.extendedProps.quarantine_time_limit_hour };
           }
         });
         updates.forEach(u => {
           const ev = calendarApi.getEventById(u.id);
           if (ev && ev.extendedProps?.code) {
-            eventMap[ev.extendedProps.code] = { start: u.start, end: u.end, quarantine_time_limit_hour: ev.extendedProps.quarantine_time_limit_hour };
+            eventMap[ev.extendedProps.code] = { start: u.start, end: u.end, resourceId: u.resourceId ?? ev.getResources?.()[0]?.id, quarantine_time_limit_hour: ev.extendedProps.quarantine_time_limit_hour };
           }
         });
 
@@ -2569,7 +2625,7 @@ const ScheduleTest = () => {
       return { backgroundColor: '#002af9ff', textColor: '#fefefee2', violation_colors: [] };
     }
 
-    if (plan.stage_code <= 7) {
+    if (plan.stage_code <= 7 || plan.stage_code == 10) {
       color_event = '#4CAF50';
     } else if (plan.stage_code == 8) {
       color_event = '#003A4F';
@@ -2609,7 +2665,13 @@ const ScheduleTest = () => {
 
     if (plan.predecessor_code && allEventsMap[plan.predecessor_code]) {
       let pre = { ...allEventsMap[plan.predecessor_code], end: parallelPredecessorEnd(plan.predecessor_code, allEventsMap) };
-      if (dayjs(plan_start).isBefore(dayjs(pre.end)) && dayjs(plan_end).isBefore(dayjs(pre.end))) {
+      // ĐGSC Online → ĐGTC song song: chỉ lỗi khi ĐGTC bắt đầu trước ĐGSC
+      // ĐGSC Offline → ĐGTC: lỗi khi ĐGTC bắt đầu trước khi ĐGSC xong
+      const packPair = Number(plan.stage_code) === 10 && /_7$/.test(String(plan.predecessor_code));
+      const onlinePack = packPair && onlineRoomSet.has(String(pre.resourceId));
+      if (onlinePack ? dayjs(plan_start).isBefore(dayjs(pre.start))
+        : packPair ? dayjs(plan_start).isBefore(dayjs(pre.end))
+        : (dayjs(plan_start).isBefore(dayjs(pre.end)) && dayjs(plan_end).isBefore(dayjs(pre.end)))) {
         color_event = '#4d4b4bff';
         textColor = '#ffffff';
         violation_colors.push('#4d4b4bff');
@@ -2637,8 +2699,10 @@ const ScheduleTest = () => {
       [7, 7, 'after_parkaging_date', '>']
     ];
 
+    // ĐGTC (10) dùng chung các mốc BB của đóng gói (7)
+    const checkStage = Number(plan.stage_code) === 10 ? 7 : plan.stage_code;
     criticalChecks.forEach(([from, to, field, operator]) => {
-      if (plan.stage_code >= from && plan.stage_code <= to && plan[field]) {
+      if (checkStage >= from && checkStage <= to && plan[field]) {
         let left = dayjs(plan[field]).startOf('day');
         let right = dayjs(plan.start).startOf('day');
         let matched = false;
@@ -2899,10 +2963,9 @@ const ScheduleTest = () => {
         if (!ev) continue;
         chain.push(ev);
         const pCode = ev.extendedProps.predecessor_code;
-        if (pCode) {
-          const pEv = allEvents.find(e => String(e.extendedProps.code) === String(pCode) && !String(e.id).endsWith('-cleaning') && !visited.has(String(e.id)));
-          if (pEv) queue.push(String(pEv.id));
-        }
+        predecessorEvents(pCode, allEvents)
+          .filter(e => !visited.has(String(e.id)))
+          .forEach(pEv => queue.push(String(pEv.id)));
       }
       return chain.sort((a, b) => (b.extendedProps.stage_code || 0) - (a.extendedProps.stage_code || 0));
     };
@@ -2922,7 +2985,7 @@ const ScheduleTest = () => {
         if (myCode) {
           allEvents.forEach(e => {
             const eId = String(e.id);
-            if (String(e.extendedProps.predecessor_code) === String(myCode) && !String(e.id).endsWith('-cleaning') && !visited.has(eId)) {
+            if (isPredecessorPart(e.extendedProps.predecessor_code, myCode, allEvents) && !String(e.id).endsWith('-cleaning') && !visited.has(eId)) {
               queue.push(eId);
             }
           });
@@ -2936,10 +2999,13 @@ const ScheduleTest = () => {
       const predCode = anchor.extendedProps.predecessor_code;
       if (!predCode) continue;
 
-      const predEv = allEvents.find(e => String(e.extendedProps.code) === String(predCode) && !String(e.id).endsWith('-cleaning'));
-      if (!predEv) continue;
+      // Công đoạn trước tách song song (PC1, PC2): kéo mọi lần
+      const predEvs = predecessorEvents(predCode, allEvents);
+      if (predEvs.length === 0) continue;
 
-      const predChain = buildPredChain(String(predEv.id));
+      const predChainMap = new Map();
+      predEvs.forEach(predEv => buildPredChain(String(predEv.id)).forEach(e => predChainMap.set(String(e.id), e)));
+      const predChain = [...predChainMap.values()].sort((a, b) => (b.extendedProps.stage_code || 0) - (a.extendedProps.stage_code || 0));
       if (predChain.length === 0) continue;
 
       const chainIds = new Set(predChain.map(e => String(e.id)));
@@ -2953,10 +3019,14 @@ const ScheduleTest = () => {
 
         let latestEnd = null;
         if (myCode) {
-          const succEv = allEvents.find(e => String(e.extendedProps.predecessor_code) === String(myCode) && !String(e.id).endsWith('-cleaning'));
+          const succEv = allEvents.find(e => isPredecessorPart(e.extendedProps.predecessor_code, myCode, allEvents) && !String(e.id).endsWith('-cleaning'));
           if (succEv) {
             const succId = String(succEv.id);
             latestEnd = updatedTimesById[succId]?.start || new Date(succEv.start);
+            // ĐGSC Online: chỉ cần bắt đầu không muộn hơn ĐGTC
+            if (isOnlinePackEvents(ev, succEv)) {
+              latestEnd = new Date(latestEnd.getTime() + (new Date(ev.end).getTime() - new Date(ev.start).getTime()));
+            }
           }
         }
         if (!latestEnd) latestEnd = new Date(anchor.start);
@@ -3036,7 +3106,7 @@ const ScheduleTest = () => {
       } else {
         const myCode = anchor.extendedProps.code;
         if (!myCode) continue;
-        const succEv = allEvents.find(e => String(e.extendedProps.predecessor_code) === String(myCode) && !String(e.id).endsWith('-cleaning'));
+        const succEv = allEvents.find(e => isPredecessorPart(e.extendedProps.predecessor_code, myCode, allEvents) && !String(e.id).endsWith('-cleaning'));
         if (!succEv) continue;
         if (updatedTimesById[String(succEv.id)]) continue;
         chain = buildSuccChain(String(succEv.id));
@@ -3054,9 +3124,13 @@ const ScheduleTest = () => {
         const predCode = ev.extendedProps.predecessor_code;
         let earliestStart = new Date(); // Mặc định không được xếp trong quá khứ
 
-        if (predCode) {
-          const predEv = allEvents.find(e => String(e.extendedProps.code) === String(predCode) && !String(e.id).endsWith('-cleaning'));
-          if (predEv) {
+        // Công đoạn trước tách song song (PC1, PC2): chờ mọi lần (lấy max qua từng lần)
+        for (const predEv of predecessorEvents(predCode, allEvents)) {
+          if (isOnlinePackEvents(predEv, ev)) {
+            // ĐGSC Online → ĐGTC bắt đầu cùng ĐGSC
+            const predStart = updatedTimesById[String(predEv.id)]?.start || new Date(predEv.start);
+            earliestStart = new Date(Math.max(earliestStart.getTime(), predStart.getTime()));
+          } else {
             const predId = String(predEv.id);
             const predEnd = updatedTimesById[predId]?.end || new Date(predEv.end);
             earliestStart = new Date(Math.max(earliestStart.getTime(), predEnd.getTime()));
@@ -3126,13 +3200,13 @@ const ScheduleTest = () => {
         const eventMap = {};
         calendarApi.getEvents().forEach(e => {
           if (e.extendedProps?.code) {
-            eventMap[e.extendedProps.code] = { start: e.start, end: e.end, quarantine_time_limit_hour: e.extendedProps.quarantine_time_limit_hour };
+            eventMap[e.extendedProps.code] = { start: e.start, end: e.end, resourceId: e.getResources?.()[0]?.id, quarantine_time_limit_hour: e.extendedProps.quarantine_time_limit_hour };
           }
         });
         updates.forEach(u => {
           const ev = calendarApi.getEventById(u.id);
           if (ev && ev.extendedProps?.code) {
-            eventMap[ev.extendedProps.code] = { start: u.start, end: u.end, quarantine_time_limit_hour: ev.extendedProps.quarantine_time_limit_hour };
+            eventMap[ev.extendedProps.code] = { start: u.start, end: u.end, resourceId: u.resourceId ?? ev.getResources?.()[0]?.id, quarantine_time_limit_hour: ev.extendedProps.quarantine_time_limit_hour };
           }
         });
 
@@ -3296,13 +3370,13 @@ const ScheduleTest = () => {
         const eventMap = {};
         calendarApi.getEvents().forEach(e => {
           if (e.extendedProps?.code) {
-            eventMap[e.extendedProps.code] = { start: e.start, end: e.end, quarantine_time_limit_hour: e.extendedProps.quarantine_time_limit_hour };
+            eventMap[e.extendedProps.code] = { start: e.start, end: e.end, resourceId: e.getResources?.()[0]?.id, quarantine_time_limit_hour: e.extendedProps.quarantine_time_limit_hour };
           }
         });
         updates.forEach(u => {
           const ev = calendarApi.getEventById(u.id);
           if (ev && ev.extendedProps?.code) {
-            eventMap[ev.extendedProps.code] = { start: u.start, end: u.end, quarantine_time_limit_hour: ev.extendedProps.quarantine_time_limit_hour };
+            eventMap[ev.extendedProps.code] = { start: u.start, end: u.end, resourceId: u.resourceId ?? ev.getResources?.()[0]?.id, quarantine_time_limit_hour: ev.extendedProps.quarantine_time_limit_hour };
           }
         });
 
@@ -4512,6 +4586,7 @@ const ScheduleTest = () => {
 
     const totalBatches = Math.ceil(allChanges.length / BATCH_SIZE);
     let lastData = null;
+    const secondaryWarnings = [];
 
     try {
       for (let i = 0; i < totalBatches; i++) {
@@ -4539,6 +4614,7 @@ const ScheduleTest = () => {
           data = data.replace(/^<!--.*?-->/, '').trim();
           data = JSON.parse(data);
         }
+        secondaryWarnings.push(...(data.secondary_warnings || []));
         lastData = data;
       }
 
@@ -4576,7 +4652,7 @@ const ScheduleTest = () => {
           timer: weighProblems.length ? undefined : 2500,
           showConfirmButton: weighProblems.length > 0,
         });
-      } else {
+      } else if (!showSecondaryWarnings(secondaryWarnings)) {
         Swal.fire({
           icon: 'success',
           title: 'Thành công!',
@@ -4982,6 +5058,7 @@ const ScheduleTest = () => {
             if (data.resources) setResources(data.resources);
             setSumBatchByStage(data.sumBatchByStage);
 
+            if (showSecondaryWarnings(data.secondary_warnings)) return;
             Swal.fire({
               icon: 'success',
               title: 'Thành công',
@@ -6481,7 +6558,7 @@ const ScheduleTest = () => {
         const planId = evt.extendedProps?.plan_id;
         if (!errorEvents.some(e => (planId && e.plan_id === planId) || (e.title === evt.title && moment(e.start).isSame(evt.start)))) {
 
-          const stageMap = { 1: 'Cân', 2: 'Cân', 3: 'Pha Chế', 4: 'Trộn Hoàn Tất', 5: 'Dập Viên / Nang', 6: 'Bao Phim', 7: 'Đóng Gói' };
+          const stageMap = { 1: 'Cân', 2: 'Cân', 3: 'Pha Chế', 4: 'Trộn Hoàn Tất', 5: 'Dập Viên / Nang', 6: 'Bao Phim', 7: 'ĐGSC', 10: 'ĐGTC' };
           const stageName = stageMap[evt.extendedProps?.stage_code] || 'Công đoạn ' + (evt.extendedProps?.stage_code || '');
           const roomName = evt.getResources && evt.getResources().length > 0 ? evt.getResources()[0].title : (evt.extendedProps?.resourceId || 'N/A');
           const fullTitle = `${evt.title} (${stageName} - ${roomName})`;
@@ -6620,14 +6697,39 @@ const ScheduleTest = () => {
       return;
     }
 
+    // 🔹 4. Cảnh báo không chặn submit (thiếu lịch CĐ liền trước, lịch cách hôm nay quá xa): liệt kê để người dùng xem lại
+    const submitWarnings = validateResult.warnings || [];
+    const warningHtml = submitWarnings.length
+      ? `<div style="text-align:left;background:#f0fdfa;border:1px solid #5eead4;border-radius:6px;padding:10px 12px;margin-top:8px;">
+           <b style="color:#0f766e;">🧩 ${submitWarnings.length} lịch cần xem lại trước khi submit (không chặn):</b>
+           <div style="max-height:260px;overflow-y:auto;margin-top:8px;">
+             <table style="width:100%;border-collapse:collapse;font-size:12.5px;">
+               <thead style="position:sticky;top:0;background:#f8fafc;"><tr>
+                 <th style="padding:6px;text-align:left;border-bottom:1px solid #e2e8f0;">Lô</th>
+                 <th style="padding:6px;text-align:left;border-bottom:1px solid #e2e8f0;">Công đoạn - Phòng</th>
+                 <th style="padding:6px;text-align:center;border-bottom:1px solid #e2e8f0;">Bắt đầu</th>
+                 <th style="padding:6px;text-align:left;border-bottom:1px solid #e2e8f0;">Vấn đề & cách xử lý</th>
+               </tr></thead>
+               <tbody>${submitWarnings.map(w => `<tr>
+                 <td style="padding:6px;border-bottom:1px solid #f1f5f9;">${w.title}</td>
+                 <td style="padding:6px;border-bottom:1px solid #f1f5f9;">${w.stage} - ${w.room}</td>
+                 <td style="padding:6px;border-bottom:1px solid #f1f5f9;text-align:center;">${moment(w.start).format('HH:mm DD/MM/YYYY')}</td>
+                 <td style="padding:6px;border-bottom:1px solid #f1f5f9;color:#0f766e;">${String(w.reason || '').replace(/\n/g, '<br/>')}</td>
+               </tr>`).join('')}</tbody>
+             </table>
+           </div>
+         </div>`
+      : '';
+
     Swal.fire({
       title: weighOnly ? 'Bạn muốn submit lịch cân đã sắp?' : 'Bạn muốn submit toàn bộ lịch đã sắp?',
-      html: checkFailures.length
+      html: (checkFailures.length
         ? `<div style="background:#fffbeb;border:1px solid #fcd34d;border-radius:6px;padding:10px 12px;color:#92400e;font-size:.9rem;text-align:left;">
              <b>⚠️ Không chạy được: ${checkFailures.join(', ')}.</b><br/>
              Lịch chưa được kiểm tra đầy đủ. Báo IT trước khi submit.
            </div>`
-        : undefined,
+        : '') + warningHtml || undefined,
+      width: submitWarnings.length ? '80%' : undefined,
       icon: 'warning',
       showCancelButton: true,
       confirmButtonText: 'Submit',

@@ -839,7 +839,7 @@
                 <!-- Items will be loaded here -->
             </div>
             <div class="p-3 text-center border-top">
-                <a href="#" style="color: #666; font-size: 13px;">Xem thêm thông báo cũ hơn</a>
+                <a href="#" id="notif-load-more" style="color: #666; font-size: 13px;">Xem thêm thông báo cũ hơn</a>
             </div>
         </div>
 
@@ -1029,8 +1029,16 @@
                 toggleDrawer($('#notification-drawer').hasClass('open') ? false : true);
             });
 
+            // Chuông bên phải = lịch sử thông báo; "Xem thêm" mở thêm 20 dòng cũ hơn.
+            let notifHistoryLimit = 20;
+
             function loadNotifications() {
-                $.get("{{ route('notifications.list') }}", function(data) {
+                $.get("{{ route('notifications.list') }}", {
+                    limit: notifHistoryLimit
+                }, function(data) {
+                    $('#notif-load-more').toggle(data.length >= notifHistoryLimit);
+                    // Trang Home (bảng thẻ thông báo) nghe sự kiện này để làm mới cùng lúc
+                    $(document).trigger('pms:notifications-loaded', [data]);
                     let unreadCount = data.filter(n => n.is_read == 0).length;
                     let unreadMentions = data.filter(n => n.is_read == 0 && n.activity_type === 'Nhắc tên');
                     let unreadReminders = data.filter(n => n.is_read == 0 && n.activity_type ===
@@ -1184,6 +1192,14 @@
             window.markNotificationRead = function(id, targetUrl) {
                 handleNotifClick(id, targetUrl, '');
             };
+
+            window.pmsLoadNotifications = loadNotifications;
+
+            $('#notif-load-more').on('click', function(e) {
+                e.preventDefault();
+                notifHistoryLimit = Math.min(500, notifHistoryLimit + 20);
+                loadNotifications();
+            });
 
             loadNotifications();
             setInterval(loadNotifications, 60000);

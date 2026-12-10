@@ -118,7 +118,9 @@
     <li><b>Không chồng lịch:</b> tránh mọi lịch chưa hoàn thành trên phòng cân (kể cả BT-HC-TI và lô đang giữ phòng) và
         các khối nháp đang có trên lịch. Giờ bắt đầu làm tròn lên bước 15 phút.</li>
     <li><b>Cân NL nhiều lần:</b> mỗi lần cân là một khối riêng theo <b>định mức của lần cân đó</b>; chỉ cân chung các lô
-        cùng lần cân (lần 1 với lần 1, lần 2 với lần 2), cả khi bấm Ghép cân chung.</li>
+        cùng lần cân (lần 1 với lần 1, lần 2 với lần 2), cả khi bấm Ghép cân chung. Gợi ý lịch cân <b>chưa</b> ép lần 2 cùng
+        phòng phải liền ngay lần 1 như bước CNL của sắp lịch tự động: nếu cần liền nhau, kéo khối nháp lần 2 sát sau lần 1
+        trước khi lưu.</li>
     <li><b>Cân chung:</b> lô cùng chiến dịch, cùng BTP, cùng loại cân được cân chung một khối, tối đa <b>Số lô tối đa</b>
         của định mức phòng; dư thì tách khối mới. Lô cần dùng muộn tới mức khối phải chờ qua giờ bắt đầu công đoạn sau của
         lô đầu (theo mốc 3 ngày) cũng được tách sang khối mới. Muốn tự quyết lô nào cân chung: dùng <b>Ghép cân chung</b>. Thời gian khối = thời gian chuẩn bị + thời gian sản xuất ×

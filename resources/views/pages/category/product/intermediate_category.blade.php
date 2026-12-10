@@ -185,6 +185,10 @@
                       </td>              
                              
                       <td class="text-center align-middle">
+                        @if ((int) ($data->approved ?? 1) !== 1)
+                          {{-- BTP mới tạo / vừa sửa chưa được Scheduler phân xưởng Chấp nhận (IntermediateApproval) --}}
+                          <span class="badge badge-warning" title="Danh mục BTP chưa được Scheduler phân xưởng Chấp nhận">Chờ chấp nhận</span>
+                        @else
                           <button type="button" class="btn btn-success btn-plus"
 
                               data-intermediate_code="{{ $data->intermediate_code }}"
@@ -200,6 +204,7 @@
                               >
                               <i class="fas fa-plus"></i>
                           </button>
+                        @endif
                       </td>
                       <td style="display:none;">{{ $data->IsHypothesis }}</td>
                     </tr>

@@ -363,7 +363,8 @@ export function useWeighAssist({ calendarRef, events, resources, authorization, 
     return drafts.filter((d) => !exclude.has(d.base)).map((d) => {
       const main = byId.get(`${d.base}-main`);
       const clean = byId.get(`${d.base}-cleaning`);
-      return { ids: d.block.lots.map((l) => l.id), room_id: Number(main.resourceId), start: sqlTime(main.start), end_clearning: sqlTime(clean?.end ?? main.end) };
+      // end: Cân NL nhiều lần - lần sau cùng phòng xếp liền sau khối nháp này (WeighingAssistService::previousPartOf)
+      return { ids: d.block.lots.map((l) => l.id), room_id: Number(main.resourceId), start: sqlTime(main.start), end: sqlTime(main.end), end_clearning: sqlTime(clean?.end ?? main.end) };
     });
   }, [drafts, placed]);
 

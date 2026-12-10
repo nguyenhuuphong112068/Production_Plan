@@ -47,8 +47,10 @@ Route::prefix('/materData')
                 Route::get('','index')->name('list');
                 Route::post('store','store')->name('store');
                 Route::post('update', 'update')->name('update');
-                Route::post('deActive','deActive')->name('deActive');          
+                Route::post('deActive','deActive')->name('deActive');
             Route::get('history', 'history')->name('history');
+                // Liên kết ĐGSC → ĐGTC (09/12/2026)
+                Route::post('packagingLinks', 'packagingLinks')->name('packagingLinks');
           
         });
 

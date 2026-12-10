@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages\Plan;
 
+use App\Support\IntermediateApproval;
 use App\Http\Controllers\Controller;
 use App\Models\PublicationTrackingDetail;
 use App\Models\PublicationTrackingPeriod;
@@ -584,7 +585,8 @@ class ProductionPlanController extends Controller
                                 'product_name.name',
                                 'market.name as market',
                                 'specification.name as specification',
-                                'intermediate_category.id as intermediate_caterogy_id'
+                                'intermediate_category.id as intermediate_caterogy_id',
+                                'intermediate_category.approved as intermediate_approved'
                         )
                         ->leftJoin('intermediate_category', 'finished_product_category.intermediate_code', '=', 'intermediate_category.intermediate_code')
                         ->leftJoin('product_name', 'finished_product_category.product_name_id', '=', 'product_name.id')
@@ -734,7 +736,8 @@ class ProductionPlanController extends Controller
                                 'product_name.name',
                                 'market.name as market',
                                 'specification.name as specification',
-                                'intermediate_category.id as intermediate_caterogy_id'
+                                'intermediate_category.id as intermediate_caterogy_id',
+                                'intermediate_category.approved as intermediate_approved'
                         )
                         ->leftJoin('intermediate_category', 'finished_product_category.intermediate_code', 'intermediate_category.intermediate_code')
                         ->leftJoin('product_name', 'finished_product_category.product_name_id', 'product_name.id')
@@ -847,6 +850,16 @@ class ProductionPlanController extends Controller
                         if ($validator->fails()) {
                                 return redirect()->back()
                                         ->withErrors($validator, 'createErrors')
+                                        ->withInput();
+                        }
+
+                        // BTP chưa được Scheduler phân xưởng Chấp nhận thì chưa thêm lô được (App\Support\IntermediateApproval)
+                        $pendingBtp = IntermediateApproval::pendingCodes(
+                                DB::table('finished_product_category')->where('id', $request->product_caterogy_id)->pluck('intermediate_code')
+                        );
+                        if (!empty($pendingBtp)) {
+                                return redirect()->back()
+                                        ->with('error', 'Danh mục BTP ' . implode(', ', $pendingBtp) . ' chưa được Scheduler phân xưởng Chấp nhận, chưa thêm lô được.')
                                         ->withInput();
                         }
 
@@ -2052,6 +2065,20 @@ class ProductionPlanController extends Controller
                         return redirect()->route('pages.plan.production.list');
                 }
 
+                // Kế hoạch có lô của BTP chưa được Scheduler phân xưởng Chấp nhận thì chưa Gửi được (App\Support\IntermediateApproval)
+                $pendingBtp = IntermediateApproval::pendingCodes(
+                        DB::table('plan_master')
+                                ->join('finished_product_category as fpc', 'plan_master.product_caterogy_id', '=', 'fpc.id')
+                                ->where('plan_master.plan_list_id', $request->plan_list_id)
+                                ->where('plan_master.active', 1)
+                                ->where('plan_master.cancel', 0)
+                                ->pluck('fpc.intermediate_code')
+                );
+                if (!empty($pendingBtp)) {
+                        return redirect()->back()->with('error', 'Chưa Gửi được: danh mục BTP ' . implode(', ', $pendingBtp)
+                                . ' chưa được Scheduler phân xưởng Chấp nhận.');
+                }
+
                 // Phần 1: Các plan không chỉ đóng gói (only_parkaging = 0)
                 $plans_main = DB::table('plan_master')
                         ->join('plan_list as pl', 'plan_master.plan_list_id', '=', 'pl.id')
@@ -2078,6 +2105,8 @@ class ProductionPlanController extends Controller
                                 'intermediate_category.weight_1_names',
                                 'intermediate_category.prepering_names',
                                 'intermediate_category.blending_names',
+                                'intermediate_category.prepering_parallel',
+                                'intermediate_category.blending_parallel',
                                 'intermediate_category.weight_2',
                                 'intermediate_category.prepering',
                                 'intermediate_category.blending',
@@ -2211,9 +2240,11 @@ class ProductionPlanController extends Controller
                                 $subIdx = $stageItem['sub_index'];
                                 $stageCode = $stageItem['stage_code'];
 
-                                // Công đoạn tách nhiều lần (WeighSplit): THT nối tiếp → lần k (k>1) chờ lần k-1 cùng công đoạn
+                                // Công đoạn tách nhiều lần (WeighSplit): PC / THT khai "Nối tiếp" ở danh mục BTP (10/12/2026, mặc định
+                                // song song) → lần k (k>1) chờ lần k-1 cùng công đoạn; Cân NL luôn song song
                                 $sameStageItems = collect($stageList)->where('stage_code', $stageCode);
-                                $isSequentialPart = in_array($stageCode, WeighSplit::SEQUENTIAL) && $sameStageItems->count() > 1;
+                                $isSequentialPart = WeighSplit::isSplitStage($stageCode) && ! WeighSplit::isParallel($plan, $stageCode)
+                                        && $sameStageItems->count() > 1;
 
                                 // ✅ set prevCode
                                 if ($stageCode == 2) {
@@ -2228,8 +2259,8 @@ class ProductionPlanController extends Controller
                                         if ($prevStageCandidates->isNotEmpty()) {
                                                 $maxPrevStageCode = $prevStageCandidates->max('stage_code');
                                                 $prevStageItems = $prevStageCandidates->where('stage_code', $maxPrevStageCode);
-                                                // Công đoạn trước tách nhiều lần: trỏ lần CUỐI (THT nối tiếp: THT cuối; PC song song:
-                                                // lõi sắp lịch lấy giờ xong muộn nhất của mọi lần PC – SchedualController::predecessorReadyEnd)
+                                                // Công đoạn trước tách nhiều lần: trỏ lần CUỐI (nối tiếp: lần cuối; song song: lõi sắp lịch lấy
+                                                // giờ xong muộn nhất của mọi lần cùng nextcessor – SchedualController::predecessorGroup)
                                                 $prevItem = WeighSplit::isSplitStage($maxPrevStageCode) && $prevStageItems->count() > 1
                                                         ? $prevStageItems->last()
                                                         : ($prevStageItems->firstWhere('sub_index', $subIdx) ?? $prevStageItems->last());
@@ -2262,14 +2293,14 @@ class ProductionPlanController extends Controller
                                         if ($nextStageCandidates->isNotEmpty()) {
                                                 $minNextStageCode = $nextStageCandidates->min('stage_code');
                                                 $nextStageItems = $nextStageCandidates->where('stage_code', $minNextStageCode);
-                                                // Công đoạn tách nhiều lần (user 08/12/2026): mọi lần Cân / PC (song song) và lần
-                                                // THT cuối đều phục vụ lần ĐẦU của công đoạn sau – công đoạn sau chờ xong tất cả
+                                                // Công đoạn tách nhiều lần (user 08/12/2026): mọi lần song song và lần cuối của nhóm
+                                                // nối tiếp đều phục vụ lần ĐẦU của công đoạn sau – công đoạn sau chờ xong tất cả
                                                 $nextItem = WeighSplit::isSplitStage($stageCode)
                                                         ? $nextStageItems->firstWhere('sub_index', 1) ?? $nextStageItems->first()
                                                         : ($nextStageItems->firstWhere('sub_index', $subIdx) ?? $nextStageItems->last());
                                                 $nextCode = $nextItem['code'] ?? null;
                                         }
-                                        // THT nối tiếp: lần k (chưa phải lần cuối) → lần k+1
+                                        // Nối tiếp: lần k (chưa phải lần cuối) → lần k+1
                                         if ($isSequentialPart && $subIdx < $sameStageItems->count()) {
                                                 $nextCode = $sameStageItems->firstWhere('sub_index', $subIdx + 1)['code'] ?? $nextCode;
                                         }

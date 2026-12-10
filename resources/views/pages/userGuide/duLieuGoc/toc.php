@@ -43,7 +43,7 @@ return [
         ['id' => 'phong-san-xuat', 'file' => 'room', 'title' => 'Phòng Sản Xuất', 'icon' => 'fas fa-door-open',
             'path' => 'Dữ Liệu Gốc › Phòng Sản Xuất', 'route' => 'pages.materData.room.list', 'chips' => [$byWs],
             'sources' => [$mc . 'RoomController.php', $mv . 'room'],
-            'keywords' => 'ma phong thiet bi chinh cong suat cong doan to quan ly may ep vi'],
+            'keywords' => 'ma phong thiet bi chinh cong suat cong doan to quan ly may ep vi lien ket dgsc dgtc khu vuc dong goi thu cap'],
         ['id' => 'lien-ket-phong', 'file' => 'roomLinks', 'title' => 'Liên Kết Phòng', 'icon' => 'fas fa-link',
             'path' => 'Dữ Liệu Gốc › Liên kết Phòng', 'route' => 'pages.materData.room_links.list', 'chips' => [$byWs],
             'sources' => [$mc . 'RoomLinkController.php', $mv . 'room_links'],

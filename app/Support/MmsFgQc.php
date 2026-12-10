@@ -307,8 +307,7 @@ class MmsFgQc
      * Các phiếu xuất kho thành phẩm đã duyệt (fgisureg.apsts = 1) của những phiếu nhập kho
      * cho trước, khoá theo số phiếu nhập kho (GRN).
      *
-     * Xuất kho nối về lô qua fgisuregitem.FGGRNNO -> FGGRN.GRNNO (cùng cách
-     * AnnualPlanController tính tồn kho). Cố ý tra theo danh sách GRN thay vì theo khoảng
+     * Xuất kho nối về lô qua fgisuregitem.FGGRNNO -> FGGRN.GRNNO. Cố ý tra theo danh sách GRN thay vì theo khoảng
      * ngày xuất: quét fgisuregitem theo issuedate chạy hơn 2 phút, còn lọc theo
      * FGGRNNO cho 300 phiếu nhập chỉ mất ~0,4 giây.
      *

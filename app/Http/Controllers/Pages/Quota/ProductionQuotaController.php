@@ -7,6 +7,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use App\Http\Controllers\Pages\Schedual\SchedualController;
+use App\Services\SecondaryPackagingQuotaService;
+use App\Support\Stage;
 use App\Support\WeighSplit;
 
 
@@ -121,7 +123,9 @@ class ProductionQuotaController extends Controller
                                 ->leftJoin('room', 'quota.room_id', '=', 'room.id')
                                 ->orderBy('quota.id', 'desc')
                                 ->get();
-                } elseif ($stage_code == 7) {
+                } elseif (Stage::isPackaging($stage_code)) {
+                        // Đóng gói theo mã TP: ĐGSC (7) chỉ mã tick ĐGSC, ĐGTC (10) chỉ mã tick ĐGTC
+                        $packFlag = $stage_code == Stage::SECONDARY_PACKAGING ? 'secondary_parkaging' : 'primary_parkaging';
                         $category = "finished_product_category";
                         $joinField = "finished_product_code";
 
@@ -159,6 +163,7 @@ class ProductionQuotaController extends Controller
                                 ->leftJoin('room', 'quota.room_id', '=', 'room.id')
                                 ->where("{$category}.active", true)
                                 ->where("{$category}.deparment_code", $production)
+                                ->where("{$category}.{$packFlag}", 1)
                                 // Lọc chỉ lấy 1 dòng duy nhất cho mỗi mã sản phẩm để tránh nhân dòng khi bảng danh mục bị trùng
                                 ->whereIn("{$category}.id", function ($q) use ($category, $joinField, $production) {
                                         $q->select(DB::raw("MIN(id)"))
@@ -301,6 +306,12 @@ class ProductionQuotaController extends Controller
                 }
 
                 DB::table('quota')->insert($dataToInsert);
+
+                // Định mức ĐGSC mới → tự tạo định mức ĐGTC (độc lập) ở các khu ĐGTC liên kết với phòng đó (nếu chưa có)
+                if ((int) $request->stage_code === Stage::PRIMARY_PACKAGING) {
+                        $newIds = DB::table('quota')->whereIn('process_code', array_column($dataToInsert, 'process_code'))->pluck('id')->all();
+                        app(SecondaryPackagingQuotaService::class)->cloneFromPrimary(session('user')['production_code'], $newIds);
+                }
                 if (!isset($request->quotaView)) {
                         $SchedualController = new SchedualController();
                         return response()->json([
@@ -369,7 +380,7 @@ class ProductionQuotaController extends Controller
                         return response()->json(['success' => false, 'message' => 'Không tìm thấy định mức']);
                 }
 
-                if ($quota->stage_code == 7) {
+                if (Stage::isPackaging($quota->stage_code)) {
                         $quota_count = DB::table('quota')->where('finished_product_code', $quota->finished_product_code)->where('stage_code', $quota->stage_code)->where('active', 1)->count();
                 } else {
                         $quota_count = DB::table('quota')->where('intermediate_code', $quota->intermediate_code)->where('stage_code', $quota->stage_code)->where('weigh_index', $quota->weigh_index ?? 1)->where('active', 1)->count();
@@ -408,7 +419,8 @@ class ProductionQuotaController extends Controller
                         ->when($request->stage_code == 3 || $request->stage_code == 4, function ($query) use ($request) {
                                 $query->update(['tank' => $request->checked == "false" ? 0 : 1]);
                         })
-                        ->when($request->stage_code == 5, function ($query) use ($request) {
+                        // Khử ẩm EV: cột hiện ở trang Đóng gói (ĐGSC, ĐGTC); giữ nhánh 5 cũ
+                        ->when($request->stage_code == 5 || Stage::isPackaging($request->stage_code), function ($query) use ($request) {
                                 $query->update(['keep_dry' => $request->checked == "false" ? 0 : 1]);
                         });
 

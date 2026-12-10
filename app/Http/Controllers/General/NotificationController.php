@@ -75,11 +75,35 @@ class NotificationController extends Controller
     /**
      * Lấy danh sách thông báo của người dùng hiện tại (cho giao diện chuông)
      */
-    public function list()
+    public function list(Request $request)
     {
         $userId = session('user')['userId'];
 
-        $notifications = DB::table('notification_recipients as nr')
+        // ?unread=1: bảng thẻ thông báo ở trang Home — chỉ thông báo chưa đọc
+        // (tối đa 200 thẻ) + tổng số chưa đọc thật, không bị giới hạn 20 như chuông.
+        if ($request->boolean('unread')) {
+            $base = $this->baseQuery($userId)->where('nr.is_read', 0);
+            $total = (clone $base)->count();
+            $items = $base->orderBy('n.created_at', 'desc')->orderBy('n.id', 'desc')->limit(200)->get();
+
+            return response()->json(['total' => $total, 'items' => $items]);
+        }
+
+        // Lịch sử (chuông bên phải): mặc định 20 dòng; "Xem thêm thông báo cũ hơn"
+        // tăng ?limit= thêm 20 mỗi lần (tối đa 500) để lần làm mới 60 giây giữ nguyên số dòng đã mở.
+        $limit = min(500, max(20, (int) $request->query('limit', 20)));
+        $notifications = $this->baseQuery($userId)
+            ->orderBy('n.created_at', 'desc')
+            ->orderBy('n.id', 'desc')
+            ->limit($limit)
+            ->get();
+
+        return response()->json($notifications);
+    }
+
+    private function baseQuery($userId)
+    {
+        return DB::table('notification_recipients as nr')
             ->join('notifications as n', 'nr.notification_id', '=', 'n.id')
             ->leftJoin('user_management as u', 'n.sender_id', '=', 'u.id')
             ->where('nr.user_id', $userId)
@@ -88,12 +112,27 @@ class NotificationController extends Controller
                 DB::raw('COALESCE(u.fullName, "Hệ thống PMS") as sender_name'),
                 'nr.is_read',
                 'nr.read_at'
-            )
-            ->orderBy('n.created_at', 'desc')
-            ->limit(20)
-            ->get();
+            );
+    }
 
-        return response()->json($notifications);
+    /**
+     * Đánh dấu nhiều thông báo đã đọc (nút "Đã xem tất cả" trên bảng thẻ ở Home).
+     * notification_ids rỗng = mọi thông báo chưa đọc của người dùng.
+     */
+    public function markAllAsRead(Request $request)
+    {
+        $userId = session('user')['userId'];
+        $ids = array_filter(array_map('intval', (array) $request->input('notification_ids', [])));
+
+        $q = DB::table('notification_recipients')
+            ->where('user_id', $userId)
+            ->where('is_read', 0);
+        if (!empty($ids)) {
+            $q->whereIn('notification_id', $ids);
+        }
+        $count = $q->update(['is_read' => 1, 'read_at' => now()]);
+
+        return response()->json(['success' => true, 'count' => $count]);
     }
 
     /**

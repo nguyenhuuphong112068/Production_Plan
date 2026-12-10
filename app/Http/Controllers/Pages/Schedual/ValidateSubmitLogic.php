@@ -172,8 +172,15 @@ trait ValidateSubmitLogic
         $errorColors = [
             '#920000ff' => 'Cảnh Báo Ngày Đáp Ứng NL/BB',
             '#e54a4aff' => 'Không Đáp Ứng Ngày Cần Hàng Theo Kế Hoạch',
-            '#4d4b4bff' => 'Lỗi Cân Nguyên Liệu',
+            '#4d4b4bff' => 'Sai Trình Tự Công Đoạn',
         ];
+
+        // Cảnh báo không chặn submit nhưng phải hỏi lại người dùng trước khi submit
+        $warningColors = [
+            '#0f766eff' => 'Thiếu Lịch Công Đoạn Liền Trước',
+        ];
+        $warnings = [];
+        $farLimit = now()->addDays(self::FAR_SCHEDULE_DAYS)->format('Y-m-d H:i:s');
 
         // colorEvent() tra công đoạn 7 / predecessor / successor bằng firstWhere() trên tập truyền
         // vào, nên phải gom nhóm theo lô như getEvents. Để chung cả tập thì hạn KCS của lô này sẽ
@@ -214,16 +221,32 @@ trait ValidateSubmitLogic
                 if ($matchedColors) {
                     $errors[] = [
                         'plan_id' => $plan->id,
-                        'title' => $plan->title,
+                        // Ghi kèm công đoạn + phòng: cùng 1 lô có nhiều công đoạn, thiếu thì không biết lỗi ở khối nào
+                        'title' => $plan->title . ' (' . $this->stageLabel($plan) . ' - ' . $this->roomLabel($room_code, $plan->resourceId) . ')',
                         'start' => $plan->start,
                         'backgroundColor' => $matchedColors[0],
                         'colors' => $matchedColors,
                         'reason' => $subtitle ?: implode(' | ', array_map(fn($c) => $errorColors[$c], $matchedColors))
                     ];
+                    continue;
+                }
+
+                // Thiếu lịch CĐ liền trước / lịch cách hôm nay quá xa (thường do nhầm năm): không chặn, chỉ hỏi lại
+                $matchedWarnings = array_values(array_unique(array_filter($allColors, fn($c) => isset($warningColors[$c]))));
+                if ($matchedWarnings || $plan->start > $farLimit) {
+                    $warnings[] = [
+                        'plan_id' => $plan->id,
+                        'title' => $plan->title,
+                        'stage' => $this->stageLabel($plan),
+                        'room' => $this->roomLabel($room_code, $plan->resourceId),
+                        'start' => $plan->start,
+                        'colors' => $matchedWarnings,
+                        'reason' => $subtitle,
+                    ];
                 }
             }
         }
 
-        return response()->json(['errors' => $errors]);
+        return response()->json(['errors' => $errors, 'warnings' => $warnings]);
     }
 }

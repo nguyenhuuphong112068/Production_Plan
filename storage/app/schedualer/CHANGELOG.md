@@ -2,6 +2,40 @@
 
 Mục mới nhất ở trên cùng.
 
+## v1.8 – 10/12/2026
+
+Thư mục: `nguyen-ly/v1.8_2026-12-10/` (`.md`, `.docx`, `.pdf`)
+
+**ĐGTC Online xếp cùng giờ ĐGSC khi xếp tay; ĐGTC Offline do người lập lịch sắp riêng** (user 10/12/2026):
+
+- 1.1 Dữ liệu đầu vào: dòng hình thức Online / Offline đổi tác dụng: Online chạy cùng giờ ĐGSC, Offline sắp riêng.
+- 1.4 khung **ĐGSC → ĐGTC**: thêm ý xếp tay / dời ĐGSC phòng Online thì ĐGTC cùng giờ bắt đầu và kết thúc, chọn khu đang ở rồi khu trống, mọi khu bận vẫn xếp cùng giờ và báo trùng; Offline: sắp lịch tự động KHÔNG xếp ĐGTC, xếp tay ĐGSC không kéo ĐGTC theo.
+- Bản Word v1.7 không có chỗ nào người dùng sửa tay khác file `.md` (cùng giờ tạo).
+
+## v1.7 – 10/12/2026
+
+Thư mục: `nguyen-ly/v1.7_2026-12-10/` (`.md`, `.docx`, `.pdf`)
+
+**Pha chế / Trộn hoàn tất 2 lần: chọn Song song hoặc Nối tiếp theo từng BTP; cân nhiều lần cùng phòng thì cân liền nhau; khu ĐGTC có Nhận / Trả phòng:**
+
+- 1.1 Dữ liệu đầu vào: dòng Số lần Pha chế / Trộn hoàn tất thêm **cách chạy hai lần: Song song (mặc định) hoặc Nối tiếp**, khai ở Danh mục BTP.
+- 1.4 khung **Lô khai Pha chế / Trộn hoàn tất 2 lần** viết lại: Song song (hai lần chạy cùng lúc được, công đoạn kế tiếp chờ lần xong muộn nhất) / Nối tiếp (lần 2 chờ lần 1, không áp thời gian chờ giữa hai lần); THT luôn chờ mọi lần PC, ĐH luôn chờ mọi lần THT; phòng THT gắn cố định theo phòng PC thì hai lần THT vẫn chạy lần lượt; **cân nhiều lần**: cùng phòng cân liền nhau (giữa hai lần chỉ vệ sinh cấp I), khác phòng cân cùng lúc được; đổi cách chạy áp cho lô đã gửi chưa chạy, không tự xếp lại; xoá lần 1 xoá luôn lần 2 và công đoạn sau.
+- 1.4 khung **ĐGSC → ĐGTC**: thêm khu ĐGTC Nhận / Trả phòng như phòng sản xuất khác (bận tới giờ dự kiến kết thúc, lịch tự dịch theo giờ nhận / trả thực tế).
+- Thay v1.5: "PC1, PC2 chạy song song; THT1 → THT2 nối tiếp" cố định theo công đoạn → nay theo khai báo, mặc định cả hai Song song.
+- Bản Word v1.6 không có chỗ nào người dùng sửa tay khác file `.md` (cùng giờ tạo).
+
+## v1.6 – 10/12/2026
+
+Thư mục: `nguyen-ly/v1.6_2026-12-10/` (`.md`, `.docx`, `.pdf`)
+
+**Đóng gói tách 2 bước: Đóng gói sơ cấp (ĐGSC) → Đóng gói thứ cấp (ĐGTC)**, mỗi phòng ĐGSC khai hình thức chuyển sang ĐGTC ở Dữ Liệu Gốc > Phòng Sản Xuất (nút liên kết):
+
+- Thuật ngữ: thêm ĐGSC / ĐGTC.
+- 1.1 Dữ liệu đầu vào: thêm dòng **Khu ĐGTC nhận hàng từ mỗi phòng ĐGSC và hình thức Online / Offline**.
+- 1.4 thêm khung **ĐGSC → ĐGTC**: ĐGTC chỉ xếp vào khu liên kết; Online (mặc định) chạy song song, ĐGTC bắt đầu cùng ĐGSC (chiến dịch: từng lô cùng lô ĐGSC tương ứng); Offline chờ ĐGSC xong; không áp thời gian chờ giữa hai bước; sản phẩm chỉ ĐGTC xếp như công đoạn thường; xếp tay cũng theo quy tắc này, lịch báo lỗi khi vi phạm.
+- Sơ đồ dòng chảy và Phần 2 (Kiểm soát tồn BTP) không đổi: nhóm Chờ Đóng gói đo theo ĐGSC.
+- Bản Word v1.5 không có chỗ nào người dùng sửa tay khác file `.md` (cùng giờ tạo).
+
 ## v1.5 – 08/12/2026
 
 Thư mục: `nguyen-ly/v1.5_2026-12-08/` (`.md`, `.docx`, `.pdf`)

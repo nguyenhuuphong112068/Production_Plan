@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Http\Controllers\Pages\AuditTrail\AuditTrialController;
+use App\Support\Stage;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +27,8 @@ use Illuminate\Support\Facades\Log;
  * - Lịch stage_code 8 chọn theo phòng ban: EN nhận lịch BT/TI, QA nhận lịch HC, phòng ban khác chỉ nhận lô sản xuất.
  * - Bảng room_execution_log / room_execution_batch của bản cũ đã bỏ (26/11/2026).
  * - Sản lượng, KT sản xuất, vệ sinh vẫn xác nhận ở trang Xác nhận hoàn thành.
+ * - Khu Đóng Gói Thứ Cấp (stage_code 10, từ 10/12/2026) Nhận / Trả phòng như phòng sản xuất (ROOM_STAGES); ĐGTC Online
+ *   chạy song song ĐGSC nên khu ĐGTC nhận lô độc lập với phòng ĐGSC.
  */
 class RoomOccupancyService
 {
@@ -50,6 +53,9 @@ class RoomOccupancyService
     ];
 
     const DISPLAY_ORDER = [self::BUSY, self::CLEANING, self::CLEAN_WAIT, self::READY];
+
+    /** Công đoạn của phòng có Nhận / Trả phòng: 1 → 7 và khu ĐGTC (10, user chọn 10/12/2026) */
+    const ROOM_STAGES = [1, 2, 3, 4, 5, 6, 7, Stage::SECONDARY_PACKAGING];
 
     const MAINTENANCE_STAGE = 8;
 
@@ -100,7 +106,8 @@ class RoomOccupancyService
         4 => ['label' => 'Trộn Hoàn Tất', 'icon' => 'fa-blender', 'grad' => 'g-purple'],
         5 => ['label' => 'Định Hình', 'icon' => 'fa-capsules', 'grad' => 'g-orange'],
         6 => ['label' => 'Bao Phim', 'icon' => 'fa-circle-notch', 'grad' => 'g-rose'],
-        7 => ['label' => 'Đóng Gói', 'icon' => 'fa-box-open', 'grad' => 'g-slate'],
+        7 => ['label' => 'Đóng Gói Sơ Cấp', 'icon' => 'fa-box-open', 'grad' => 'g-slate'],
+        Stage::SECONDARY_PACKAGING => ['label' => 'Đóng Gói Thứ Cấp', 'icon' => 'fa-boxes', 'grad' => 'g-slate'],
     ];
 
     // Bắt đầu áp dụng Nhận/Trả phòng: lô có actual_start trước mốc này (xác nhận ✓ ở trang cũ mà chưa ✓✓) không giữ phòng,
@@ -205,14 +212,14 @@ class RoomOccupancyService
     }
 
     /**
-     * Phòng sản xuất (công đoạn 1-7). Phòng chỉ dùng cho bảo trì (room.only_maintenance, "Khu Vực Không Sắp Lịch Sản Xuất")
+     * Phòng sản xuất (công đoạn 1-7 và khu ĐGTC 10 - ROOM_STAGES). Phòng chỉ dùng cho bảo trì (room.only_maintenance, "Khu Vực Không Sắp Lịch Sản Xuất")
      * không Nhận / Trả phòng (user quy định 12/10/2026).
      */
     private function roomQuery()
     {
         return DB::table('room')
             ->where('active', 1)
-            ->whereBetween('stage_code', [1, 7])
+            ->whereIn('stage_code', self::ROOM_STAGES)
             ->where('only_maintenance', 0)
             ->orderBy('stage_code')
             ->orderBy('order_by')
@@ -670,8 +677,8 @@ class RoomOccupancyService
         return $key !== null && $key === self::overlapNameKey($b->product_name ?? null);
     }
 
-    // Công đoạn được nhận thêm lô chia thị trường (cùng plan_master.main_parkaging_id) khi phòng đang Bận
-    const SPLIT_STAGE = 7;
+    // Công đoạn được nhận thêm lô chia thị trường (cùng plan_master.main_parkaging_id) khi phòng đang Bận: ĐGSC, ĐGTC
+    const SPLIT_STAGES = Stage::PACKAGING;
 
     /**
      * Đóng gói lô chia thị trường (27/11/2026): phòng Đóng Gói đang Bận chỉ với lô sản xuất cùng 1 nhóm chia
@@ -679,7 +686,7 @@ class RoomOccupancyService
      */
     private static function splitGroup(object $room, int $state, Collection $plans): ?int
     {
-        if ($state !== self::BUSY || (int) $room->stage_code !== self::SPLIT_STAGE || $plans->isEmpty()
+        if ($state !== self::BUSY || !in_array((int) $room->stage_code, self::SPLIT_STAGES, true) || $plans->isEmpty()
             || $plans->contains(fn($p) => $p->not_lot || !$p->pack_group)) {
             return null;
         }
@@ -788,7 +795,7 @@ class RoomOccupancyService
             // thiếu thì cỡ lô gốc × percent_parkaging như các báo cáo.
             $row->theory = (float) $row->Theoretical_yields;
             $percent = (float) ($row->percent_parkaging ?? 1);
-            if ((int) $row->stage_code === self::SPLIT_STAGE && $percent > 0 && $percent < 1) {
+            if (in_array((int) $row->stage_code, self::SPLIT_STAGES, true) && $percent > 0 && $percent < 1) {
                 $row->theory = (float) $row->number_parkaging > 0
                     ? (float) $row->number_parkaging
                     : $row->theory * $percent;

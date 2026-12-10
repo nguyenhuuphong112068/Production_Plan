@@ -25,4 +25,29 @@ final class Stage
     {
         return in_array((int) $stageCode, self::PACKAGING, true);
     }
+
+    /**
+     * Công đoạn $stageCode có nằm trong phạm vi sắp lịch tới công đoạn $maxStep (3..7) không.
+     * ĐGTC (10) đứng ngay sau ĐGSC (7) trong dòng chảy nên thuộc phạm vi khi $maxStep >= 7.
+     */
+    public static function withinStep($stageCode, $maxStep): bool
+    {
+        $stageCode = (int) $stageCode;
+
+        return $stageCode === self::SECONDARY_PACKAGING ? (int) $maxStep >= self::PRIMARY_PACKAGING : $stageCode <= (int) $maxStep;
+    }
+
+    /** Công đoạn sản xuất từ 3 tới $maxStep theo dòng chảy (3, 4, 5, 6, 7, 10) */
+    public static function productionStagesUpTo($maxStep): array
+    {
+        $stages = range(3, max(3, min((int) $maxStep, self::PRIMARY_PACKAGING)));
+        if ((int) $maxStep >= self::PRIMARY_PACKAGING) {
+            $stages[] = self::SECONDARY_PACKAGING;
+        }
+
+        return $stages;
+    }
+
+    /** Công đoạn sản xuất (3 → 7 và 10), dùng cho whereIn */
+    public const PRODUCTION = [3, 4, 5, 6, 7, self::SECONDARY_PACKAGING];
 }

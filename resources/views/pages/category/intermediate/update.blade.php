@@ -3,7 +3,7 @@
 <!-- Modal -->
 <div class="modal fade" id="update_modal" tabindex="-1" role="dialog" aria-labelledby="productNameModalLabel"
     aria-hidden="true">
-    <div class="modal-dialog modal-lg" role="document">
+    <div class="modal-dialog modal-xl btp-modal" role="document">
 
         <form action="{{ route('pages.category.intermediate.update') }}" method="POST">
             @csrf
@@ -25,123 +25,26 @@
 
                 <div class="modal-body">
 
-                    {{-- NAME --}}
-                    <div class="form-group">
-                        <label for="name">Tên Sản Phẩm</label>
-                        <select class="form-control" name="product_name_id">
-                            <option value=""> --- Chọn Sản Phẩm --- </option>
-                            @foreach ($productNames as $productName)
-                                <option value="{{ $productName->id }}"
-                                    {{ old('product_name_id') == $productName->id ? 'selected' : '' }}>
-                                    {{ $productName->name }}
-                                </option>
-                            @endforeach
-                        </select>
-                        @error(' product_name_id', 'updateErrors')
-                            <div class="alert alert-danger mt-1">{{ $message }}</div>
-                        @enderror
-                    </div>
-                    <input type="hidden" class="form-control" name="id" value="{{ old('id') }}">
-                    {{-- Mã TBP và Dạng Bào Chế --}}
-                    <div class="row">
-                        <div class="col-md-6">
-                            <div class="form-group">
-                                <label for="intermediate_code">Mã Bán Thành Phẩm</label>
-                                <input type="text" class="form-control" name="intermediate_code"
-                                    value="{{ old('intermediate_code') }}" readonly>
-                                @error('intermediate_code', 'updateErrors')
-                                    <div class="alert alert-danger">{{ $message }}</div>
-                                @enderror
-                            </div>
-                        </div>
+                    <input type="hidden" name="id" value="{{ old('id') }}">
 
-                        <div class="col-md-6">
-                            <div class="form-group">
-                                <label for="unit">Dạng Bào Chế</label>
-                                <select class="form-control" name="dosage_id">
-                                    <option value=""> --- Chọn Dạng Bào Chế --- </option>
-                                    @foreach ($dosages as $dosage)
-                                        <option value="{{ $dosage->id }}"
-                                            {{ old('dosage_id') == $dosage->id ? 'selected' : '' }}>
-                                            {{ $dosage->name }}
-                                        </option>
-                                    @endforeach
-                                </select>
-                                @error('dosage_id', 'updateErrors')
-                                    <div class="alert alert-danger mt-1">{{ $message }}</div>
-                                @enderror
-                            </div>
-                        </div>
+                    <div class="btp-section">
+                        <div class="btp-section-title"><i class="fas fa-info-circle mr-1"></i>Thông tin chung</div>
+                        @include('pages.category.intermediate._info_fields', ['isCreate' => false])
                     </div>
 
-
-                    {{-- Dược Sĩ Phụ Trách --}}
-                    @include('pages.category.pharmacist_select', ['selected' => null])
-
-                    {{-- Cở lô --}}
-                    <div class="row">
-                        <div class="col-md-6">
-                            <div class="form-group">
-                                <div class="row">
-                                    <div class="col-md-8">
-                                        <label for="batch_size">Cỡ Lô Theo Khối Lượng</label>
-                                        <input type="number" min = "0" step="any" class="form-control"
-                                            name="batch_size" value="{{ old('batch_size') }}">
-                                        @error('batch_size', 'updateErrors')
-                                            <div class="alert alert-danger">{{ $message }}</div>
-                                        @enderror
-                                    </div>
-
-                                    <div class="col-md-4">
-                                        <label for="unit_batch_size">Đơn Vị</label>
-                                        <input type="text" class="form-control" name="unit_batch_size" value="Kg"
-                                            readonly>
-                                    </div>
-                                </div>
-                            </div>
-
-                        </div>
-
-                        <div class="col-md-6">
-                            <div class="form-group">
-                                <div class="row">
-                                    <div class="col-md-8">
-                                        <label for="batch_qty">Cỡ Lô Theo Đơn Vị Liều </label>
-                                        <input type="number" min = "0" class="form-control" name="batch_qty"
-                                            value="{{ old('batch_qty') }}">
-                                        @error('batch_qty', 'updateErrors')
-                                            <div class="alert alert-danger">{{ $message }}</div>
-                                        @enderror
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label for="unit_batch_qty">Đơn Vị</label>
-                                        <select class="form-control" name="unit_batch_qty">
-                                            <option value=""> - Chọn ĐV - </option>
-                                            @foreach ($units as $unit)
-                                                <option value="{{ $unit->code }}"
-                                                    {{ old('unit_batch_qty') == $unit->code ? 'selected' : '' }}>
-                                                    {{ $unit->code }}
-                                                </option>
-                                            @endforeach
-                                        </select>
-                                        @error('unit_batch_qty', 'updateErrors')
-                                            <div class="alert alert-danger">{{ $message }}</div>
-                                        @enderror
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
+                    <div class="btp-section">
+                        @include('pages.category.intermediate._stage_fields', ['p' => 'update_', 'isCreate' => false])
                     </div>
-
-                    @include('pages.category.intermediate._stage_fields', ['p' => 'update_', 'isCreate' => false])
 
                     {{-- Lý do thay đổi: bắt buộc, lưu kèm phiên bản mới để xem trong Lịch Sử --}}
-                    <div class="form-group mb-0">
-                        <label for="update_change_reason">Lý Do Thay Đổi <span class="text-danger">*</span></label>
+                    <div class="btp-section mb-0">
+                        <label class="btp-section-title d-block" for="update_change_reason">
+                            <i class="fas fa-pen mr-1"></i>Lý Do Thay Đổi <span class="text-danger">*</span>
+                        </label>
                         <textarea class="form-control" id="update_change_reason" name="change_reason" rows="2"
                             maxlength="500" required placeholder="Nhập lý do điều chỉnh danh mục...">{{ old('change_reason') }}</textarea>
                         @error('change_reason', 'updateErrors')
-                            <div class="alert alert-danger mt-1">{{ $message }}</div>
+                            <div class="text-danger small mt-1">{{ $message }}</div>
                         @enderror
                     </div>
 

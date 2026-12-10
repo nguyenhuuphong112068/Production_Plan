@@ -25,6 +25,7 @@ Route::prefix('/category')
                                 Route::get('', 'index')->name('list');
                                 Route::post('store', 'store')->name('store');
                                 Route::post('update', 'update')->name('update');
+                                Route::post('approve', 'approve')->name('approve');
                                 Route::post('deActive', 'deActive')->name('deActive');
                                 Route::post('recipe', 'recipe')->name('recipe');
                                 Route::post('save_bom', 'save_bom')->name('resave_bomcipe');

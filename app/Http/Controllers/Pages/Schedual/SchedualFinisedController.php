@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Pages\Schedual;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Pages\AuditTrail\AuditTrialController;
 use App\Services\SchedulingLock;
+use App\Support\Stage;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -138,13 +139,19 @@ class SchedualFinisedController extends Controller
                         END AS stage
                         ")
                         )
+                        ->selectRaw('(room.deparment_code = ?) AS own_room', [$production])
                         ->leftJoin('room', 'stage_plan.stage_code', '=', 'room.stage_code')
                         ->where('stage_plan.deparment_code', $production)
                         // Sự Kiện Khác (9): Trả phòng ở trang Thực Thi Sản Xuất tự xác nhận hoàn thành, không có ở trang này
                         ->where('stage_plan.stage_code', '!=', 9)
                         ->distinct()
                         ->orderBy('stage_plan.stage_code')
-                        ->get();
+                        ->get()
+                        // Mỗi công đoạn 1 tab: phòng các phân xưởng ghi tên công đoạn khác nhau (vd 7 "ĐGSC" / "ĐGSC-ĐGTC",
+                        // 10 "ĐGTC" / khu bảo trì) → lấy tên theo phòng của phân xưởng đang xem
+                        ->sortBy([['stage_code', 'asc'], ['own_room', 'desc']])
+                        ->unique('stage_code')
+                        ->values();
 
 
 
@@ -185,7 +192,7 @@ class SchedualFinisedController extends Controller
          */
         private static function lostSchedule(object $plan): bool
         {
-                return in_array((int) $plan->stage_code, [3, 4, 5, 6, 7], true)
+                return in_array((int) $plan->stage_code, Stage::PRODUCTION, true)
                         && (int) $plan->finished === 1 && $plan->actual_start
                         && (!$plan->start || !$plan->resourceId);
         }
