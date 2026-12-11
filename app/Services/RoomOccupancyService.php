@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Http\Controllers\Pages\AuditTrail\AuditTrialController;
+use App\Support\PackagingFlow;
 use App\Support\Stage;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
@@ -29,6 +30,9 @@ use Illuminate\Support\Facades\Log;
  * - Sản lượng, KT sản xuất, vệ sinh vẫn xác nhận ở trang Xác nhận hoàn thành.
  * - Khu Đóng Gói Thứ Cấp (stage_code 10, từ 10/12/2026) Nhận / Trả phòng như phòng sản xuất (ROOM_STAGES); ĐGTC Online
  *   chạy song song ĐGSC nên khu ĐGTC nhận lô độc lập với phòng ĐGSC.
+ * - Khu ĐGTC chưa có tablet (room.receive_with_primary = 1, 10/12/2026 - mặc định PXV1): lô sản xuất của khu KHÔNG tự Nhận /
+ *   Trả phòng mà đi theo phòng ĐGSC Online liên kết - ĐGSC Nhận phòng / Trả phòng / Đổi sản phẩm / Hoàn tác thì dòng ĐGTC
+ *   cùng lô ghi cùng giờ (followers, FOLLOW_MARK). Lịch BT / sự kiện của khu vẫn tự nhận. Có tablet thì Admin tắt công tắc chung ở trang Thực Thi Sản Xuất.
  */
 class RoomOccupancyService
 {
@@ -90,6 +94,8 @@ class RoomOccupancyService
     const UNDO_PREFIX = 'Hoàn tác ';
     // Ghi vào audittriallog.new_values của dòng Nhận phòng khi lô chưa gán phòng được gán vào phòng (để hoàn tác bỏ gán)
     const ASSIGNED_MARK = ' · gán phòng';
+    // audittriallog.new_values của dòng ĐGTC được ghi theo dòng ĐGSC #id (khu receive_with_primary): hoàn tác đi theo ĐGSC
+    const FOLLOW_MARK = ' · theo ĐGSC #';
     const REROUTE_AUDIT = 'Tịnh tuyến khi Trả phòng';
     const REROUTE_RECEIVE_AUDIT = 'Tịnh tuyến khi Nhận phòng';
 
@@ -224,7 +230,7 @@ class RoomOccupancyService
             ->orderBy('stage_code')
             ->orderBy('order_by')
             ->orderBy('code')
-            ->select('id', 'code', 'name', 'main_equiment_name', 'stage', 'stage_code', 'deparment_code', 'active', 'max_parallel');
+            ->select('id', 'code', 'name', 'main_equiment_name', 'stage', 'stage_code', 'deparment_code', 'active', 'max_parallel', 'receive_with_primary');
     }
 
     /**
@@ -289,7 +295,10 @@ class RoomOccupancyService
             ->whereIn('sp.resourceId', $roomIds)
             ->orderByDesc('a.created_at')
             ->orderByDesc('a.id')
-            ->get(['a.action', 'a.userName', 'a.created_at', 'a.new_values', 'a.record_Id_AuditTrial as plan_id', 'sp.resourceId']);
+            ->get(['a.action', 'a.userName', 'a.created_at', 'a.new_values', 'a.record_Id_AuditTrial as plan_id', 'sp.resourceId'])
+            // Dòng ĐGTC ghi theo ĐGSC: hoàn tác ở phòng ĐGSC, khu ĐGTC không có nút hoàn tác riêng
+            ->reject(fn($r) => str_contains((string) $r->new_values, self::FOLLOW_MARK))
+            ->values();
 
         $expected = [
             'Nhận phòng'                => [self::BUSY],
@@ -857,6 +866,84 @@ class RoomOccupancyService
      * $mode: RECEIVE_PRODUCTION = lô sản xuất của công đoạn phòng; RECEIVE_MAINTENANCE = lịch BT / TI / HC (stage_code 8);
      * RECEIVE_EVENT = Sự Kiện Khác (stage_code 9).
      */
+    /** Khu ĐGTC Nhận / Trả phòng lô sản xuất theo phòng ĐGSC liên kết (room.receive_with_primary, chưa có tablet) */
+    public static function followsPrimary(object $room): bool
+    {
+        return (int) $room->stage_code === Stage::SECONDARY_PACKAGING && (int) ($room->receive_with_primary ?? 0) === 1;
+    }
+
+    private static function followDenied(object $room): ProductionExecutionException
+    {
+        return new ProductionExecutionException('❌ Khu ' . $room->code . ' Nhận / Trả phòng lô sản xuất THEO ĐGSC: lô ĐGTC tự nhận / trả cùng giờ'
+            . ' khi phòng ĐGSC liên kết (Online) Nhận / Trả phòng. Muốn khu tự nhận riêng: Admin TẮT công tắc "ĐGTC theo ĐGSC Online" ở trang Thực Thi Sản Xuất.');
+    }
+
+    /**
+     * Dòng ĐGTC đi theo các dòng ĐGSC $primaryIds: phòng ĐGSC Online, dòng ĐGTC cùng lô (plan_master_id) ở khu ĐGTC liên kết
+     * có receive_with_primary = 1 (chưa gán phòng → gán khu liên kết đầu tiên). Gồm cả dòng đã xác nhận hoàn thành (✓✓ ở trang
+     * Xác nhận hoàn thành trước khi Trả phòng): Trả phòng ĐGSC vẫn phải trả theo, không thì khu ĐGTC kẹt Bận.
+     *
+     * @return array<int, object> id ĐGSC => {id, room_id, room_code, assign, actual_start, actual_end, actual_end_clearning}
+     */
+    private function followers(array $primaryIds): array
+    {
+        if (!$primaryIds) {
+            return [];
+        }
+        $result = [];
+        $primaries = DB::table('stage_plan')->whereIn('id', $primaryIds)->where('stage_code', Stage::PRIMARY_PACKAGING)
+            ->get(['id', 'plan_master_id', 'resourceId']);
+        foreach ($primaries as $p) {
+            if (!PackagingFlow::isOnline($p->resourceId)) {
+                continue;
+            }
+            $areas = DB::table('room')->whereIn('id', PackagingFlow::linkedSecondaryRooms($p->resourceId))
+                ->where('receive_with_primary', 1)->orderBy('order_by')->orderBy('code')->get(['id', 'code'])->keyBy('id');
+            if ($areas->isEmpty()) {
+                continue;
+            }
+            $row = DB::table('stage_plan')->where('plan_master_id', $p->plan_master_id)->where('stage_code', Stage::SECONDARY_PACKAGING)
+                ->where('active', 1)->lockForUpdate()
+                ->first(['id', 'resourceId', 'finished', 'actual_start', 'actual_end', 'actual_end_clearning']);
+            if (!$row || ($row->resourceId && !$areas->has((int) $row->resourceId))) {
+                continue;
+            }
+            $area = $row->resourceId ? $areas[(int) $row->resourceId] : $areas->first();
+            $result[(int) $p->id] = (object) [
+                'id'                   => (int) $row->id,
+                'room_id'              => (int) $area->id,
+                'room_code'            => $area->code,
+                'assign'               => !$row->resourceId,
+                'finished'             => (int) $row->finished === 1,
+                'actual_start'         => $row->actual_start,
+                'actual_end'           => $row->actual_end,
+                'actual_end_clearning' => $row->actual_end_clearning,
+            ];
+        }
+
+        return $result;
+    }
+
+    /** Ghi actual_start cho dòng ĐGTC đi theo các dòng ĐGSC vừa nhận phòng; trả id các dòng ĐGTC đã ghi + mã khu */
+    private function receiveFollowers(array $primaryIds, $at, string $action): array
+    {
+        $ids = [];
+        $codes = [];
+        foreach ($this->followers($primaryIds) as $pid => $f) {
+            if ($f->actual_start || $f->finished) {
+                continue;
+            }
+            DB::table('stage_plan')->where('id', $f->id)->update(['actual_start' => $at] + ($f->assign ? ['resourceId' => $f->room_id] : []));
+            AuditTrialController::log($action, 'stage_plan', $f->id, 'NA',
+                'Phòng ' . $f->room_code . ' · actual_start ' . Carbon::parse($at)->format('Y-m-d H:i:s') . self::FOLLOW_MARK . $pid
+                . ($f->assign ? self::ASSIGNED_MARK : ''));
+            $ids[] = $f->id;
+            $codes[] = $f->room_code;
+        }
+
+        return [$ids, array_values(array_unique($codes))];
+    }
+
     public static function receiveMode(?string $mode): string
     {
         return in_array($mode, [self::RECEIVE_MAINTENANCE, self::RECEIVE_EVENT], true) ? $mode : self::RECEIVE_PRODUCTION;
@@ -873,6 +960,9 @@ class RoomOccupancyService
             $weighing = false; // lịch bảo trì / sự kiện luôn đã gán phòng
         } else {
             $q->whereIn('sp.stage_code', $weighing ? self::GROUP_STAGES : [(int) $room->stage_code]);
+            if (self::followsPrimary($room)) {
+                $q->whereRaw('1 = 0'); // khu ĐGTC đi theo ĐGSC: lô sản xuất tự nhận khi ĐGSC Nhận phòng
+            }
         }
 
         return $q
@@ -940,6 +1030,9 @@ class RoomOccupancyService
 
         [$message, $deparmentCode, $productionIds, $receivedMaintenance] = DB::transaction(function () use ($roomId, $stagePlanIds, $mode) {
             [$room, $state, $held] = $this->lockState($roomId, [self::READY, self::BUSY]);
+            if (self::followsPrimary($room) && self::receiveMode($mode) === self::RECEIVE_PRODUCTION) {
+                throw self::followDenied($room);
+            }
             // Phòng Đóng Gói Bận với lô chia thị trường: nhận thêm (1 hay nhiều) lô cùng nhóm main_parkaging_id
             $split = false;
             if ($state === self::BUSY && ($group = self::splitGroup($room, $state, $held))
@@ -1020,6 +1113,9 @@ class RoomOccupancyService
                     . (in_array($id, $assigned) ? self::ASSIGNED_MARK : ''));
             }
 
+            // Khu ĐGTC chưa có tablet: dòng ĐGTC cùng lô nhận phòng cùng giờ với ĐGSC (phòng Online)
+            [$followIds, $followRooms] = $maintenance ? [[], []] : $this->receiveFollowers($plans->pluck('id')->all(), $now, 'Nhận phòng');
+
             // Lịch bảo trì (28/11/2026): tịnh tuyến 1 lần theo dòng có giờ dự kiến trả phòng muộn nhất (cùng giờ nhận phòng)
             $maintenanceSource = $maintenance
                 ? DB::table('stage_plan')->whereIn('id', $stagePlanIds)->get()
@@ -1027,9 +1123,10 @@ class RoomOccupancyService
                 : [];
 
             return [
-                '✅ Đã nhận phòng ' . $room->code . ($overlap ? ' (gói đầu)' : '') . ($split ? ' (thêm lô chia thị trường)' : '') . ' lúc ' . $now->format('H:i') . ' cho ' . $labels->implode(', '),
+                '✅ Đã nhận phòng ' . $room->code . ($overlap ? ' (gói đầu)' : '') . ($split ? ' (thêm lô chia thị trường)' : '') . ' lúc ' . $now->format('H:i') . ' cho ' . $labels->implode(', ')
+                    . ($followRooms ? ' · ĐGTC ' . implode(', ', $followRooms) . ' nhận theo' : ''),
                 $room->deparment_code,
-                $maintenance ? $maintenanceSource : $plans->pluck('id')->all(),
+                $maintenance ? $maintenanceSource : array_merge($plans->pluck('id')->all(), $followIds),
                 $maintenance,
             ];
         });
@@ -1056,6 +1153,9 @@ class RoomOccupancyService
 
         return DB::transaction(function () use ($roomId, $stagePlanIds) {
             [$room, , $old] = $this->lockState($roomId, [self::BUSY]);
+            if (self::followsPrimary($room)) {
+                throw self::followDenied($room);
+            }
 
             if ($old->contains(fn($p) => $p->not_lot)) {
                 throw new ProductionExecutionException('❌ Phòng đang giữ lịch bảo trì / sự kiện khác, không đổi sản phẩm được');
@@ -1112,7 +1212,22 @@ class RoomOccupancyService
                     . ($p->resourceId ? '' : self::ASSIGNED_MARK));
             }
 
+            // Khu ĐGTC đi theo: bỏ nhận phòng ĐGTC của lô cũ, nhận cho ĐGTC của lô mới cùng giờ nhận phòng cũ
+            foreach ($this->followers($old->pluck('id')->all()) as $pid => $f) {
+                if (!$f->actual_start || $f->finished || $f->actual_end || $f->actual_end_clearning) {
+                    continue;
+                }
+                $wasAssigned = DB::table('audittriallog')->where('table_Audit', 'stage_plan')->where('record_Id_AuditTrial', $f->id)
+                    ->whereIn('action', ['Nhận phòng', 'Đổi sản phẩm'])->orderByDesc('id')->value('new_values');
+                $unassign = $wasAssigned && str_contains($wasAssigned, self::FOLLOW_MARK) && str_contains($wasAssigned, self::ASSIGNED_MARK);
+                DB::table('stage_plan')->where('id', $f->id)->update(['actual_start' => null] + ($unassign ? ['resourceId' => null] : []));
+                AuditTrialController::log('Đổi sản phẩm', 'stage_plan', $f->id, 'Phòng ' . $f->room_code,
+                    'actual_start = NULL' . self::FOLLOW_MARK . $pid);
+            }
+            [, $followRooms] = $this->receiveFollowers($new->pluck('id')->all(), $since, 'Đổi sản phẩm');
+
             return '✅ Đã đổi sản phẩm phòng ' . $room->code . ' sang ' . $newLabels->implode(', ')
+                . ($followRooms ? ' (ĐGTC ' . implode(', ', $followRooms) . ' đổi theo)' : '')
                 . ' (giữ giờ nhận phòng ' . Carbon::parse($since)->format('H:i d/m') . ')';
         });
     }
@@ -1149,6 +1264,9 @@ class RoomOccupancyService
     {
         [$message, $deparmentCode, $reroutePlan] = DB::transaction(function () use ($roomId, $cleanAfterHc, $stagePlanId) {
             [$room, $state, $plans] = $this->lockState($roomId, [self::BUSY, self::CLEANING]);
+            if (self::followsPrimary($room) && $plans->contains(fn($p) => !$p->not_lot)) {
+                throw self::followDenied($room);
+            }
             $cleanAfterHc = $cleanAfterHc && self::hcOnly($state, $plans);
             // Phòng gói đầu giữ lô sản xuất nhận ở nhiều lượt: trả phòng từng lượt ($stagePlanId + các lô nhận cùng lượt, cùng
             // actual_start: phòng cân nhận chung nhiều lô 1 lượt). Phòng cân chỉ có 1 lượt thì trả chung mọi lô như cũ.
@@ -1179,6 +1297,22 @@ class RoomOccupancyService
                     . ($cleanAfterHc ? ' · có vệ sinh sau HC' : '') . ' · ' . $p->label);
             }
 
+            // Khu ĐGTC đi theo: dòng ĐGTC cùng lô trả phòng cùng giờ với ĐGSC
+            $followIds = [];
+            $followRooms = [];
+            if ($state === self::BUSY) {
+                foreach ($this->followers($plans->where('not_lot', false)->pluck('id')->all()) as $pid => $f) {
+                    if (!$f->actual_start || $f->actual_end_clearning) {
+                        continue;
+                    }
+                    DB::table('stage_plan')->where('id', $f->id)->update(['actual_end_clearning' => $now]);
+                    AuditTrialController::log('Trả phòng', 'stage_plan', $f->id, 'NA',
+                        'Phòng ' . $f->room_code . ' · actual_end_clearning ' . $now->format('Y-m-d H:i:s') . self::FOLLOW_MARK . $pid);
+                    $followIds[] = $f->id;
+                    $followRooms[] = $f->room_code;
+                }
+            }
+
             $after = $this->stateOf($this->planDetails(
                 $this->openPlans([$room->id], $this->releasedAt([$room->id]))->get($room->id, collect())->pluck('id')->all()
             )->values());
@@ -1190,7 +1324,7 @@ class RoomOccupancyService
                 && ($state === self::CLEANING || (!$cleanAfterHc && $plans->every(fn($p) => !$p->title_clearning)));
             $rerouteIds = $maintenanceFinal
                 ? $plans->sortByDesc(fn($p) => $p->end_clearning ?? $p->end)->take(1)->pluck('id')->all()
-                : $plans->where('not_lot', false)->pluck('id')->all();
+                : array_merge($plans->where('not_lot', false)->pluck('id')->all(), $followIds);
 
             return [
                 '✅ Đã trả phòng ' . $room->code . ' lúc ' . $now->format('H:i')
@@ -1198,7 +1332,8 @@ class RoomOccupancyService
                     . ($turn && $plans->count() > 1 ? ' cho ' . $plans->pluck('label')->implode(', ') : '')
                     . ($splitLots ? ' cho ' . $plans->count() . ' lô chia thị trường' : '')
                     . ($after === self::CLEAN_WAIT ? ' · phòng chuyển sang ' . self::stateLabel(self::CLEAN_WAIT, $plans) : '')
-                    . ($after === self::BUSY ? ' · phòng vẫn Bận với lô gói đầu' : ''),
+                    . ($after === self::BUSY ? ' · phòng vẫn Bận với lô gói đầu' : '')
+                    . ($followRooms ? ' · ĐGTC ' . implode(', ', array_unique($followRooms)) . ' trả theo' : ''),
                 $room->deparment_code,
                 [$rerouteIds, $maintenanceFinal ? 'rerouteOnMaintenanceRelease' : 'rerouteOnRelease'],
             ];
@@ -1340,8 +1475,56 @@ class RoomOccupancyService
                     'Phòng ' . $room->code . ' · ' . implode(', ', array_keys($update)) . ' = NULL · ' . $name);
             }
 
+            $note .= $this->undoFollowers($undo);
+
             return '✅ Đã hoàn tác ' . mb_strtolower($undo->action) . ' ' . $room->code . $note;
         });
+    }
+
+    /** Hoàn tác Nhận / Trả phòng của các dòng ĐGTC đã ghi theo ĐGSC cùng lượt ($undo->plan_ids) */
+    private function undoFollowers(object $undo): string
+    {
+        if (!in_array($undo->action, ['Nhận phòng', 'Trả phòng'], true)) {
+            return '';
+        }
+        $rows = DB::table('audittriallog')->where('table_Audit', 'stage_plan')->where('action', $undo->action)
+            ->where('created_at', '>=', now()->subSeconds(self::UNDO_SECONDS + 10))
+            ->where(function ($q) use ($undo) {
+                foreach ($undo->plan_ids as $pid) {
+                    $q->orWhere('new_values', 'like', '%' . self::FOLLOW_MARK . (int) $pid);
+                    $q->orWhere('new_values', 'like', '%' . self::FOLLOW_MARK . (int) $pid . self::ASSIGNED_MARK);
+                }
+            })
+            ->orderByDesc('id')->get(['record_Id_AuditTrial as id', 'new_values'])->unique('id');
+
+        $codes = [];
+        foreach ($rows as $r) {
+            $p = DB::table('stage_plan as sp')->leftJoin('room as r', 'r.id', '=', 'sp.resourceId')->where('sp.id', $r->id)
+                ->first(['sp.id', 'sp.finished', 'sp.actual_end', 'sp.actual_start_clearning', 'r.code']);
+            if (!$p) {
+                continue;
+            }
+            if ($undo->action === 'Nhận phòng') {
+                if ((int) $p->finished === 1 || $p->actual_end) {
+                    continue; // ĐGTC đã xác nhận ở trang Xác nhận hoàn thành: giữ nguyên
+                }
+                $update = ['actual_start' => null] + (str_contains((string) $r->new_values, self::ASSIGNED_MARK) ? ['resourceId' => null] : []);
+                $this->undoReroute((int) $p->id, self::REROUTE_RECEIVE_AUDIT);
+            } else {
+                if ($p->actual_start_clearning) {
+                    continue;
+                }
+                $update = ['actual_end_clearning' => null];
+                $this->undoReroute((int) $p->id, self::REROUTE_AUDIT);
+            }
+            DB::table('stage_plan')->where('id', $p->id)->update($update);
+            AuditTrialController::log(self::UNDO_PREFIX . $undo->action, 'stage_plan', $p->id, 'NA',
+                'Phòng ' . $p->code . ' · ' . implode(', ', array_keys($update)) . ' = NULL' . self::FOLLOW_MARK
+                    . (preg_match('/' . preg_quote(self::FOLLOW_MARK, '/') . '(\d+)/u', (string) $r->new_values, $m) ? $m[1] : '') . ' (hoàn tác)');
+            $codes[] = $p->code;
+        }
+
+        return $codes ? ' · ĐGTC ' . implode(', ', array_unique($codes)) . ' hoàn tác theo' : '';
     }
 
     /** Hoàn tác lần trả phòng cuối của lịch bảo trì: bỏ xác nhận hoàn thành tạm thời đi kèm */

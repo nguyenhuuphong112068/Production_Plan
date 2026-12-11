@@ -2370,6 +2370,9 @@ class SchedualController extends Controller
                 ->map(fn ($m) => (object) ['id' => $m->id, 'code' => $m->code, 'amount' => $m->amount])
                 ->values();
 
+            // Chuỗi mã khuôn để ô Tìm kiếm của Lịch chờ sắp lọc được theo khuôn đã định mức
+            $plan->mold_filter = $plan->compatible_molds->pluck('code')->implode(', ');
+
             return $plan;
         });
 

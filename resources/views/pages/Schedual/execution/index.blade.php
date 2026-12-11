@@ -57,6 +57,15 @@
                     <i class="fas fa-sync-alt"></i>
                 </button>
                 <span class="exec-updated">Cập nhật lúc <span id="execUpdatedAt">{{ now()->format('H:i') }}</span></span>
+                @if ($packagingFollow !== null)
+                    {{-- Chỉ Admin: công tắc chung - khu ĐGTC Nhận / Trả phòng theo ĐGSC Online --}}
+                    <button type="button" id="execPackFollow" data-follow="{{ $packagingFollow ? 1 : 0 }}"
+                        class="btn btn-sm {{ $packagingFollow ? 'btn-warning' : 'btn-outline-secondary' }}"
+                        title="{{ $packagingFollow ? 'ĐANG BẬT: lô sản xuất ở mọi khu ĐGTC Nhận / Trả phòng THEO phòng ĐGSC Online liên kết. Bấm để TẮT' : 'ĐANG TẮT: các khu ĐGTC tự Nhận / Trả phòng. Bấm để BẬT Nhận / Trả theo ĐGSC Online' }}">
+                        <i class="fas {{ $packagingFollow ? 'fa-toggle-on' : 'fa-toggle-off' }}"></i>
+                        ĐGTC theo ĐGSC Online: <b>{{ $packagingFollow ? 'BẬT' : 'TẮT' }}</b>
+                    </button>
+                @endif
             </div>
         </div>
 
@@ -98,6 +107,27 @@
                 headers: {
                     'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
                 }
+            });
+
+            /* ---------- Công tắc chung (Admin): khu ĐGTC Nhận / Trả phòng theo ĐGSC Online ---------- */
+            $('#execPackFollow').on('click', function() {
+                const next = Number($(this).data('follow')) ? 0 : 1;
+                Swal.fire({
+                    icon: 'question',
+                    title: next ? 'BẬT ĐGTC theo ĐGSC Online?' : 'TẮT ĐGTC theo ĐGSC Online?',
+                    text: next
+                        ? 'Lô sản xuất ở mọi khu ĐGTC của phân xưởng sẽ Nhận / Trả phòng cùng giờ với phòng ĐGSC Online liên kết; khu ĐGTC không tự Nhận / Trả phòng lô sản xuất.'
+                        : 'Các khu ĐGTC sẽ tự Nhận / Trả phòng riêng (cần tablet ở khu ĐGTC).',
+                    showCancelButton: true,
+                    confirmButtonText: next ? 'Bật' : 'Tắt',
+                    cancelButtonText: 'Huỷ',
+                }).then(r => {
+                    if (!r.isConfirmed) return;
+                    $.post(@json(route('pages.Schedual.execution.packaging_follow')), { follow: next })
+                        .done(res => Swal.fire({ icon: 'success', text: res.message, timer: 1800, showConfirmButton: false })
+                            .then(() => location.reload()))
+                        .fail(xhr => Swal.fire({ icon: 'error', text: xhr.responseJSON?.message || 'Lỗi khi lưu công tắc' }));
+                });
             });
 
 

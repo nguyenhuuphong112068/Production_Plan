@@ -13,6 +13,7 @@ use App\Services\ScheduleRerouteService;
 use App\Services\SchedulingLock;
 use App\Support\WeighingScheduler;
 use App\Support\MarketFlag;
+use App\Support\PackagingFlow;
 use App\Support\Stage;
 use App\Support\WeighKind;
 use Carbon\Carbon;
@@ -59,6 +60,7 @@ class ProductionExecutionController extends Controller
                 session()->put(['title' => 'THỰC THI SẢN XUẤT']);
 
                 return view('pages.Schedual.execution.index', $data + [
+                        'packagingFollow'   => $this->packagingFollowState($production),
                         'foreignDepartment' => $foreign ? session('user')['department'] : null,
                         'maintenanceDepartment' => in_array(session('user')['department'] ?? null, self::MAINTENANCE_DEPARTMENTS, true),
                         'stateCounts'       => $rooms->countBy(fn($r) => $r->st->state),
@@ -328,7 +330,13 @@ class ProductionExecutionController extends Controller
                 // Thao tác trả về chuỗi thông báo, hoặc mảng có 'message' + dữ liệu thêm (Trả phòng: kết quả tịnh tuyến lịch)
                 $payload = is_array($result) ? $result : ['message' => $result];
 
-                return response()->json($payload + ['html' => $this->cardHtml($room->id)]);
+                return response()->json($payload + [
+                        'html'  => $this->cardHtml($room->id),
+                        // Phòng ĐGSC Online: khu ĐGTC liên kết có thể vừa Nhận / Trả phòng theo → vẽ lại luôn card các khu đó
+                        'extra' => (int) $room->stage_code === Stage::PRIMARY_PACKAGING && PackagingFlow::isOnline($room->id)
+                                ? array_values(array_filter(array_map(fn($id) => $this->cardHtml((int) $id), PackagingFlow::linkedSecondaryRooms($room->id))))
+                                : [],
+                ]);
         }
 
         /**
@@ -410,6 +418,45 @@ class ProductionExecutionController extends Controller
                         'message'     => $setting->realtime_reroute
                                 ? "✅ Đã BẬT tịnh tuyến lịch theo thời gian thực cho $production"
                                 : "✅ Đã TẮT tịnh tuyến lịch theo thời gian thực cho $production",
+                ]);
+        }
+
+        /**
+         * Công tắc chung của phân xưởng (10/12/2026, chỉ Admin thấy / bấm): BẬT = lô sản xuất ở mọi khu ĐGTC (10) Nhận / Trả
+         * phòng theo phòng ĐGSC Online liên kết (khu chưa có tablet); TẮT = các khu tự Nhận / Trả phòng. Ghi
+         * room.receive_with_primary cho tất cả khu ĐGTC của phân xưởng (RoomOccupancyService::followsPrimary).
+         * null = phân xưởng không có khu ĐGTC hoặc người xem không phải Admin (không hiện công tắc).
+         */
+        private function packagingFollowState(string $production): ?bool
+        {
+                if ((session('user')['userGroup'] ?? null) !== 'Admin') {
+                        return null;
+                }
+                $flags = DB::table('room')->where('deparment_code', $production)->where('stage_code', Stage::SECONDARY_PACKAGING)
+                        ->pluck('receive_with_primary');
+
+                return $flags->isEmpty() ? null : $flags->contains(1);
+        }
+
+        public function packagingFollow(Request $request)
+        {
+                if ((session('user')['userGroup'] ?? null) !== 'Admin') {
+                        return response()->json(['message' => '❌ Chỉ Admin được bật / tắt công tắc này'], 403);
+                }
+
+                $production = session('user')['production_code'];
+                $follow = $request->boolean('follow') ? 1 : 0;
+                $n = DB::table('room')->where('deparment_code', $production)->where('stage_code', Stage::SECONDARY_PACKAGING)
+                        ->update(['receive_with_primary' => $follow, 'updated_at' => now()]);
+                if (!$n && $this->packagingFollowState($production) === null) {
+                        return response()->json(['message' => "❌ Phân xưởng $production không có khu ĐGTC"], 422);
+                }
+
+                return response()->json([
+                        'follow'  => (bool) $follow,
+                        'message' => $follow
+                                ? "✅ $production: BẬT - lô sản xuất ở mọi khu ĐGTC Nhận / Trả phòng THEO phòng ĐGSC Online liên kết"
+                                : "✅ $production: TẮT - các khu ĐGTC tự Nhận / Trả phòng riêng",
                 ]);
         }
 

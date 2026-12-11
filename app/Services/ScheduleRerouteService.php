@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Support\PackagingDate;
+use App\Support\PackagingFlow;
 use App\Support\Stage;
 use App\Support\StagePlanHistory;
 use App\Support\WeighSplit;
@@ -185,6 +186,12 @@ class ScheduleRerouteService
      * sang công đoạn kế tiếp; null = tịnh tuyến thường (bỏ qua mọi lịch cân).
      */
     private ?int $roomOnly = null;
+
+    /**
+     * Lô đã được đặt giờ ngoài lan truyền (lô gốc quét quá giờ): propagate không tính lại, cặp ĐGSC/ĐGTC của nó bám theo
+     * như với lô cố định. @var array<int, true>
+     */
+    private array $pinned = [];
 
     /** @var array<int, array<int, int>> resourceId => danh sách id theo thứ tự trên phòng */
     private array $roomOrder = [];
@@ -699,12 +706,25 @@ class ScheduleRerouteService
         // lên khoảng giữ phòng (lô nhận lệch thứ tự) bị đẩy ra sau giờ dự kiến trả phòng (28/11/2026)
         $seeds = $this->nodes[$source->id]['held'] ? $this->placeHeldOverlaps((int) $source->id, true) : [];
 
+        // Nhận phòng 1 dòng của cặp ĐGSC / ĐGTC Online, trễ dưới ngưỡng (không lan truyền): dòng kia vẫn về cùng giờ bắt đầu,
+        // giữ thời lượng; các lô sau không bị đẩy (như quy tắc trễ dưới 30 phút của chính dòng được Nhận phòng)
+        $pairId = $this->nodes[$source->id]['partner'];
+        $pairSync = ! $propagate && $trigger === self::TRIGGER_RECEIVE && $pairId !== null && $this->nodes[$pairId]['movable']
+            && abs($this->nodes[$pairId]['curStart'] - $this->nodes[$source->id]['curStart']) >= self::MIN_SHIFT_SECONDS;
+        if ($pairSync) {
+            $now = (int) ceil(now()->getTimestamp() / 900) * 900;
+            foreach ($this->placePair($pairId, $now) as $pid => [$placed, $reasonId, $reasonType]) {
+                $this->setPlaced($pid, $placed);
+                $seeds[$pid] = [$reasonId, $reasonType];
+            }
+        }
+
         if (! $propagate && ! $sourceChange && ! $seeds) {
             return $this->emptyResult();
         }
 
         $changes = ($propagate || $seeds)
-            ? $this->propagate(array_merge($propagate ? [(int) $source->id] : [], array_keys($seeds)), $seeds)
+            ? $this->propagate(array_merge($propagate ? [(int) $source->id] : [], array_keys(array_diff_key($seeds, $pairSync ? [$pairId => true] : []))), $seeds)
             : [];
 
         $result = ['run_code' => null, 'delta_minutes' => intdiv($reportDelta, 60), 'changes' => [], 'source_cleaning_moved' => false];
@@ -755,11 +775,8 @@ class ScheduleRerouteService
             return $this->emptyResult();
         }
 
-        $this->nodes[$id]['curStart'] = $placed['start'];
-        $this->nodes[$id]['curEnd'] = $placed['end'];
-        $this->nodes[$id]['curCleanStart'] = $placed['cleanStart'];
-        $this->nodes[$id]['curCleanEnd'] = $placed['cleanEnd'];
-        $this->nodes[$id]['curFinish'] = $placed['finish'];
+        $this->setPlaced($id, $placed);
+        $this->pinned[$id] = true; // cặp ĐGTC / ĐGSC Online bám theo giờ mới của lô gốc
 
         $changes = $this->propagate($id);
         if (isset($changes[$id])) {
@@ -1034,6 +1051,7 @@ class ScheduleRerouteService
     private function loadGraph(Carbon $windowStart, Carbon $windowEnd): void
     {
         $this->nodes = [];
+        $this->pinned = [];
         $this->roomOrder = [];
         $this->roomIndex = [];
         $this->successorsByCode = [];
@@ -1053,6 +1071,7 @@ class ScheduleRerouteService
             })
             ->select(
                 'sp.id',
+                'sp.plan_master_id',
                 'sp.code',
                 'sp.predecessor_code',
                 'sp.nextcessor_code',
@@ -1141,6 +1160,8 @@ class ScheduleRerouteService
 
             $this->nodes[$r->id] = [
                 'id' => (int) $r->id,
+                'pm' => (int) $r->plan_master_id,
+                'partner' => null,
                 'code' => $r->code,
                 'pred_code' => $r->predecessor_code,
                 'next_code' => $r->nextcessor_code,
@@ -1226,6 +1247,8 @@ class ScheduleRerouteService
             $this->nodes[$id]['pred_ids'] = $predIds;
         }
 
+        $this->pairOnlinePackaging();
+
         // Thứ tự trên phòng theo giờ bắt đầu gốc
         foreach ($this->nodes as $id => $n) {
             if ($n['room'] !== null) {
@@ -1237,6 +1260,39 @@ class ScheduleRerouteService
             $this->roomOrder[$room] = $ids;
             foreach ($ids as $i => $id) {
                 $this->roomIndex[$id] = $i;
+            }
+        }
+    }
+
+    /**
+     * Cặp ĐGSC (7) – ĐGTC (10) chạy Online (user 10/12/2026): phòng ĐGSC khai Online (room.secondary_online) và dòng ĐGTC
+     * nằm ở khu ĐGTC liên kết với phòng đó (room_links) thì 2 dòng của cùng lô luôn đi song song, CÙNG GIỜ khi tịnh tuyến:
+     * dịch một dòng thì dòng kia dịch theo (propagate / placePair). Ghép theo plan_master_id (lô con chia thị trường dùng
+     * chung code với lô chính nên không ghép theo code).
+     */
+    private function pairOnlinePackaging(): void
+    {
+        if ($this->roomOnly !== null) {
+            return;
+        }
+        $secondary = [];
+        foreach ($this->nodes as $id => $n) {
+            if ($n['stage'] === Stage::SECONDARY_PACKAGING && $n['room'] !== null) {
+                $secondary[$n['pm']][] = $id;
+            }
+        }
+        foreach ($this->nodes as $id => $n) {
+            if ($n['stage'] !== Stage::PRIMARY_PACKAGING || $n['room'] === null || empty($secondary[$n['pm']])
+                || ! PackagingFlow::isOnline($n['room'])) {
+                continue;
+            }
+            $linked = PackagingFlow::linkedSecondaryRooms($n['room']);
+            foreach ($secondary[$n['pm']] as $sid) {
+                if ($this->nodes[$sid]['partner'] === null && in_array($this->nodes[$sid]['room'], $linked, true)) {
+                    $this->nodes[$id]['partner'] = $sid;
+                    $this->nodes[$sid]['partner'] = $id;
+                    break;
+                }
             }
         }
     }
@@ -1359,7 +1415,25 @@ class ScheduleRerouteService
             unset($queue[$id]);
 
             $n = $this->nodes[$id];
-            if (! $n['movable']) {
+            if (! $n['movable'] || isset($this->pinned[$id])) {
+                continue;
+            }
+
+            // Cặp ĐGSC / ĐGTC Online: đặt cả 2 dòng cùng giờ
+            if ($n['partner'] !== null) {
+                foreach ($this->placePair($id, $now) as $pid => [$placed, $reasonId, $reasonType]) {
+                    $pn = $this->nodes[$pid];
+                    if (abs($placed['start'] - $pn['curStart']) < self::MIN_SHIFT_SECONDS
+                        && abs($placed['end'] - $pn['curEnd']) < self::MIN_SHIFT_SECONDS
+                        && abs($placed['finish'] - $pn['curFinish']) < self::MIN_SHIFT_SECONDS) {
+                        continue;
+                    }
+                    $this->setPlaced($pid, $placed);
+                    $cause[$pid] = [$reasonId, $reasonType];
+                    foreach ($this->successorsOf($pid) as $succ) {
+                        $queue[$succ] = true;
+                    }
+                }
                 continue;
             }
 
@@ -1373,11 +1447,7 @@ class ScheduleRerouteService
                 continue;
             }
 
-            $this->nodes[$id]['curStart'] = $placed['start'];
-            $this->nodes[$id]['curEnd'] = $placed['end'];
-            $this->nodes[$id]['curCleanStart'] = $placed['cleanStart'];
-            $this->nodes[$id]['curCleanEnd'] = $placed['cleanEnd'];
-            $this->nodes[$id]['curFinish'] = $placed['finish'];
+            $this->setPlaced($id, $placed);
             $cause[$id] = [$reasonId, $reasonType];
 
             foreach ($this->successorsOf($id) as $succ) {
@@ -1422,7 +1492,7 @@ class ScheduleRerouteService
     }
 
     /**
-     * @return array{0: int, 1: ?int, 2: string}  [newStart, id lô ràng buộc, loại ràng buộc]
+     * @return array{0: int, 1: ?int, 2: string, 3: int}  [newStart, id lô ràng buộc, loại ràng buộc, mốc sớm nhất theo ràng buộc]
      */
     private function computeStart(int $id, int $now): array
     {
@@ -1472,6 +1542,9 @@ class ScheduleRerouteService
 
         // Ràng buộc công đoạn trước (PC tách song song: mọi lần PC của lô - xem pred_ids)
         foreach ($n['pred_ids'] ?? [] as $predId) {
+            if ($predId === $n['partner']) { // cặp ĐGSC / ĐGTC Online chạy cùng giờ (placePair), không chờ nhau
+                continue;
+            }
             $pred = $this->nodes[$predId];
             $c = $this->constraintFrom($pred, $origStart);
             if ($c > $earliest) {
@@ -1507,7 +1580,81 @@ class ScheduleRerouteService
             $newStart = $origStart;
         }
 
-        return [$newStart, $reasonId, $reasonType];
+        return [$newStart, $reasonId, $reasonType, $earliest];
+    }
+
+    /**
+     * Cặp ĐGSC / ĐGTC Online ($id và partner): giờ bắt đầu chung = muộn nhất trong 2 dòng theo ràng buộc của từng dòng
+     * (phòng, công đoạn trước, giới hạn kéo sớm / chỉ đẩy lui). Dòng kia cố định (đã Nhận phòng / xong) hoặc là lô gốc đã đặt
+     * giờ (pinned): dòng này bám giờ bắt đầu của nó, không sớm hơn ràng buộc phòng của chính nó. Cả 2 dịch được thì ĐGTC
+     * kết thúc cùng giờ ĐGSC (vệ sinh dịch theo).
+     *
+     * @return array<int, array{0: array, 1: ?int, 2: string}>  id => [placed, id lô ràng buộc, loại ràng buộc]
+     */
+    private function placePair(int $id, int $now): array
+    {
+        $n = $this->nodes[$id];
+        $pid = $n['partner'];
+        $p = $this->nodes[$pid];
+        $partnerMoves = $p['movable'] && ! isset($this->pinned[$pid]);
+
+        [$own, $reasonId, $reasonType, $ownEarliest] = $this->computeStart($id, $now);
+
+        if ($partnerMoves) {
+            [$other, $otherReasonId, $otherReasonType] = $this->computeStart($pid, $now);
+            $start = max($own, $other);
+            if ($other > $own) {
+                [$reasonId, $reasonType] = [$otherReasonId, $otherReasonType];
+            }
+        } else {
+            $start = max($p['curStart'], $ownEarliest);
+            [$reasonId, $reasonType] = [$pid, 'pair'];
+            if ($start < $n['origStart']) {
+                $start = max($start, min($n['origStart'], max($now, $n['material'] ?? 0)));
+            }
+            if ($this->pushOnly && $start < $n['origStart']) {
+                $start = $n['origStart'];
+            }
+        }
+
+        $ids = $partnerMoves ? [$id, $pid] : [$id];
+        $placed = [];
+        for ($guard = 0; $guard < 10; $guard++) {
+            foreach ($ids as $x) {
+                $placed[$x] = $this->avoidFixedBlocks($x, $this->place($x, $start));
+            }
+            $latest = max(array_map(fn($pl) => $pl['start'], $placed));
+            if ($latest <= $start) {
+                break;
+            }
+            $start = $latest; // một dòng vướng khối cố định → dời cả cặp
+        }
+
+        if ($partnerMoves) {
+            $primary = $n['stage'] === Stage::PRIMARY_PACKAGING ? $id : $pid;
+            $secondary = $primary === $id ? $pid : $id;
+            $shift = $placed[$primary]['end'] - $placed[$secondary]['end'];
+            if ($shift !== 0) {
+                $placed[$secondary]['end'] += $shift;
+                foreach (['cleanStart', 'cleanEnd'] as $k) {
+                    if ($placed[$secondary][$k] !== null) {
+                        $placed[$secondary][$k] += $shift;
+                    }
+                }
+                $placed[$secondary]['finish'] = $placed[$secondary]['cleanEnd'] ?? $placed[$secondary]['end'];
+            }
+        }
+
+        return array_map(fn($pl) => [$pl, $reasonId, $reasonType], $placed);
+    }
+
+    private function setPlaced(int $id, array $placed): void
+    {
+        $this->nodes[$id]['curStart'] = $placed['start'];
+        $this->nodes[$id]['curEnd'] = $placed['end'];
+        $this->nodes[$id]['curCleanStart'] = $placed['cleanStart'];
+        $this->nodes[$id]['curCleanEnd'] = $placed['cleanEnd'];
+        $this->nodes[$id]['curFinish'] = $placed['finish'];
     }
 
     /**
@@ -1576,6 +1723,11 @@ class ScheduleRerouteService
             foreach ($this->successorsByCode[(string) $n['code']] as $succ) {
                 $result[] = $succ;
             }
+        }
+
+        // Cặp ĐGSC / ĐGTC Online: dịch một dòng thì dòng kia dịch theo (cả khi lô gốc là dòng ĐGTC)
+        if ($n['partner'] !== null) {
+            $result[] = $n['partner'];
         }
 
         return array_unique($result);
@@ -2000,6 +2152,7 @@ class ScheduleRerouteService
             'spread' => 'cùng phòng, giãn lô trùng giờ',
             'maintenance' => 'phòng đang bảo trì, đẩy ra sau giờ dự kiến trả phòng',
             'held' => 'lô / sự kiện đang giữ phòng, đẩy ra sau giờ dự kiến trả phòng',
+            'pair' => 'ĐGSC / ĐGTC Online chạy cùng giờ',
             default => 'cùng phòng',
         };
 

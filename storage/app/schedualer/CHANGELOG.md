@@ -2,6 +2,31 @@
 
 Mục mới nhất ở trên cùng.
 
+## v1.11 – 10/12/2026
+
+Thư mục: `nguyen-ly/v1.11_2026-12-10/` (`.md`, `.docx`, `.pdf`)
+
+**ĐGTC theo ĐGSC: 1 công tắc chung, chỉ Admin** (user 10/12/2026):
+
+- 1.4 khung **ĐGSC → ĐGTC**: bỏ khai từng khu; thay bằng 1 công tắc chung cho cả phân xưởng ở trang Thực Thi Sản Xuất, chỉ Admin thấy / bật / tắt, áp cho mọi khu ĐGTC và mọi phòng ĐGSC Online của phân xưởng (hiện bật PXV1).
+
+## v1.10 – 10/12/2026
+
+Thư mục: `nguyen-ly/v1.10_2026-12-10/` (`.md`, `.docx`, `.pdf`)
+
+**Khu ĐGTC chưa có máy tính bảng Nhận / Trả phòng theo ĐGSC** (user 10/12/2026, chỉ PXV1):
+
+- 1.4 khung **ĐGSC → ĐGTC**: thêm ý khu ĐGTC chưa có máy tính bảng (khai từng khu, bật cho PXV1): lô sản xuất đi theo phòng ĐGSC Online liên kết – Nhận / Trả phòng / Đổi sản phẩm / Hoàn tác ở ĐGSC thì lô ĐGTC ghi cùng giờ; lịch BT / sự kiện của khu vẫn tự nhận; có máy tính bảng thì tắt khai báo. Phân xưởng khác giữ Nhận / Trả phòng riêng.
+
+## v1.9 – 10/12/2026
+
+Thư mục: `nguyen-ly/v1.9_2026-12-10/` (`.md`, `.docx`, `.pdf`)
+
+**Tự dịch lịch giữ ĐGSC Online và ĐGTC liên kết luôn cùng giờ** (user 10/12/2026):
+
+- 1.4 khung **ĐGSC → ĐGTC**: thêm ý tự dịch lịch (Nhận / Trả phòng, quét định kỳ): phòng ĐGSC Online và khu ĐGTC liên kết đi song song, cùng giờ bắt đầu và kết thúc; một bên dời thì bên kia và các lô sau ở cả hai nơi dời theo; Nhận phòng một bên thì bên kia về đúng giờ Nhận phòng (trễ dưới 30 phút chỉ dời bên kia).
+- Bản Word v1.8 không có chỗ nào người dùng sửa tay khác file `.md` (cùng giờ tạo).
+
 ## v1.8 – 10/12/2026
 
 Thư mục: `nguyen-ly/v1.8_2026-12-10/` (`.md`, `.docx`, `.pdf`)

@@ -12,6 +12,9 @@
     $maint = $plan && $plan->maintenance;
     $event = $plan && $plan->event;       // Sự Kiện Khác (stage_code 9): giữ phòng như bảo trì, vệ sinh sau nếu có chọn
     $notLot = $maint || $event;
+    // Khu ĐGTC chưa có tablet (room.receive_with_primary): lô sản xuất Nhận / Trả phòng theo phòng ĐGSC liên kết
+    $follow = $ROS::followsPrimary($room);
+    $followLot = $follow && $plan && !$notLot;
     $afterWhat = $event ? 'sự kiện' : 'bảo trì';
     // Phòng đôi gói đầu đang giữ nhiều lô sản xuất (room.max_parallel), khác phòng cân nhận chung nhiều lô
     $multiLot = $busy && !$notLot && $plans->count() > 1 && !in_array((int) $room->stage_code, $ROS::GROUP_STAGES, true);
@@ -234,11 +237,17 @@
             @endif
         </div>
 
+        @if ($follow)
+            <div class="exec-staff empty" title="Khai ở Dữ Liệu Gốc → Phòng Sản Xuất (cột Nhận Hàng Từ của khu ĐGTC)">
+                <i class="fas fa-link"></i> Lô sản xuất Nhận / Trả phòng theo ĐGSC
+            </div>
+        @endif
+
         {{-- Nút theo quyền (bảng permissions): Nhận phòng / Nhận phòng vệ sinh sau BT / Trả phòng; không có quyền thì không hiện nút --}}
         @unless ($readonly)
             @php
                 $uid = session('user')['userId'] ?? 0;
-                $canRelease = user_has_permission($uid, 'execution_release', 'boolean');
+                $canRelease = !$followLot && user_has_permission($uid, 'execution_release', 'boolean');
                 $canReceiveCleaning = user_has_permission($uid, 'execution_receive_cleaning', 'boolean');
                 $canReceive = user_has_permission($uid, 'execution_receive', 'boolean');
                 // Hoàn tác thao tác vừa rồi của chính mình trong 2 phút (quyền = quyền của thao tác gốc)
@@ -246,9 +255,10 @@
                 $undoLeft = $undo ? (int) now()->diffInSeconds($undo->until, false) : 0;
                 $canUndo = $undoLeft > 0 && user_has_permission($uid, $undo->permission, 'boolean');
                 // Đổi sản phẩm: phòng Bận với lô sản xuất (không phải bảo trì), chỉ Leader trở lên
-                $canChange = $busy && !$notLot && !$multiLot && !$turns && $plans->every(fn($p) => !$p->actual_end) && \App\Http\Controllers\Pages\Schedual\ProductionExecutionController::canChangeProduct();
+                $canChange = !$follow && $busy && !$notLot && !$multiLot && !$turns && $plans->every(fn($p) => !$p->actual_end) && \App\Http\Controllers\Pages\Schedual\ProductionExecutionController::canChangeProduct();
             @endphp
-            @if ($canChange || ((($st->overlap ?? false) || ($st->split ?? 0)) && $canReceive) || (($busy || $cleaning) && $canRelease) || ($cleanWait && $canReceiveCleaning) || (!$busy && !$cleaning && !$cleanWait && $canReceive) || $canUndo)
+            @php $canReceiveMore = $canReceive && !$follow; @endphp
+            @if ($canChange || ((($st->overlap ?? false) || ($st->split ?? 0)) && $canReceiveMore) || (($busy || $cleaning) && $canRelease) || ($cleanWait && $canReceiveCleaning) || (!$busy && !$cleaning && !$cleanWait && $canReceive) || $canUndo)
                 <div class="exec-room-actions">
                     @if ($busy || $cleaning)
                         @if ($canRelease)
@@ -273,13 +283,13 @@
                             <i class="fas fa-door-open"></i> Nhận phòng
                         </button>
                     @endif
-                    @if (($st->overlap ?? false) && $canReceive)
+                    @if (($st->overlap ?? false) && $canReceiveMore)
                         <button type="button" class="btn btn-exec btn-exec-go js-act" data-act="overlap"
                             title="Gói đầu: nhận thêm lô cùng mã BTP {{ $plan->intermediate_code }} hoặc tên sản phẩm trùng {{ $ROS::OVERLAP_NAME_PREFIX }} ký tự đầu khi lô đang chạy chưa trả phòng ({{ $parallelUnlimited ? 'không giới hạn số lô' : 'tối đa ' . $parallelMax . ' lô' }})">
                             <i class="fas fa-layer-group"></i> Nhận lô gói đầu
                         </button>
                     @endif
-                    @if (($st->split ?? 0) && $canReceive)
+                    @if (($st->split ?? 0) && $canReceiveMore)
                         <button type="button" class="btn btn-exec btn-exec-split js-act" data-act="split"
                             title="Lô chia thị trường: nhận thêm {{ $st->split }} lô cùng nhóm chia khi chưa trả phòng; Trả phòng ghi chung cho mọi lô">
                             <i class="fas fa-globe-asia"></i> Nhận lô chia TT ({{ $st->split }})

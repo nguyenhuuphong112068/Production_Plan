@@ -274,6 +274,8 @@ Route::prefix('/Schedual')
                                 Route::post('change_product', 'changeProduct')->name('change_product');
                                 // Công tắc tịnh tuyến lịch: trang Xác nhận hoàn thành đang dùng
                                 Route::post('reroute_switch', 'rerouteSwitch')->name('reroute_switch');
+                                // Công tắc chung: khu ĐGTC Nhận / Trả phòng theo ĐGSC Online (chỉ Admin)
+                                Route::post('packaging_follow', 'packagingFollow')->name('packaging_follow');
                         });
 
                 // Ghi nhận sản xuất: chỉ phòng người đăng nhập đang được phân công (role Executor chỉ vào được trang này)

@@ -49,8 +49,28 @@
 
 <div class="row">
     {{-- Dược Sĩ Phụ Trách (partial tự có .form-group) --}}
-    <div class="col-md-6">
+    <div class="col-md-3">
         @include('pages.category.pharmacist_select', ['selected' => $isCreate ? old('pharmacist_id') : null])
+    </div>
+
+    {{-- Phân loại sản phẩm (10/12/2026), chọn được nhiều nhóm - danh sách ở App\Support\ProductGroup.
+         Form cập nhật do nút Sửa trong dataTable.blade.php gán bằng JS. --}}
+    @php($oldGroups = $isCreate ? \App\Support\ProductGroup::parse(implode(',', (array) old('product_group', []))) : [])
+    <div class="col-md-3 form-group mb-md-0">
+        <label>Phân Loại Sản Phẩm <small class="text-muted">(chọn 1 hoặc nhiều)</small></label>
+        <select class="form-control" name="product_group[]" multiple data-placeholder="--- Chưa phân loại ---">
+            @foreach (\App\Support\ProductGroup::GROUPS as $groupId => $groupName)
+                <option value="{{ $groupId }}" {{ in_array($groupId, $oldGroups, true) ? 'selected' : '' }}>
+                    Nhóm {{ $groupId }}: {{ $groupName }}
+                </option>
+            @endforeach
+        </select>
+        @error('product_group', $bag)
+            <div class="text-danger small mt-1">{{ $message }}</div>
+        @enderror
+        @error('product_group.*', $bag)
+            <div class="text-danger small mt-1">{{ $message }}</div>
+        @enderror
     </div>
 
     {{-- Cỡ lô: ô số + ô đơn vị liền nhau --}}

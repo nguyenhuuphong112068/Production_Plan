@@ -1,0 +1,445 @@
+/*
+ * Giao diện bảng Danh mục Bán Thành Phẩm / Thành Phẩm (10/12/2026).
+ * Dùng chung: resources/views/pages/category/intermediate/dataTable.blade.php và product/dataTable.blade.php.
+ * Mọi quy tắc nằm dưới .catalog-page để không ảnh hưởng modal / trang khác.
+ */
+
+.catalog-page {
+    --cat-border: #e3e8ef;
+    --cat-head-bg: #f4f6f9;
+    --cat-head-text: #3c4a5c;
+    --cat-text: #1f2937;
+    --cat-muted: #6b7686;
+    --cat-hover: #f1f6fd;
+    --cat-stripe: #fafbfc;
+    --cat-primary: #1f6fd1;
+}
+
+/* ---------- Khung trang ---------- */
+.catalog-page .catalog-card {
+    border: 1px solid var(--cat-border);
+    border-radius: 10px;
+    box-shadow: 0 1px 3px rgba(16, 24, 40, .06);
+    overflow: visible;
+}
+
+.catalog-page .catalog-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    background: #fff;
+    border-bottom: 1px solid var(--cat-border);
+    padding: .85rem 1rem;
+    border-radius: 10px 10px 0 0;
+}
+
+.catalog-page .catalog-toolbar h3 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--cat-text);
+}
+
+.catalog-page .catalog-toolbar .catalog-sub {
+    font-size: .8rem;
+    color: var(--cat-muted);
+    margin-top: 2px;
+}
+
+.catalog-page .catalog-toolbar .btn-create {
+    font-weight: 500;
+    border-radius: 6px;
+    padding: .4rem .9rem;
+    white-space: nowrap;
+}
+
+.catalog-page .card-body {
+    padding: .75rem 1rem 1.25rem;
+}
+
+/* ---------- Ô điều khiển DataTables ---------- */
+.catalog-page .dataTables_wrapper .dataTables_length,
+.catalog-page .dataTables_wrapper .dataTables_filter,
+.catalog-page .dataTables_wrapper .dataTables_info {
+    font-size: .85rem;
+    color: var(--cat-muted);
+}
+
+.catalog-page .dataTables_wrapper .dataTables_filter input,
+.catalog-page .dataTables_wrapper .dataTables_length select {
+    border: 1px solid #cfd6df;
+    border-radius: 6px;
+    height: 32px;
+    padding: 2px 10px;
+    font-size: .85rem;
+    outline: none;
+    transition: border-color .15s, box-shadow .15s;
+}
+
+.catalog-page .dataTables_wrapper .dataTables_filter input {
+    min-width: 260px;
+}
+
+.catalog-page .dataTables_wrapper .dataTables_filter input:focus,
+.catalog-page .dataTables_wrapper .dataTables_length select:focus {
+    border-color: var(--cat-primary);
+    box-shadow: 0 0 0 3px rgba(31, 111, 209, .15);
+}
+
+.catalog-page .dataTables_wrapper .paginate_button {
+    border-radius: 6px !important;
+    font-size: .85rem;
+}
+
+/* ---------- Bảng ---------- */
+.catalog-page table.catalog-table {
+    font-size: .84rem;
+    color: var(--cat-text);
+    border-collapse: separate;
+    border-spacing: 0;
+    border: 1px solid var(--cat-border);
+    border-radius: 8px;
+    margin-top: .5rem !important;
+}
+
+.catalog-page table.catalog-table th,
+.catalog-page table.catalog-table td {
+    border-color: var(--cat-border) !important;
+    border-width: 0 0 1px 1px !important;
+    border-style: solid !important;
+    vertical-align: middle;
+    padding: .5rem .45rem;
+    line-height: 1.4;
+}
+
+.catalog-page table.catalog-table th:first-child,
+.catalog-page table.catalog-table td:first-child {
+    border-left-width: 0 !important;
+}
+
+.catalog-page table.catalog-table thead th {
+    background: var(--cat-head-bg) !important;
+    color: var(--cat-head-text);
+    font-size: .76rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .02em;
+    vertical-align: bottom;
+    border-bottom: 2px solid #d5dce5 !important;
+}
+
+/* Nhóm cột "Công Đoạn" */
+.catalog-page table.catalog-table thead th[colspan] {
+    vertical-align: middle;
+    border-bottom: 1px solid #d5dce5 !important;
+    color: var(--cat-primary);
+}
+
+.catalog-page table.catalog-table thead th small {
+    text-transform: none;
+    letter-spacing: 0;
+    font-weight: 400;
+}
+
+.catalog-page table.catalog-table tbody tr {
+    background: #fff;
+    transition: background-color .12s;
+}
+
+.catalog-page table.catalog-table.table-striped tbody tr:nth-of-type(odd) {
+    background: var(--cat-stripe);
+}
+
+.catalog-page table.catalog-table tbody tr:hover {
+    background: var(--cat-hover) !important;
+}
+
+/* Mã giả định */
+.catalog-page table.catalog-table tbody tr.highlight-row {
+    background: #fffbeb !important;
+    box-shadow: inset 3px 0 0 #f59e0b;
+}
+
+.catalog-page table.catalog-table tbody tr.highlight-row:hover {
+    background: #fff4d1 !important;
+}
+
+/* ---------- Nội dung ô ---------- */
+.catalog-page .cell-stt {
+    color: var(--cat-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.catalog-page .cell-stt .cell-id {
+    font-size: .72rem;
+    color: #a0a9b6;
+}
+
+.catalog-page .cell-code {
+    white-space: nowrap;
+}
+
+.catalog-page .cell-code .code-main {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: .01em;
+}
+
+.catalog-page .cell-code .code-sub {
+    font-size: .78rem;
+    color: var(--cat-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.catalog-page .cell-code.text-success .code-main {
+    color: #15803d;
+}
+
+.catalog-page .cell-code.text-danger .code-main,
+.catalog-page .cell-code.text-danger .code-sub {
+    color: #b91c1c;
+}
+
+.catalog-page .cell-name .name-main {
+    font-weight: 500;
+}
+
+.catalog-page .cell-name .name-sub,
+.catalog-page .cell-batch .batch-sub,
+.catalog-page .cell-meta .meta-sub {
+    font-size: .78rem;
+    color: var(--cat-muted);
+}
+
+.catalog-page .cell-batch {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.catalog-page .cell-batch .batch-main {
+    font-weight: 500;
+}
+
+.catalog-page .cell-dept {
+    white-space: nowrap;
+}
+
+.catalog-page .dept-tag {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 4px;
+    background: #eef2f7;
+    color: #44546a;
+    font-size: .76rem;
+    font-weight: 600;
+}
+
+/* Dấu tick công đoạn */
+.catalog-page table.catalog-table .fa-check-circle.fs-4 {
+    font-size: 1.05rem !important;
+    color: #2f7be5 !important;
+}
+
+.catalog-page table.catalog-table .badge-info {
+    background: #e6f0fd;
+    color: #1d5fbf;
+    font-weight: 600;
+}
+
+/* Thời gian biệt trữ */
+.catalog-page .col-quarantine-time {
+    min-width: 140px;
+    white-space: nowrap;
+}
+
+.catalog-page td.col-quarantine-time span {
+    font-size: .8rem;
+    line-height: 1.55;
+}
+
+.catalog-page td.col-quarantine-time .qt-label {
+    color: var(--cat-muted);
+}
+
+.catalog-page td.col-quarantine-time .qt-total {
+    color: #b91c1c;
+    font-weight: 600;
+    border-top: 1px dashed #f1b4b4;
+    margin-top: 3px;
+    padding-top: 3px;
+}
+
+/* Phân loại sản phẩm (App\Support\ProductGroup) */
+.catalog-page .pg-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: .74rem;
+    font-weight: 600;
+    line-height: 1.45;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    max-width: 120px;
+    white-space: normal;
+}
+
+.catalog-page .pg-badge .pg-no {
+    opacity: .7;
+    margin-right: 3px;
+}
+
+.catalog-page .pg-1 { background: #fdecec; color: #a61b1b; border-color: #f6c7c7; }
+.catalog-page .pg-2 { background: #eaf4ff; color: #1b5fae; border-color: #c4dcf6; }
+.catalog-page .pg-3 { background: #fff4e5; color: #a3570c; border-color: #f6d6ab; }
+.catalog-page .pg-4 { background: #ebf7ef; color: #1c7a3e; border-color: #c3e6cf; }
+.catalog-page .pg-5 { background: #f3edfd; color: #6b35b8; border-color: #dccbf7; }
+
+.catalog-page .pg-none {
+    color: #b4bcc7;
+}
+
+/* Trạng thái chấp nhận */
+.catalog-page table.catalog-table .badge-success,
+.catalog-page table.catalog-table .badge-warning {
+    padding: 4px 8px;
+    border-radius: 999px;
+    font-size: .72rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.catalog-page table.catalog-table .badge-success {
+    background: #e8f6ee;
+    color: #1c7a3e;
+    border: 1px solid #c3e6cf;
+}
+
+.catalog-page table.catalog-table .badge-warning {
+    background: #fff6e0;
+    color: #92600a;
+    border: 1px solid #f3da9d;
+}
+
+/* ---------- Nút thao tác: vuông nhỏ, màu nhạt, đậm khi rê chuột ---------- */
+.catalog-page table.catalog-table td .btn {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 7px;
+    font-size: .85rem;
+    border-width: 1px;
+    box-shadow: none;
+    transition: background-color .12s, color .12s, border-color .12s;
+}
+
+/* Nút có chữ (Chấp nhận) giữ chiều rộng tự nhiên */
+.catalog-page table.catalog-table td .form-approve .btn {
+    width: auto;
+    height: 30px;
+    padding: 0 10px;
+    font-size: .78rem;
+    font-weight: 600;
+}
+
+.catalog-page table.catalog-table td .btn-warning { background: #fff5e1; color: #b26b00; border-color: #f5d79a; }
+.catalog-page table.catalog-table td .btn-danger  { background: #fdecec; color: #c0262d; border-color: #f4c3c3; }
+.catalog-page table.catalog-table td .btn-success { background: #e8f6ee; color: #1c7a3e; border-color: #bfe3cc; }
+.catalog-page table.catalog-table td .btn-info    { background: #e5f4f8; color: #0f7088; border-color: #b9e0ea; }
+.catalog-page table.catalog-table td .btn-primary { background: #e6f0fd; color: #1d5fbf; border-color: #bcd3f5; }
+
+.catalog-page table.catalog-table td .btn-warning:hover:not(:disabled) { background: #f0a400; color: #fff; border-color: #f0a400; }
+.catalog-page table.catalog-table td .btn-danger:hover:not(:disabled)  { background: #d9363e; color: #fff; border-color: #d9363e; }
+.catalog-page table.catalog-table td .btn-success:hover:not(:disabled) { background: #22924d; color: #fff; border-color: #22924d; }
+.catalog-page table.catalog-table td .btn-info:hover:not(:disabled)    { background: #138aa6; color: #fff; border-color: #138aa6; }
+.catalog-page table.catalog-table td .btn-primary:hover:not(:disabled) { background: #1f6fd1; color: #fff; border-color: #1f6fd1; }
+
+.catalog-page table.catalog-table td .btn:disabled {
+    opacity: .45;
+}
+
+/* Hai nút công thức (xem + tạo giả định) đứng cạnh nhau */
+.catalog-page .cell-actions {
+    white-space: nowrap;
+}
+
+.catalog-page .cell-actions .btn + .btn {
+    margin-left: 9px;
+}
+
+.catalog-page .cell-actions .btn {
+    margin-top: 0 !important;
+}
+
+/* Badge số lịch sử / ấn bản công thức gắn góc nút */
+.catalog-page table.catalog-table .btn .badge-danger {
+    background: #e5484d;
+    color: #fff;
+    border: 2px solid #fff;
+    min-width: 19px;
+    line-height: 1;
+}
+
+/* Bootstrap 4 có ".btn .badge { position: relative }" đè .recipe-badge -> phải chỉ rõ hơn để badge nằm ở góc nút */
+.catalog-page table.catalog-table .btn .recipe-badge {
+    position: absolute;
+    top: -8px;
+    right: -10px;
+    min-width: 19px;
+    padding: 3px 5px;
+    font-size: 10px;
+    line-height: 1;
+    border-radius: 999px;
+}
+
+.catalog-page table.catalog-table .btn .badge-light.recipe-badge {
+    background: #fff;
+    color: #1c7a3e;
+    border-color: #bfe3cc !important;
+}
+
+/* ---------- Chừa chỗ cho topNAV (fixed-top); JS public/js/category-catalog.js đo lại chiều cao thật ---------- */
+.catalog-page {
+    padding-top: 72px;
+}
+
+/* ---------- Độ rộng tối thiểu để chữ không bị bẻ quá nhiều dòng ---------- */
+.catalog-page table.catalog-table th.col-name   { min-width: 120px; }
+.catalog-page table.catalog-table th.col-dosage { min-width: 85px; }
+.catalog-page table.catalog-table th.col-person { min-width: 95px; }
+.catalog-page table.catalog-table th.col-group  { min-width: 90px; }
+.catalog-page table.catalog-table th.col-spec   { min-width: 110px; }
+
+/* Cột nút thao tác: co lại vừa nút */
+.catalog-page table.catalog-table th.col-act { width: 1%; }
+
+/* Mũi tên sắp xếp DataTables: bớt khoảng chừa bên phải (mặc định 30px) */
+.catalog-page table.catalog-table thead th.sorting,
+.catalog-page table.catalog-table thead th.sorting_asc,
+.catalog-page table.catalog-table thead th.sorting_desc {
+    padding-right: 20px !important;
+}
+
+.catalog-page table.catalog-table thead th.sorting:before,
+.catalog-page table.catalog-table thead th.sorting:after,
+.catalog-page table.catalog-table thead th.sorting_asc:before,
+.catalog-page table.catalog-table thead th.sorting_asc:after,
+.catalog-page table.catalog-table thead th.sorting_desc:before,
+.catalog-page table.catalog-table thead th.sorting_desc:after {
+    right: 6px !important;
+    font-size: .7rem;
+}
+
+.catalog-page table.catalog-table thead th.no-sort {
+    padding-right: .5rem !important;
+}
+
+
+/* Một BTP nhiều nhóm: badge xếp dọc, cách nhau một chút */
+.catalog-page td > .pg-badge + .pg-badge {
+    margin-top: 3px;
+}

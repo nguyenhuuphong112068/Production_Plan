@@ -128,7 +128,6 @@ class RoomController extends Controller
                 return redirect()->back()->with('success', 'Đã lưu liên kết ĐGTC (' . ($online ? 'Online' : 'Offline') . ') của phòng ' . $source->code . '!');
         }
 
-
         public function store(Request $request)
         {
 

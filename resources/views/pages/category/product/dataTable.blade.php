@@ -1,4 +1,5 @@
 <link href="{{ asset('css/bootstrap.min.css') }}" rel="stylesheet">
+<link href="{{ asset('css/category-catalog.css') }}?v=20261210" rel="stylesheet">
 <style>
     .highlight-row {
         background-color: #fff3cd !important;
@@ -50,49 +51,53 @@
         color: #721c24;
     }
 </style>
-<div class="content-wrapper">
-    <div class="card">
-        <div class="card-header mt-4">
-            {{-- <h3 class="card-title">Ghi Chú Nếu Có</h3> --}}
-        </div>
+<div class="content-wrapper catalog-page">
+    <div class="card catalog-card">
         @php
             $auth_update = user_has_permission(session('user')['userId'], 'category_product_update', 'disabled');
             $auth_deActive = user_has_permission(session('user')['userId'], 'category_product_deActive', 'disabled');
         @endphp
 
-        <!-- /.card-Body -->
-        <div class="card-body">
+        <div class="catalog-toolbar">
+            <div>
+                <h3>Danh sách thành phẩm</h3>
+                {{-- Bảng chỉ có mã của phân xưởng đang chọn nên không cần cột Phân Xưởng --}}
+                <div class="catalog-sub"><span class="dept-tag">{{ session('user')['production_code'] }}</span>
+                    {{ $datas->count() }} mã · {{ $datas->where('active', 1)->count() }} đang hiệu lực</div>
+            </div>
             @if (user_has_permission(session('user')['userId'], 'category_product_create', 'boolean'))
-                <button class="btn btn-success btn-create mb-2" data-toggle="modal" data-target="#intermediate_category"
-                    data-modal_type="#create_modal" style="width: 255px">
-                    <i class="fas fa-plus"></i> Thêm Danh Mục
+                <button class="btn btn-success btn-create" data-toggle="modal" data-target="#intermediate_category"
+                    data-modal_type="#create_modal">
+                    <i class="fas fa-plus mr-1"></i> Thêm Danh Mục
                 </button>
             @endif
+        </div>
 
+        <!-- /.card-Body -->
+        <div class="card-body">
 
-            <table id="data_table_product_category" class="table table-bordered table-striped">
+            <table id="data_table_product_category" class="table table-striped catalog-table">
 
                 <thead style = "position: sticky; top: 60px; background-color: white; z-index: 1020">
 
                     <tr>
                         <th>STT</th>
                         <th>Mã sản Phẩm</th>
-                        <th>Tên Sản Phẩm</th>
+                        <th class="col-name">Tên Sản Phẩm</th>
                         <th>Cỡ Lô</th>
                         <th>Thị Trường</th>
-                        <th>Qui Cách</th>
+                        <th class="col-spec">Qui Cách</th>
                         {{-- Chỉ để xem: giá trị lấy theo mã BTP, khai báo bên danh mục bán thành phẩm --}}
-                        <th>Dược Sĩ Phụ Trách <small class="text-muted d-block">(theo mã BTP)</small></th>
-                        <th class="text-center">ĐGSC</th>
-                        <th class="text-center">ĐGTC</th>
-                        <th>Phân Xưởng</th>
-                        <th>Người Tạo/ Ngày Tạo</th>
+                        <th class="col-person">Dược Sĩ Phụ Trách <small class="text-muted d-block">(theo mã BTP)</small></th>
+                        <th class="text-center no-sort">ĐGSC</th>
+                        <th class="text-center no-sort">ĐGTC</th>
+                        <th class="col-person">Người Tạo / Ngày Tạo</th>
                         @if (!$auth_update)
-                            <th>Cập Nhật</th>
+                            <th class="col-act no-sort">Cập Nhật</th>
                         @endif
-                        <th>Vô Hiệu</th>
-                        <th>Công Thức</th>
-                        <th class="text-center align-middle">Lịch Sử</th>
+                        <th class="col-act no-sort">Vô Hiệu</th>
+                        <th class="col-act no-sort">Công Thức</th>
+                        <th class="col-act no-sort text-center">Lịch Sử</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -107,14 +112,14 @@
                         @endphp
 
                         <tr class = "{{ $data->IsHypothesis ? 'highlight-row' : '' }}">
-                            <td>{{ $loop->iteration }}
+                            <td class="cell-stt" data-order="{{ $loop->iteration }}">{{ $loop->iteration }}
                                 @if (session('user')['userGroup'] == 'Admin')
-                                    <div> {{ $data->id }} </div>
+                                    <div class="cell-id" title="id">#{{ $data->id }}</div>
                                 @endif
                             </td>
-                            <td class="{{ $data->active ? 'text-success' : 'text-danger' }}">
-                                <div>{{ $data->finished_product_code }} </div>
-                                <div>{{ $data->intermediate_code }} </div>
+                            <td class="cell-code {{ $data->active ? 'text-success' : 'text-danger' }}">
+                                <div class="code-main">{{ $data->finished_product_code }}</div>
+                                <div class="code-sub" title="Mã BTP">{{ $data->intermediate_code }}</div>
                                 {{-- Ấn bản hiện hành của công thức (lấy từ MMS), hiển thị ngay dưới mã TP --}}
                                 @if ($hasMmsRecipe)
                                     <span class="recipe-revision {{ $data->active ? '' : 'recipe-revision-inactive' }}"
@@ -129,14 +134,14 @@
                                     </span>
                                 @endif
                             </td>
-                            <td>
-                                <div>{{ $data->finished_product_name }} </div>
-                                <div>{{ $data->intermediate_product_name }} </div>
+                            <td class="cell-name">
+                                <div class="name-main">{{ $data->finished_product_name }}</div>
+                                <div class="name-sub" title="Tên BTP">{{ $data->intermediate_product_name }}</div>
                             </td>
 
-                            <td>
-                                <div> {{ $data->batch_size . ' ' . $data->unit_batch_size . '#' }} </div>
-                                <div> {{ $data->batch_qty . ' ' . $data->unit_batch_qty }} </div>
+                            <td class="cell-batch">
+                                <div class="batch-main">{{ $data->batch_size . ' ' . $data->unit_batch_size }}</div>
+                                <div class="batch-sub">{{ $data->batch_qty . ' ' . $data->unit_batch_qty }}</div>
                             </td>
                             <td> {{ $data->market }}</td>
                             <td> {{ $data->specification }}</td>
@@ -154,10 +159,9 @@
                             </td>
 
 
-                            <td>{{ $data->deparment_code }}</td>
-                            <td>
-                                <div> {{ $data->prepared_by }} </div>
-                                <div>
+                            <td class="cell-meta">
+                                <div>{{ $data->prepared_by }}</div>
+                                <div class="meta-sub">
                                     {{ $data->created_at ? \Carbon\Carbon::parse($data->created_at)->format('d/m/Y') : '' }}
                                 </div>
                             </td>
@@ -209,10 +213,10 @@
                                 </form>
                             </td>
 
-                            <td class="text-center align-middle">
+                            <td class="text-center align-middle cell-actions">
 
                                 <button type="button"
-                                    class="btn btn-recipe mx-1 position-relative {{ $hasMmsRecipe ? 'btn-success' : 'btn-danger' }}"
+                                    class="btn btn-recipe position-relative {{ $hasMmsRecipe ? 'btn-success' : 'btn-danger' }}"
                                     title="{{ $hasMmsRecipe ? 'Công thức MMS - ấn bản hiện hành: ' . $mmsRevision : 'Chưa có công thức trên MMS' }}"
                                     data-finished_product_code="{{ $data->finished_product_code }}"
                                     data-product_name="{{ $data->finished_product_name }} - {{ $data->batch_qty }} {{ $data->unit_batch_qty }}"
@@ -264,6 +268,7 @@
 <script src="{{ asset('js/bootstrap.min.js') }}"></script>
 <script src="{{ asset('js/sweetalert2.all.min.js') }}"></script>
 <script src="{{ asset('assets/vendor/select2/select2.min.js') }}"></script>
+<script src="{{ asset('js/category-catalog.js') }}?v=20261210"></script>
 
 @if (session('error'))
     <script>
@@ -384,6 +389,8 @@
             lengthChange: true,
             searching: true,
             ordering: true,
+            // Cột công đoạn / nút thao tác không sắp xếp (bớt mũi tên, bảng gọn hơn)
+            columnDefs: [{ orderable: false, targets: 'no-sort' }],
             info: true,
             autoWidth: false,
             pageLength: 10,

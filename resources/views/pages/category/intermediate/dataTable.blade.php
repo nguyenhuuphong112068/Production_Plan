@@ -1,4 +1,5 @@
 <link href="{{ asset('css/bootstrap.min.css') }}" rel="stylesheet">
+<link href="{{ asset('css/category-catalog.css') }}?v=20261210" rel="stylesheet">
 <style>
     .highlight-row {
         background-color: #fff3cd !important;
@@ -55,18 +56,9 @@
         color: #721c24;
     }
 </style>
-<div class="content-wrapper">
-    <!-- /.card-header -->
-    <div class="card">
-        <div class="card-header mt-4">
-            {{-- <h3 class="card-title">Ghi Chú Nếu Có</h3> --}}
-
-        </div>
-
-        <!-- /.card-Body -->
-        <div class="card-body">
-
-            @php
+<div class="content-wrapper catalog-page">
+    <div class="card catalog-card">
+        @php
                 $auth_update = user_has_permission(
                     session('user')['userId'],
                     'category_intermediate_update',
@@ -82,55 +74,64 @@
                     'category_intermediate_create',
                     'boolean',
                 );
-            @endphp
+        @endphp
 
+        <div class="catalog-toolbar">
+            <div>
+                <h3>Danh sách bán thành phẩm</h3>
+                {{-- Bảng chỉ có mã của phân xưởng đang chọn nên không cần cột Phân Xưởng --}}
+                <div class="catalog-sub"><span class="dept-tag">{{ session('user')['production_code'] }}</span>
+                    {{ $datas->count() }} mã · {{ $datas->where('active', 1)->count() }} đang hiệu lực
+                    · {{ $datas->where('approved', 0)->count() }} chờ chấp nhận</div>
+            </div>
             @if ($category_intermediate_create)
-                <button class="btn btn-success btn-create mb-2" data-toggle="modal" data-target="#create_modal"
-                    style="width: 155px">
-                    <i class="fas fa-plus"></i> Thêm Danh Mục
+                <button class="btn btn-success btn-create" data-toggle="modal" data-target="#create_modal">
+                    <i class="fas fa-plus mr-1"></i> Thêm Danh Mục
                 </button>
             @endif
+        </div>
 
+        <!-- /.card-Body -->
+        <div class="card-body">
 
-
-            <table id="data_table_intermediate_category" class="table table-bordered table-striped">
+            <table id="data_table_intermediate_category" class="table table-striped catalog-table">
 
                 <thead style = "position: sticky; top: 60px; background-color: white; z-index: 1020">
 
                     <tr>
                         <th rowspan="2">STT</th>
                         <th rowspan="2">Mã BTP</th>
-                        <th rowspan="2">Tên Sản Phẩm</th>
+                        <th rowspan="2" class="col-name">Tên Sản Phẩm</th>
                         <th rowspan="2">Cỡ Lô</th>
-                        <th rowspan="2">Dạng Bào Chế</th>
-                        <th rowspan="2">Dược Sĩ Phụ Trách</th>
+                        <th rowspan="2" class="col-dosage">Dạng Bào Chế</th>
+                        <th rowspan="2" class="col-person">Dược Sĩ Phụ Trách</th>
+                        <th rowspan="2" class="col-group">Phân Loại Sản Phẩm</th>
 
                         <!-- Gom nhóm 6 cột công đoạn -->
                         <th colspan="6" class="text-center">Công Đoạn</th>
                         <!-- Cột thời gian biệt trữ gộp chung (không chia nhỏ) -->
                         <th rowspan="2" class="text-center col-quarantine-time">Thời Gian Biệt Trữ</th>
 
-                        <th rowspan="2">Phân Xưởng</th>
-                        <th rowspan="2">Người Tạo/ Ngày Tạo</th>
-                        <th rowspan="2" class="text-center">Chấp Nhận</th>
+                        <th rowspan="2" class="col-person">Người Tạo / Ngày Tạo</th>
+                        <th rowspan="2" class="text-center col-approve">Chấp Nhận</th>
                         @if (!$auth_update)
-                            <th rowspan="2">Cập Nhật</th>
+                            <th rowspan="2" class="col-act no-sort">Cập Nhật</th>
                         @endif
-                        <th rowspan="2">Vô Hiệu</th>
-                        <th rowspan="2">Công Thức</th>
+                        <th rowspan="2" class="col-act no-sort">Vô Hiệu</th>
+                        <th rowspan="2" class="col-act no-sort">Công Thức</th>
+                        <th rowspan="2" class="col-act no-sort text-center">Lịch Sử</th>
                     </tr>
                     <tr>
-                        <th>Cân NL</th>
+                        <th class="no-sort text-center">Cân NL</th>
                         @if (session('user')['production_code'] == 'PXTN')
-                            <th>Xử lý Bao Bì</th>
+                            <th class="no-sort text-center">Xử lý Bao Bì</th>
                         @else
-                            <th>Cân NL Khác</th>
+                            <th class="no-sort text-center">Cân NL Khác</th>
                         @endif
-                        <th>PC</th>
-                        <th>THT</th>
-                        <th>ĐH</th>
-                        <th>BP</th>
-                        <th class="text-center align-middle">Lịch Sử</th>
+                        <th class="no-sort text-center">PC</th>
+                        <th class="no-sort text-center">THT</th>
+                        <th class="no-sort text-center">ĐH</th>
+                        <th class="no-sort text-center">BP</th>
                     </tr>
                 </thead>
 
@@ -157,13 +158,13 @@
                         @endphp
 
                         <tr class = "{{ $data->IsHypothesis ? 'highlight-row' : '' }}">
-                            <td>{{ $loop->iteration }}
+                            <td class="cell-stt" data-order="{{ $loop->iteration }}">{{ $loop->iteration }}
                                 @if (session('user')['userGroup'] == 'Admin')
-                                    <div> {{ $data->id }} </div>
+                                    <div class="cell-id" title="id">#{{ $data->id }}</div>
                                 @endif
                             </td>
-                            <td class="{{ $data->active ? 'text-success' : 'text-danger' }}">
-                                <div>{{ $data->intermediate_code }}</div>
+                            <td class="cell-code {{ $data->active ? 'text-success' : 'text-danger' }}">
+                                <div class="code-main">{{ $data->intermediate_code }}</div>
                                 {{-- Ấn bản hiện hành của công thức (lấy từ MMS), hiển thị ngay dưới mã BTP --}}
                                 @if ($hasMmsRecipe)
                                     <span class="recipe-revision {{ $data->active ? '' : 'recipe-revision-inactive' }}"
@@ -179,13 +180,21 @@
                                 @endif
                             </td>
 
-                            <td>{{ $data->product_name }}</td>
-                            <td>
-                                <div> {{ $data->batch_size . ' ' . $data->unit_batch_size . '#' }} </div>
-                                <div> {{ $data->batch_qty . ' ' . $data->unit_batch_qty }} </div>
+                            <td class="cell-name"><div class="name-main">{{ $data->product_name }}</div></td>
+                            <td class="cell-batch">
+                                <div class="batch-main">{{ $data->batch_size . ' ' . $data->unit_batch_size }}</div>
+                                <div class="batch-sub">{{ $data->batch_qty . ' ' . $data->unit_batch_qty }}</div>
                             </td>
-                            <td> {{ $data->dosage_name }}</td>
+                            <td>{{ $data->dosage_name }}</td>
                             <td>{{ $data->pharmacist_name }}</td>
+                            @php($groupIds = \App\Support\ProductGroup::parse($data->product_group))
+                            <td data-order="{{ $groupIds ? implode('', $groupIds) : 9 }}">
+                                @forelse ($groupIds as $groupId)
+                                    <span class="pg-badge pg-{{ $groupId }}"><span class="pg-no">N{{ $groupId }}</span>{{ \App\Support\ProductGroup::GROUPS[$groupId] }}</span>
+                                @empty
+                                    <span class="pg-none" title="Chưa phân loại">—</span>
+                                @endforelse
+                            </td>
 
                             <td class="text-center align-middle">
                                 <div class="d-flex flex-column align-items-center">
@@ -272,46 +281,45 @@
                                 <div class="d-flex flex-column align-items-start">
                                     {{-- Biệt trữ từng công đoạn và biệt trữ tổng có thể cùng tồn tại --}}
                                     @if ($data->weight_1 && $data->weight_1 != '0')
-                                        <span>Cân NL: {{ $quarantineText($data->quarantine_weight) }}</span>
+                                        <span><span class="qt-label">Cân NL:</span> {{ $quarantineText($data->quarantine_weight) }}</span>
                                     @endif
                                     @if ($data->weight_2)
                                         <span>
                                             @if (session('user')['production_code'] == 'PXTN')
-                                                Xử lý Bao Bì: {{ '20 ngày' }}
+                                                <span class="qt-label">Xử lý Bao Bì:</span> 20 ngày
                                             @else
-                                                Cân NL Khác: {{ '45 ngày' }}
+                                                <span class="qt-label">Cân NL Khác:</span> 45 ngày
                                             @endif
                                         </span>
                                     @endif
                                     @if ($data->prepering && $data->prepering != '0')
-                                        <span>PC: {{ $quarantineText($data->quarantine_preparing) }}</span>
+                                        <span><span class="qt-label">PC:</span> {{ $quarantineText($data->quarantine_preparing) }}</span>
                                         @if ($data->quarantine_dry_granule !== null)
-                                            <span>Cốm SHK: {{ $quarantineText($data->quarantine_dry_granule) }}</span>
+                                            <span><span class="qt-label">Cốm SHK:</span> {{ $quarantineText($data->quarantine_dry_granule) }}</span>
                                         @endif
                                     @endif
                                     @if ($data->blending && $data->blending != '0')
-                                        <span>THT: {{ $quarantineText($data->quarantine_blending) }}</span>
+                                        <span><span class="qt-label">THT:</span> {{ $quarantineText($data->quarantine_blending) }}</span>
                                     @endif
                                     @if ($data->forming && $data->forming != '0')
-                                        <span>ĐH: {{ $quarantineText($data->quarantine_forming) }}</span>
+                                        <span><span class="qt-label">ĐH:</span> {{ $quarantineText($data->quarantine_forming) }}</span>
                                     @endif
                                     @if ($data->coating && $data->coating != '0')
-                                        <span>BP: {{ $quarantineText($data->quarantine_coating) }}</span>
+                                        <span><span class="qt-label">BP:</span> {{ $quarantineText($data->quarantine_coating) }}</span>
                                     @endif
                                     @if ($data->quarantine_total > 0)
-                                        <span class="text-danger font-weight-bold border-top mt-1 pt-1">
+                                        <span class="qt-total">
                                             Tổng (PC&rarr;ĐGSC):
                                             {{ $data->quarantine_total . ' ' . $quarantine_time_unit }}
                                         </span>
                                     @endif
                                 </div>
                             </td>
-                            <td>{{ $data->deparment_code }}</td>
-                            <td>
-                                <div> {{ $data->prepared_by }} </div>
-                                <div>
+                            <td class="cell-meta">
+                                <div>{{ $data->prepared_by }}</div>
+                                <div class="meta-sub">
                                     @if ($data->updated_at)
-                                        {{ $data->updated_at ? \Carbon\Carbon::parse($data->updated_at)->format('d/m/Y') : '' }}
+                                        {{ \Carbon\Carbon::parse($data->updated_at)->format('d/m/Y') }}
                                     @else
                                         {{ $data->created_at ? \Carbon\Carbon::parse($data->created_at)->format('d/m/Y') : '' }}
                                     @endif
@@ -355,6 +363,7 @@
                                         data-unit_batch_qty="{{ $data->unit_batch_qty }}"
                                         data-dosage_id="{{ $data->dosage_id }}"
                                         data-pharmacist_id="{{ $data->pharmacist_id }}"
+                                        data-product_group="{{ $data->product_group }}"
                                         data-weight_1="{{ $data->weight_1 }}"
                                         data-weight_1_names="{{ $data->weight_1_names }}"
                                         data-prepering_names="{{ $data->prepering_names }}"
@@ -410,7 +419,7 @@
 
                             </td>
 
-                            <td class="text-center align-middle">
+                            <td class="text-center align-middle cell-actions">
                                 <button type="button"
                                     class="btn btn-recipe mt-1 position-relative {{ $hasMmsRecipe ? 'btn-success' : 'btn-danger' }}"
                                     title="{{ $hasMmsRecipe ? 'Công thức MMS - ấn bản hiện hành: ' . $mmsRevision : 'Chưa có công thức trên MMS' }}"
@@ -466,6 +475,7 @@
 <script src="{{ asset('js/bootstrap.min.js') }}"></script>
 <script src="{{ asset('js/sweetalert2.all.min.js') }}"></script>
 <script src="{{ asset('assets/vendor/select2/select2.min.js') }}"></script>
+<script src="{{ asset('js/category-catalog.js') }}?v=20261210"></script>
 
 @if (session('error'))
     <script>
@@ -700,8 +710,10 @@
             $select.select2({
                 theme: 'bootstrap4',
                 width: '100%',
-                placeholder: $placeholder.length ? $placeholder.text().trim() : undefined,
+                // Ô chọn nhiều (Phân loại sản phẩm) lấy chữ gợi ý từ data-placeholder
+                placeholder: $placeholder.length ? $placeholder.text().trim() : ($select.data('placeholder') || undefined),
                 allowClear: $placeholder.length > 0,
+                closeOnSelect: !$select.prop('multiple'),
                 // Ít lựa chọn (vd Kg/Lít) thì không cần ô tìm kiếm
                 minimumResultsForSearch: 5,
                 dropdownParent: $select.closest('.modal'),
@@ -745,6 +757,9 @@
             modal.find('input[name="excution_time"]').val(button.data('excution-time'));
             modal.find('select[name="dosage_id"]').val(button.data('dosage_id')).trigger('change.select2');
             modal.find('select[name="pharmacist_id"]').val(button.data('pharmacist_id') || '').trigger('change.select2');
+            // Nhiều nhóm lưu dạng '2,5'; jQuery .data() đọc '3' thành số nên ép về chuỗi trước khi tách
+            const groups = String(button.data('product_group') ?? '').split(',').filter(Boolean);
+            modal.find('select[name="product_group[]"]').val(groups).trigger('change.select2');
 
 
             const isChecked = (val) => val && val != '0';
@@ -866,6 +881,8 @@
             lengthChange: true,
             searching: true,
             ordering: true,
+            // Cột công đoạn / nút thao tác không sắp xếp (bớt mũi tên, bảng gọn hơn)
+            columnDefs: [{ orderable: false, targets: 'no-sort' }],
             info: true,
             autoWidth: false,
             pageLength: 10,
@@ -1063,6 +1080,9 @@
 
 <script>
     $(document).ready(function() {
+        // Nhãn Phân loại sản phẩm (App\Support\ProductGroup::label) cho bảng Lịch sử
+        const PRODUCT_GROUP_LABELS = @json(collect(\App\Support\ProductGroup::GROUPS)->mapWithKeys(fn ($n, $g) => [$g => \App\Support\ProductGroup::label($g)]));
+
         function esc(v) {
             return $('<div>').text(v === null || v === undefined ? '' : v).html();
         }
@@ -1104,6 +1124,8 @@
             html += '<td class="text-center align-middle">' + esc(item.intermediate_code) + '</td>';
             html += '<td class="text-center align-middle">' + esc(item.dosage_name) + '</td>';
             html += '<td class="text-center align-middle">' + esc(item.pharmacist_name) + '</td>';
+            html += '<td class="text-center align-middle">' + String(item.product_group || '').split(',').filter(Boolean)
+                .map(g => esc(PRODUCT_GROUP_LABELS[g] || '')).join('<br>') + '</td>';
             html += '<td class="text-center align-middle">' + esc(item.batch_size) + ' ' + esc(item.unit_batch_size) + '</td>';
             html += '<td class="text-center align-middle">' + esc(item.batch_qty) + ' ' + esc(item.unit_batch_qty) + '</td>';
             html += '<td class="text-center align-middle">' + (item.quarantine_time_unit == 1 ? 'Ngày' : 'Giờ') + '</td>';

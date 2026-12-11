@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pages\Category;
 
 use App\Http\Controllers\Controller;
 use App\Support\IntermediateApproval;
+use App\Support\ProductGroup;
 use App\Support\WeighSplit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -207,6 +208,8 @@ class IntermediateCategoryController extends Controller
                         'batch_size' => 'required',
                         'batch_qty' => 'required',
                         'unit_batch_qty' => 'required',
+                        'product_group' => 'nullable|array',
+                        'product_group.*' => 'in:' . implode(',', array_keys(ProductGroup::GROUPS)),
                 ], [
                         'intermediate_code.required' => 'Vui lòng nhập mã bán thành phẩm.',
                         'intermediate_code.unique' => 'Mã bán thành phẩm đã tồn tại.',
@@ -214,7 +217,8 @@ class IntermediateCategoryController extends Controller
                         'dosage_id.required' => 'Vui lòng chọn dạng bào chế',
                         'batch_size.required' => 'Vui lòng nhập cỡ lô',
                         'batch_qty.required' => 'Vui lòng nhập cỡ lô',
-                        'unit_batch_qty.required' => 'Vui lòng chọn đơn vị '
+                        'unit_batch_qty.required' => 'Vui lòng chọn đơn vị ',
+                        'product_group.*.in' => 'Phân loại sản phẩm không hợp lệ.'
                 ] + $splitMessages);
 
                 if ($validator->fails()) {
@@ -265,6 +269,7 @@ class IntermediateCategoryController extends Controller
                         'IsHypothesis' => 0, // chức năng tạo mã giả định đã xoá 06/11/2026
                         'deparment_code' => session('user')['production_code'],
                         'pharmacist_id' => $request->pharmacist_id ?: null,
+                        'product_group' => ProductGroup::toStorage($request->input('product_group', [])),
                         'prepared_by' => session('user')['fullName'],
                         'prepared_by_id' => session('user')['userId'],
                         // Danh mục mới chờ Scheduler phân xưởng [Chấp nhận] mới được dùng (IntermediateApproval)
@@ -317,6 +322,8 @@ class IntermediateCategoryController extends Controller
                         'batch_size' => 'required',
                         'batch_qty' => 'required',
                         'unit_batch_qty' => 'required',
+                        'product_group' => 'nullable|array',
+                        'product_group.*' => 'in:' . implode(',', array_keys(ProductGroup::GROUPS)),
                         'change_reason' => 'required|string|max:500',
                 ], [
                         'change_reason.required' => 'Vui lòng nhập lý do thay đổi.',
@@ -327,7 +334,8 @@ class IntermediateCategoryController extends Controller
                         'dosage_id.required' => 'Vui lòng chọn dạng bào chế',
                         'batch_size.required' => 'Vui lòng nhập cỡ lô',
                         'batch_qty.required' => 'Vui lòng nhập cỡ lô',
-                        'unit_batch_qty.required' => 'Vui lòng chọn đơn vị '
+                        'unit_batch_qty.required' => 'Vui lòng chọn đơn vị ',
+                        'product_group.*.in' => 'Phân loại sản phẩm không hợp lệ.'
                 ] + $splitMessages);
 
                 if ($validator->fails()) {
@@ -386,6 +394,7 @@ class IntermediateCategoryController extends Controller
 
                                 'deparment_code' => session('user')['production_code'],
                                 'pharmacist_id' => $request->pharmacist_id ?: null,
+                                'product_group' => ProductGroup::toStorage($request->input('product_group', [])),
                                 'change_reason' => trim($request->change_reason),
                                 'prepared_by' => session('user')['fullName'],
                                 'prepared_by_id' => session('user')['userId'],

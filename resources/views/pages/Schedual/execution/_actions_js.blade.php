@@ -43,6 +43,7 @@
                     })
                     .done(res => {
                         replaceCard(res.html);
+                        (res.extra || []).forEach(replaceCard); // khu ĐGTC Nhận / Trả phòng theo ĐGSC
                         if ($modal) $modal.modal('hide');
                         if (res.reroute) return showReroute(res);
                         Swal.fire({

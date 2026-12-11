@@ -744,6 +744,7 @@ CREATE TABLE `intermediate_category` (
   `quarantine_time_unit` tinyint(1) NOT NULL,
   `deparment_code` varchar(5) NOT NULL,
   `pharmacist_id` bigint(20) unsigned DEFAULT NULL,
+  `product_group` varchar(20) DEFAULT NULL,
   `cancel` tinyint(1) NOT NULL DEFAULT 0,
   `IsHypothesis` tinyint(1) NOT NULL DEFAULT 0,
   `active` tinyint(1) NOT NULL DEFAULT 1,
@@ -803,6 +804,7 @@ CREATE TABLE `intermediate_category_history` (
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   `pharmacist_id` bigint(20) unsigned DEFAULT NULL,
+  `product_group` varchar(20) DEFAULT NULL,
   `change_reason` varchar(500) DEFAULT NULL,
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -1913,6 +1915,7 @@ CREATE TABLE `room` (
   `only_maintenance` tinyint(1) NOT NULL DEFAULT 0,
   `max_parallel` tinyint(4) NOT NULL DEFAULT 1,
   `secondary_online` tinyint(1) NOT NULL DEFAULT 1,
+  `receive_with_primary` tinyint(1) NOT NULL DEFAULT 0,
   `deparment_code` varchar(5) NOT NULL,
   `prepareBy` varchar(255) DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,

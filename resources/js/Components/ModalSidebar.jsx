@@ -1457,43 +1457,25 @@ const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
     };
   }
 
-  const handleMoldChange = (moldId, planId) => {
-    axios.put('/Schedual/updateBlisterMold', {
-      stage_plan_id: planId,
-      blister_mold_id: moldId
-    }).then(res => {
-      let data = res.data;
-      if (typeof data === "string") {
-        data = data.replace(/^<!--.*?-->/, "").trim();
-        data = JSON.parse(data);
-      }
-      setPlan(data.plan);
-    }).catch(err => {
-      Swal.fire({
-        icon: 'error',
-        title: 'Lỗi',
-        text: err.response?.data?.message || err.message,
-      });
-    });
-  };
-
   const moldBodyTemplate = (rowData) => {
     if (rowData.stage_code != 7 && rowData.stage_code != 5) return null;
     const molds = rowData.compatible_molds || [];
     if (molds.length === 0) return <span className="text-muted">Không có</span>;
 
-    const options = molds.map(m => ({ label: m.code, value: m.id }));
-    options.unshift({ label: '-- Tự động / Chưa gán --', value: '' });
-
+    // Chỉ hiện các khuôn đã định mức (khuôn đang gán tô đậm); không chọn khuôn ở đây
     return (
-      <Dropdown
-        value={rowData.blister_mold_id || ''}
-        options={options}
-        onChange={(e) => handleMoldChange(e.value, rowData.id)}
-        placeholder="Chọn khuôn"
-        className="w-100"
-        appendTo="self"
-      />
+      <div className="d-flex flex-wrap gap-1" title="Khuôn đã định mức">
+        {molds.map(m => {
+          const assigned = String(rowData.blister_mold_id ?? '') === String(m.id);
+          return (
+            <span key={m.id}
+              className={`d-inline-block px-2 py-1 rounded-pill border text-xs ${assigned ? 'bg-blue-600 border-blue-600 text-white fw-bold' : 'bg-blue-50 border-blue-300 text-blue-800'}`}
+              style={{ whiteSpace: 'nowrap', wordBreak: 'keep-all', lineHeight: 1.2 }}>
+              {m.code}
+            </span>
+          );
+        })}
+      </div>
     );
   };
 
@@ -1720,7 +1702,7 @@ const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
     { field: "source_material_name", header: "Nguồn nguyên liệu", sortable: true, body: naBody("source_material_name"), style: { width: '25rem', maxWidth: '25rem', ...longTextStyle } },
     { field: "campaign_code", header: "Mã Chiến Dịch", sortable: true, body: campaignCodeBody, style: { width: '8rem', maxWidth: '8rem', ...longTextStyle } },
     { field: "clearning_validation", header: "🚿", body: clearningValidationBodyTemplate, style: { width: '5rem', maxWidth: '5rem', ...longTextStyle } },
-    { field: "blister_mold_id", header: "Khuôn", body: moldBodyTemplate, style: { width: '10rem', maxWidth: '10rem', ...longTextStyle } },
+    { field: "blister_mold_id", header: "Khuôn", body: moldBodyTemplate, style: { width: '10rem', minWidth: '10rem', maxWidth: '12rem', whiteSpace: 'normal' } },
     { field: "note", header: "Ghi chú", sortable: true, body: naBody("note"), filter: false, filterField: "note", style: { width: '20%', maxWidth: '20%', ...longTextStyle } },
   ];
 
@@ -1925,7 +1907,7 @@ const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
               <InputText className='border mr-5'
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Tìm kiếm..."
+                placeholder={stageFilter === 7 || stageFilter === 5 ? "Tìm kiếm (cả mã khuôn)..." : "Tìm kiếm..."}
                 style={{ width: "50%" }}
               />
 
@@ -1981,7 +1963,8 @@ const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
               "source_material_name",
               "instrument_code",
               "finished_product_code",
-              "month"
+              "month",
+              "mold_filter"
             ]}
 
 

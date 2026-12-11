@@ -51,6 +51,7 @@ Route::prefix('/materData')
             Route::get('history', 'history')->name('history');
                 // Liên kết ĐGSC → ĐGTC (09/12/2026)
                 Route::post('packagingLinks', 'packagingLinks')->name('packagingLinks');
+                // Khu ĐGTC Nhận / Trả phòng theo ĐGSC (chưa có tablet, 10/12/2026)
           
         });
 
