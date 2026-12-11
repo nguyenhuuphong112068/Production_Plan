@@ -2238,14 +2238,15 @@ class SchedualController extends Controller
             ->leftJoin('source_material', 'plan_master.material_source_id', '=', 'source_material.id')
             ->leftJoin('finished_product_category', function ($join) {
 
+                // Sản phẩm: công đoạn sản xuất 1..7 + ĐGTC (10, 11/12/2026: mục ĐGTC ở sidebar chờ sắp)
                 $join->on('sp.product_caterogy_id', '=', 'finished_product_category.id')
-                    ->where('sp.stage_code', '<=', 7);
+                    ->whereIn('sp.stage_code', [1, 2, 3, 4, 5, 6, 7, Stage::SECONDARY_PACKAGING]);
             })
             ->leftJoin('intermediate_category', 'finished_product_category.intermediate_code', '=', 'intermediate_category.intermediate_code')
             ->leftJoin('product_name', function ($join) {
 
                 $join->on('intermediate_category.product_name_id', '=', 'product_name.id')
-                    ->where('sp.stage_code', '<=', 7);
+                    ->whereIn('sp.stage_code', [1, 2, 3, 4, 5, 6, 7, Stage::SECONDARY_PACKAGING]);
             })
             ->leftJoin('market', 'finished_product_category.market_id', '=', 'market.id')
             ->select(
@@ -2269,7 +2270,7 @@ class SchedualController extends Controller
 
                 DB::raw("
                                         CASE
-                                                WHEN sp.stage_code >= 8 THEN sp.title
+                                                WHEN sp.stage_code IN (8, 9) THEN sp.title
                                                 ELSE CONCAT(
                                                 product_name.name,
                                                 '-',
@@ -2376,7 +2377,44 @@ class SchedualController extends Controller
             return $plan;
         });
 
+        $this->attachPackagingMode($plan_waiting);
+
         return $plan_waiting;
+    }
+
+    /**
+     * Badge Online / Offline cho lô ĐGTC (10) ở sidebar chờ sắp (11/12/2026), theo phòng của dòng ĐGSC trước nó
+     * (PackagingFlow::isOnline): ĐGSC đã có phòng → online / offline + mã phòng; ĐGSC chưa có phòng → xét các phòng
+     * định mức của ĐGSC: tất cả Online → online, không phòng nào Online → offline, lẫn lộn → mixed (tuỳ phòng xếp ĐGSC).
+     */
+    private function attachPackagingMode($plans): void
+    {
+        $secondary = $plans->where('stage_code', Stage::SECONDARY_PACKAGING);
+        if ($secondary->isEmpty()) {
+            return;
+        }
+        $preds = DB::table('stage_plan as sp')->leftJoin('room as r', 'r.id', '=', 'sp.resourceId')
+            ->whereIn('sp.code', $secondary->pluck('predecessor_code')->filter()->unique()->values())
+            ->where('sp.active', 1)
+            ->get(['sp.code', 'sp.resourceId', 'r.code as room_code'])->keyBy('code');
+        $waitingPrimary = $plans->where('stage_code', Stage::PRIMARY_PACKAGING)->keyBy('code');
+
+        foreach ($secondary as $plan) {
+            $plan->packaging_mode = null;
+            $plan->packaging_mode_room = null;
+            $pred = $preds->get($plan->predecessor_code);
+            if ($pred && $pred->resourceId) {
+                $plan->packaging_mode = PackagingFlow::isOnline($pred->resourceId) ? 'online' : 'offline';
+                $plan->packaging_mode_room = $pred->room_code;
+                continue;
+            }
+            $rooms = collect(optional($waitingPrimary->get($plan->predecessor_code))->permisson_room ?? [])->keys();
+            if ($rooms->isEmpty()) {
+                continue;
+            }
+            $online = $rooms->filter(fn ($id) => PackagingFlow::isOnline($id))->count();
+            $plan->packaging_mode = $online === $rooms->count() ? 'online' : ($online === 0 ? 'offline' : 'mixed');
+        }
     }
 
     // hàm lấy sản lượng và thời gian sản xuất theo phòng

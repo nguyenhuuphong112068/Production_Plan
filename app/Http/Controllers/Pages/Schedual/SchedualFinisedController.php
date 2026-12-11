@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pages\Schedual;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Pages\AuditTrail\AuditTrialController;
+use App\Services\RoomOccupancyService;
 use App\Services\SchedulingLock;
 use App\Support\Stage;
 use Carbon\Carbon;
@@ -523,7 +524,9 @@ class SchedualFinisedController extends Controller
                 //         'Theoretical_yields' =>  $Theoretical_yields
                 // ]);
 
+                $followRoom = null; // khu ĐGTC ghi theo ĐGSC (công tắc BẬT)
                 DB::transaction(function () use (
+                        &$followRoom,
                         $request,
                         $actualStart,
                         $actualEnd,
@@ -611,6 +614,38 @@ class SchedualFinisedController extends Controller
                                                 'weighed'      => 1
                                         ]);
                         }
+
+                        /* ĐGTC theo ĐGSC (11/12/2026, công tắc "ĐGTC theo ĐGSC Online" ở trang Thực Thi Sản Xuất BẬT, phòng ĐGSC
+                           Online): ✓ / ✓✓ ở ĐGSC ghi y hệt thời gian, sản lượng, số thùng, ghi chú, hoàn thành sang dòng ĐGTC cùng lô */
+                        if ($current && (int) $current->stage_code === Stage::PRIMARY_PACKAGING
+                                && ($f = app(RoomOccupancyService::class)->followerOf((int) $request->id))) {
+                                $mirror = array_diff_key($updateData, array_flip(['title', 'resourceId', 'quarantine_room_code']));
+                                if ($f->assign) {
+                                        $mirror['resourceId'] = $f->room_id;
+                                }
+                                if ($request->actionType != 'finised' || !empty($actualStartYield)) {
+                                        DB::table('yields')->updateOrInsert(
+                                                ['stage_plan_id' => $f->id, 'start' => $actualStartYield],
+                                                [
+                                                        'end'          => $actualEnd,
+                                                        'yield'        => $request->yields ?? 0,
+                                                        'created_by'   => session('user')['fullName'],
+                                                        'created_date' => now(),
+                                                ]
+                                        );
+                                }
+                                if (array_key_exists('yields', $mirror)) {
+                                        $mirror['yields'] = (float) DB::table('yields')->where('stage_plan_id', $f->id)->sum('yield');
+                                        $mirror['yields_batch_qty'] = null;
+                                }
+                                DB::table('stage_plan')->where('id', $f->id)->update($mirror);
+                                AuditTrialController::log($request->actionType === 'finised' ? 'Xác nhận hoàn thành' : 'Ghi nhận sản xuất',
+                                        'stage_plan', $f->id, 'NA', 'Phòng ' . $f->room_code . ' · KT ' . $actualEnd
+                                        . (isset($mirror['yields']) ? ' · sản lượng ' . $mirror['yields'] : '')
+                                        . ($request->actionType === 'finised' ? ' · VS ' . $actualStartCleaning . ' → ' . $actualEndCleaning : '')
+                                        . RoomOccupancyService::FOLLOW_MARK . (int) $request->id);
+                                $followRoom = $f->room_code;
+                        }
                 });
 
                 // Tịnh tuyến lịch lý thuyết không còn chạy ở ✓✓ (từ 06/10/2026): chạy lúc [Trả phòng] ở trang Thực Thi Sản Xuất /
@@ -619,7 +654,7 @@ class SchedualFinisedController extends Controller
 
                 if ($request->ajax() || $request->wantsJson()) {
                         return response()->json([
-                                'message'        => '✅ Cập nhật công đoạn thành công!',
+                                'message'        => '✅ Cập nhật công đoạn thành công!' . ($followRoom ? ' · ĐGTC ' . $followRoom . ' ghi theo' : ''),
                                 'reroute_run'    => $reroute['run_code'],
                                 'reroute_delta'  => $reroute['delta_minutes'],
                                 'reroute_count'  => count($reroute['changes']),

@@ -135,7 +135,7 @@ const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
       } else if (stageFilter === 6) {
         visibleCols = allColumns.filter(col => !["pakaging_dates",
           "expired_material_date", "preperation_before_date", "blending_before_date", "allow_weight_before_date"].includes(col.field));
-      } else if (stageFilter === 7) {
+      } else if (stageFilter === 7 || stageFilter === 10) {
         visibleCols = allColumns.filter(col => !["weight_dates",
           "expired_material_date", "preperation_before_date", "coating_before_date", "blending_before_date", "allow_weight_before_date"].includes(col.field));
       } else if (stageFilter === 8) {
@@ -255,7 +255,7 @@ const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
 
   const isRowBlocked = (rowData) => {
     const showWeight = [1, 2, 3, 4, 5, 6].includes(stageFilter);
-    const showPkg = stageFilter === 7;
+    const showPkg = stageFilter === 7 || stageFilter === 10;
     if (showWeight && isDateMissing(rowData.after_weigth_date)) return true;
     if (showPkg && isDateMissing(rowData.after_parkaging_date)) return true;
     return false;
@@ -456,12 +456,15 @@ const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
     4: 'Trộn Hoàn Tất',
     5: 'Định Hình',
     6: 'Bao Phim',
-    7: 'ĐGSC-ĐGTC',
+    7: 'Đóng Gói Sơ Cấp',
+    10: 'Đóng Gói Thứ Cấp',
     8: 'Hiệu Chuẩn - Bảo Trì',
     9: 'Sự Kiện Khác',
   };
+  // Thứ tự hiển thị: ĐGTC (10) ngay sau ĐGSC (7) (Object.keys luôn xếp số tăng dần)
+  const stageOrder = [1, 2, 3, 4, 5, 6, 7, 10, 8, 9];
 
-  const stageOptions = Object.keys(stageNames)
+  const stageOptions = stageOrder
     .filter(key => !excludeMaintenance || Number(key) !== 8)
     .map(key => ({
       label: `${key}. ${stageNames[key]}`,
@@ -991,7 +994,7 @@ const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
       const name = rowData.stage_code === 9 ? (rowData.title ?? "NA") : (rowData.name ?? "NA");
       const isEventOrMaintenance = rowData.stage_code === 8 || rowData.stage_code === 9;
       const showWeight = [1, 2, 3, 4, 5, 6].includes(stageFilter) && !isEventOrMaintenance;
-      const showPkg = stageFilter === 7 && !isEventOrMaintenance;
+      const showPkg = (stageFilter === 7 || stageFilter === 10) && !isEventOrMaintenance;
       const isWeightNotReady = showWeight && checkNotReady(rowData.after_weigth_date);
       const isPkgNotReady = showPkg && checkNotReady(rowData.after_parkaging_date);
 
@@ -1005,6 +1008,21 @@ const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
           {rowData.not_schedule === 1 && (
             <span className="badge bg-danger mt-1" style={{ fontSize: '10px', width: 'fit-content' }}>
               Không sắp lịch tự động
+            </span>
+          )}
+          {Number(rowData.stage_code) === 10 && rowData.packaging_mode && (
+            // ĐGTC: hình thức theo phòng ĐGSC (Online = chạy cùng giờ ĐGSC, Offline = sắp riêng)
+            <span
+              className={`badge mt-1 ${rowData.packaging_mode === 'online' ? 'bg-success' : rowData.packaging_mode === 'offline' ? 'bg-secondary' : 'bg-warning text-dark'}`}
+              style={{ fontSize: '10px', width: 'fit-content' }}
+              title={rowData.packaging_mode_room
+                ? `ĐGSC đã xếp ở phòng ${rowData.packaging_mode_room} (${rowData.packaging_mode === 'online' ? 'Online: ĐGTC chạy cùng giờ ĐGSC' : 'Offline: ĐGTC sắp riêng'})`
+                : rowData.packaging_mode === 'mixed'
+                  ? 'ĐGSC chưa xếp lịch; phòng định mức có cả Online và Offline: tuỳ phòng xếp ĐGSC'
+                  : `ĐGSC chưa xếp lịch; mọi phòng định mức đều ${rowData.packaging_mode === 'online' ? 'Online' : 'Offline'}`}
+            >
+              {rowData.packaging_mode === 'online' ? 'Online' : rowData.packaging_mode === 'offline' ? 'Offline' : 'Online / Offline'}
+              {rowData.packaging_mode_room ? ` · ${rowData.packaging_mode_room}` : ''}
             </span>
           )}
           {percentShow === "30%" && isWeightNotReady && (
@@ -1733,7 +1751,7 @@ const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
           <Row className="align-items-center">
             <Col md={4} className='d-flex justify-content-start'>
 
-              {percentShow === "100%" && stageFilter <= 7 ? (
+              {percentShow === "100%" && (stageFilter <= 7 || stageFilter === 10) ? (
                 <>
                   {unQuota > 0 && (
                     <div className="fc-event px-3 py-1 bg-red-400 border border-red-400 rounded text-md text-center cursor-pointer mr-3"

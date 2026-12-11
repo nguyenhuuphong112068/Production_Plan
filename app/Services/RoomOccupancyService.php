@@ -924,6 +924,12 @@ class RoomOccupancyService
         return $result;
     }
 
+    /** Dòng ĐGTC đi theo 1 dòng ĐGSC (công tắc "ĐGTC theo ĐGSC Online" BẬT); trang Xác nhận hoàn thành ghi theo ✓ / ✓✓ */
+    public function followerOf(int $primaryId): ?object
+    {
+        return $this->followers([$primaryId])[$primaryId] ?? null;
+    }
+
     /** Ghi actual_start cho dòng ĐGTC đi theo các dòng ĐGSC vừa nhận phòng; trả id các dòng ĐGTC đã ghi + mã khu */
     private function receiveFollowers(array $primaryIds, $at, string $action): array
     {

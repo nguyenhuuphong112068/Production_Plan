@@ -274,7 +274,8 @@
                         <option {{ $stageCode == 4 ? 'selected' : '' }} value=4>Trộn Hoàn Tất</option>
                         <option {{ $stageCode == 5 ? 'selected' : '' }} value=5>Định Hình</option>
                         <option {{ $stageCode == 6 ? 'selected' : '' }} value=6>Bao Phim</option>
-                        <option {{ $stageCode == 7 ? 'selected' : '' }} value=7>Đóng Gói</option>
+                        <option {{ $stageCode == 7 ? 'selected' : '' }} value=7>Đóng Gói Sơ Cấp</option>
+                        <option {{ $stageCode == 10 ? 'selected' : '' }} value=10>Đóng Gói Thứ Cấp</option>
                     </select>
                 </div>
             </form>
