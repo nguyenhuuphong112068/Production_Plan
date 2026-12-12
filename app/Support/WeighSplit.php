@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\DB;
  *
  * 08/12/2026 Cân NL nhiều lần; cùng ngày mở rộng cho Pha Chế (PC1, PC2) và Trộn Hoàn Tất (THT1, THT2).
  *
- * Danh mục BTP: ô tick "Cân 2 lần" / "PC 2 lần" / "THT 2 lần" + tỷ lệ khối lượng a:b ở ô
+ * Danh mục BTP: ô tick "Cân nhiều lần" / "PC nhiều lần" / "THT nhiều lần" (2 – MAX_PARTS lần, 11/12/2026; trước đó chỉ 2 lần).
+ * Song song: tỷ lệ khối lượng a:b(:c...) ở ô; Nối tiếp (PC / THT): SỐ LẦN ("3"), mỗi lần 100% cỡ lô (yieldShare). Ô
  * intermediate_category.weight_1 / prepering / blending, tên từng phần ở weight_1_names /
  * prepering_names / blending_names ("A|B"). Gửi kế hoạch tạo mỗi phần 1 dòng stage_plan
  * (code "<lô>_<CĐ>_<phần>", weigh_index = phần, weigh_name = tên), khối lượng lý thuyết chia theo tỷ lệ.
@@ -39,6 +40,42 @@ class WeighSplit
 
     /** Danh mục BTP chưa khai chế độ (cột null / thiếu): song song (user 10/12/2026) */
     public const DEFAULT_PARALLEL = true;
+
+    /** Số lần tối đa của một công đoạn tách (11/12/2026: THT 3 lần TĐN → cán ép → THT; trang định mức nhân dòng tới 6) */
+    public const MAX_PARTS = 5;
+
+    /**
+     * Công đoạn dùng chung phòng cho các lần tách (user 11/12/2026: THT2 cán ép chạy ở S1 – phòng Pha Chế): định mức của
+     * lần tách PC / THT chọn được phòng của cả Pha Chế lẫn Trộn Hoàn Tất. Phòng giữ công đoạn gốc (room.stage_code).
+     */
+    public const SHARED_ROOM_STAGES = [3, 4];
+
+    /** stage_code các phòng định mức của công đoạn $stageCode được chọn khi là lần tách */
+    public static function roomStages($stageCode): array
+    {
+        $stageCode = (int) $stageCode;
+
+        return in_array($stageCode, self::SHARED_ROOM_STAGES, true) ? self::SHARED_ROOM_STAGES : [$stageCode];
+    }
+
+    /**
+     * Hậu tố process_code khi định mức đặt ở phòng của công đoạn khác (vd THT2 ở phòng PC S1): "_S<CĐ định mức>" để không
+     * trùng mã với định mức của chính công đoạn phòng đó (PC1 ở S1 = "<BTP>_NA_<S1>", THT1 ở S1 = "<BTP>_NA_<S1>_S4").
+     * Gantt tra định mức theo mã + stage_code nên thử cả 2 dạng (quotaCodesFor trong FullCalender.jsx).
+     */
+    public static function crossRoomSuffix($stageCode, $roomStage): string
+    {
+        return $roomStage !== null && (int) $roomStage !== (int) $stageCode ? '_S' . (int) $stageCode : '';
+    }
+
+    /**
+     * Khối lượng lý thuyết của lần tách: SONG SONG chia lô theo tỷ lệ (3:1 → 75% / 25%); NỐI TIẾP cả lô đi qua từng lần nên
+     * mỗi lần 100% cỡ lô (user 11/12/2026). Trả về [phần, tổng] để nhân với cỡ lô.
+     */
+    public static function yieldShare(bool $parallel, float $ratioPart, float $totalRatio): array
+    {
+        return $parallel ? [$ratioPart, $totalRatio] : [1.0, 1.0];
+    }
 
     /**
      * Các phần của công đoạn $stageCode (dòng $category của intermediate_category, hoặc object / mảng có cột
@@ -133,6 +170,131 @@ class WeighSplit
         return isset(self::STAGES[(int) $stageCode]);
     }
 
+    /**
+     * Công đoạn tách chỉ xác nhận hoàn thành ở PHẦN CHÍNH (user 11/12/2026): PC, THT. Phần chính nhận 100% cỡ lô; các phần
+     * còn lại (sự kiện con) không có ở trang Xác nhận hoàn thành, tự hoàn thành lúc Trả phòng. Cân NL vẫn xác nhận từng lần.
+     */
+    public const MAIN_PART_STAGES = [3, 4];
+
+    /** Khối lượng lý thuyết của dòng (stage_plan.Theoretical_yields; WipCoverageService đặt tên theoretical_yields) */
+    public static function theory(object $row): float
+    {
+        return (float) ($row->Theoretical_yields ?? $row->theoretical_yields ?? 0);
+    }
+
+    /**
+     * Phần chính trong các phần cùng lô + công đoạn: khối lượng lý thuyết lớn nhất; bằng nhau (nối tiếp mỗi lần 100%,
+     * song song 1:1) lấy phần SAU CÙNG (weigh_index lớn nhất) – với nối tiếp đó là lần ra bán thành phẩm của công đoạn.
+     */
+    public static function mainOf(iterable $parts): ?object
+    {
+        $best = null;
+        foreach ($parts as $p) {
+            if ($best === null) {
+                $best = $p;
+                continue;
+            }
+            $diff = self::theory($p) - self::theory($best);
+            if ($diff > 1e-6 || (abs($diff) <= 1e-6 && (int) ($p->weigh_index ?? 1) > (int) ($best->weigh_index ?? 1))) {
+                $best = $p;
+            }
+        }
+
+        return $best;
+    }
+
+    /**
+     * Khối lượng 100% cỡ lô của công đoạn tách: SONG SONG (mọi phần cùng nextcessor_code) = tổng các phần; NỐI TIẾP = khối
+     * lượng của phần chính (mỗi lần đã là 100%).
+     */
+    public static function fullTheory(iterable $parts, ?object $main = null): float
+    {
+        $parts = collect($parts);
+        $main ??= self::mainOf($parts);
+        if ($parts->pluck('nextcessor_code')->unique()->count() <= 1) {
+            return (float) $parts->sum(fn ($p) => self::theory($p));
+        }
+
+        return $main ? self::theory($main) : 0.0;
+    }
+
+    /**
+     * Phần chính của các lô có công đoạn $stageCode (PC / THT) tách từ 2 phần trở lên.
+     *
+     * @return array<int, array{main: object, parts: \Illuminate\Support\Collection, full: float}> plan_master_id => …
+     */
+    public static function mainParts(array $planMasterIds, int $stageCode): array
+    {
+        $planMasterIds = array_values(array_unique(array_filter(array_map('intval', $planMasterIds))));
+        if (! $planMasterIds || ! in_array($stageCode, self::MAIN_PART_STAGES, true)) {
+            return [];
+        }
+        $rows = DB::table('stage_plan')
+            ->whereIn('plan_master_id', $planMasterIds)
+            ->where('stage_code', $stageCode)
+            ->where('active', 1)
+            ->orderBy('weigh_index')
+            ->get(['id', 'plan_master_id', 'stage_code', 'weigh_index', 'weigh_name', 'Theoretical_yields', 'nextcessor_code',
+                'finished', 'actual_start', 'actual_end_clearning']);
+        $out = [];
+        foreach ($rows->groupBy('plan_master_id') as $pm => $parts) {
+            if ($parts->count() < 2) {
+                continue;
+            }
+            $main = self::mainOf($parts);
+            $out[(int) $pm] = ['main' => $main, 'parts' => $parts->values(), 'full' => self::fullTheory($parts, $main)];
+        }
+
+        return $out;
+    }
+
+    /** mainParts() của lô chứa dòng $row (cần plan_master_id, stage_code); null nếu công đoạn không tách */
+    public static function mainPartOf(object $row): ?array
+    {
+        return self::mainParts([(int) ($row->plan_master_id ?? 0)], (int) ($row->stage_code ?? 0))[(int) ($row->plan_master_id ?? 0)] ?? null;
+    }
+
+    /** Dòng $row là sự kiện con (phần không phải phần chính) của PC / THT nhiều lần */
+    public static function isSubPart(object $row): bool
+    {
+        $info = self::mainPartOf($row);
+
+        return $info !== null && (int) $info['main']->id !== (int) $row->id;
+    }
+
+    /** Cột stage_plan cần cho subPartFinishColumns() */
+    public const SUB_FINISH_COLS = ['id', 'finished', 'actual_start', 'actual_end', 'actual_start_clearning', 'start_clearning', 'end_clearning'];
+
+    /**
+     * Cột ghi khi sự kiện con tự hoàn thành lúc Trả phòng $releasedAt (không có bước xác nhận): kết thúc sản xuất ước = giờ trả
+     * phòng − thời gian vệ sinh lý thuyết của dòng (không sớm hơn lúc nhận phòng), vệ sinh từ đó tới giờ trả phòng; mốc đã có
+     * giữ nguyên. Không ghi sản lượng (sản lượng 100% cỡ lô ghi ở phần chính). Khóa = cột, chỉ gồm cột thực sự đổi.
+     */
+    public static function subPartFinishColumns(object $row, \Carbon\Carbon $releasedAt, ?string $by): array
+    {
+        $cleanMinutes = ($row->start_clearning && $row->end_clearning)
+            ? max(0, (int) round(\Carbon\Carbon::parse($row->start_clearning)->diffInMinutes(\Carbon\Carbon::parse($row->end_clearning), false)))
+            : 0;
+        $cleanFrom = $releasedAt->copy()->subMinutes($cleanMinutes);
+        $cols = ['actual_end_clearning' => $releasedAt->copy()];
+        $end = $row->actual_end ? \Carbon\Carbon::parse($row->actual_end) : null;
+        if (! $end) {
+            $end = $cleanFrom->copy();
+            if ($row->actual_start && $end->lt(\Carbon\Carbon::parse($row->actual_start))) {
+                $end = \Carbon\Carbon::parse($row->actual_start);
+            }
+            $cols['actual_end'] = $end;
+        }
+        if (! $row->actual_start_clearning) {
+            $cols['actual_start_clearning'] = $cleanFrom->lt($end) ? $end->copy() : $cleanFrom;
+        }
+        if (! (int) $row->finished) {
+            $cols += ['finished' => 1, 'finished_date' => now(), 'finished_by' => $by];
+        }
+
+        return $cols;
+    }
+
     /** stage_code theo tên cột của danh mục BTP (weight_1 / prepering / blending), null nếu không tách được */
     public static function stageOfColumn(string $column): ?int
     {
@@ -145,7 +307,7 @@ class WeighSplit
         return null;
     }
 
-    /** Số phần theo giá trị ô tỷ lệ ("0" = không có, "1" = 1 phần, "2" = 2 phần, "1:1" = 2 phần) */
+    /** Số phần theo giá trị ô tỷ lệ ("0" = không có, "1" = 1 phần, "3" = 3 phần (nối tiếp), "1:1" = 2 phần) */
     public static function count($value): int
     {
         $value = trim((string) $value);

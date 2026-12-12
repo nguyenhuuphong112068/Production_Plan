@@ -223,6 +223,7 @@
                                     data-intermediate_code="{{ $data->intermediate_code }}"
                                     data-finished_product_code="{{ $data->finished_product_code }}"
                                     data-weigh_index="{{ $data->weigh_index ?? 1 }}"
+                                    data-split="{{ \App\Support\WeighSplit::isSplitStage($stage_code) && $data->split_names ? 1 : 0 }}"
                                     data-weigh_name="{{ \App\Support\WeighSplit::isSplitStage($stage_code) && $data->split_names ? \App\Support\WeighSplit::name($data->split_names, (int) $data->weigh_index, (int) $stage_code) : '' }}"
                                     data-stage_code="{{ $stage_code }}" data-toggle="modal"
                                     data-target="#create_modal">
@@ -288,6 +289,9 @@
             const button = $(this);
             const modal = $(button.data('target'));
             modal.find('input[name="stage_code"]').val(button.data('stage_code'));
+            // Không qua dòng lần tách: khoá phòng của công đoạn khác (server cũng chặn)
+            modal.find('#room_id option[data-cross]').prop('disabled', true).prop('selected', false);
+            modal.find('#room_id').trigger('change.select2');
         });
 
         $('.btn-plus').click(function() {
@@ -299,6 +303,12 @@
             modal.find('input[name="finished_product_code"]').val(button.data('finished_product_code'));
             modal.find('input[name="product_name"]').val(button.data('product_name') + (button.data('weigh_name') ? ' - ' + button.data('weigh_name') : ''));
             modal.find('input[name="weigh_index"]').val(button.data('weigh_index') || 1);
+            // Lần tách PC / THT (BTP khai nhiều lần): chọn được cả phòng của công đoạn kia (vd THT2 Cán ép ở phòng PC S1)
+            const isSplitRow = String(button.data('split')) === '1';
+            modal.find('#room_id option[data-cross]').prop('disabled', !isSplitRow).each(function() {
+                if (!isSplitRow) $(this).prop('selected', false);
+            });
+            modal.find('#room_id').trigger('change.select2');
 
             if (button.data('stage_code') <= 6) {
                 modal.find('input[name="intermediate_code"]').show();

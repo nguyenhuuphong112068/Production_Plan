@@ -1074,6 +1074,24 @@
         const groupsData = @json($groups);
         const roomsData = @json($rooms);
 
+        // Phòng được chọn cho một tổ. Từ 11/12/2026 ĐGSC và ĐGTC có phòng riêng nên lọc theo
+        // công đoạn của phòng: tổ ĐGSC (7) → phòng stage 7, tổ ĐGTC (8) → khu stage 10.
+        // Các tổ khác vẫn theo room.group_code.
+        const ROOM_STAGE_BY_GROUP_CODE = { '7': 7, '8': 10 };
+        function roomsForGroup(groupId) {
+            if (groupId === undefined || groupId === null || groupId === '') return roomsData;
+            const codes = groupsData
+                .filter(g => g.id.toString() === groupId.toString())
+                .map(g => g.code.toString());
+            return roomsData.filter(r => codes.some(c => ROOM_STAGE_BY_GROUP_CODE[c] !== undefined
+                ? Number(r.stage_code) === ROOM_STAGE_BY_GROUP_CODE[c]
+                : (r.group_code ?? '').toString() === c));
+        }
+
+        function roomOptionText(r) {
+            return `${r.code} - ${r.name} - ${r.main_equiment_name}`;
+        }
+
         function initPermissionsSelect2() {
             $('.select2-filter').select2({
                 theme: 'bootstrap4'
@@ -1247,18 +1265,7 @@
                 return;
             }
 
-            const selectedGroupIds = [groupId.toString()];
-            const selectedCodes = groupsData
-                .filter(g => selectedGroupIds.includes(g.id.toString()))
-                .map(g => g.code.toString());
-
-            // ĐGTC (8) được phép chọn phòng của ĐGSC (7)
-            if (selectedCodes.includes('8') && !selectedCodes.includes('7')) {
-                selectedCodes.push('7');
-            }
-
-            const filteredRooms = roomsData.filter(r => selectedCodes.includes(r.group_code ? r
-                .group_code.toString() : ''));
+            const filteredRooms = roomsForGroup(groupId);
             const alreadySelectedIds = [];
             $list.find('.room-id-select').each(function() {
                 const val = $(this).val();
@@ -1889,7 +1896,19 @@
             $currentEditingRow = $(this).closest('.room-assignment-row');
             let currentRoomId = $currentEditingRow.find('.room-id-select').val();
 
-            $('#modalRoomSelect').val(currentRoomId).trigger('change');
+            // Chỉ liệt kê phòng của tổ dòng này (theo công đoạn với ĐGSC/ĐGTC). Phòng đang khai
+            // mà không còn hợp lệ vẫn giữ trong danh sách để không mất dữ liệu khi mở xem.
+            const rowGroupId = $currentEditingRow.attr('data-group-id');
+            const allowed = roomsForGroup(rowGroupId);
+            const $sel = $('#modalRoomSelect');
+            $sel.empty().append(new Option('-- Chọn Phòng --', ''));
+            allowed.forEach(r => $sel.append(new Option(roomOptionText(r), r.id)));
+            if (currentRoomId && !allowed.some(r => r.id.toString() === currentRoomId.toString())) {
+                const cur = roomsData.find(r => r.id.toString() === currentRoomId.toString());
+                if (cur) $sel.append(new Option(roomOptionText(cur) + ' (không thuộc tổ)', cur.id));
+            }
+
+            $sel.val(currentRoomId).trigger('change');
             $('#editRoomModal').modal('show');
         });
 

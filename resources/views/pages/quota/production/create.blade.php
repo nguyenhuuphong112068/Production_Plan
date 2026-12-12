@@ -65,9 +65,11 @@
                                 <select class="select2" multiple="multiple" data-placeholder="Select a State"
                                     id ="room_id" style="width: 100%; height: 50mm" name="room_id[]">
                                     @foreach ($room as $item)
-                                        <option value="{{ $item->id }}"
+                                        {{-- Phòng của công đoạn khác (PC ⇄ THT): chỉ mở cho dòng lần tách (btn-plus data-split, dataTable.blade.php) --}}
+                                        @php($cross = $stage_code != 2 && (int) $item->stage_code !== (int) $stage_code)
+                                        <option value="{{ $item->id }}" @if ($cross) data-cross="1" @endif
                                             {{ collect(old('room_id', []))->contains($item->id) || (session('user')['production_code'] == 'PXTN' && $stage_code == 2 && $item->code == 'LT2') ? 'selected' : '' }}>
-                                            {{ $item->code . ' - ' . $item->name }}
+                                            {{ $item->code . ' - ' . $item->name }}{{ $cross ? ' (phòng ' . ((int) $item->stage_code === 3 ? 'Pha Chế' : 'Trộn Hoàn Tất') . ' – chỉ cho lần tách)' : '' }}
                                         </option>
                                     @endforeach
                                 </select>

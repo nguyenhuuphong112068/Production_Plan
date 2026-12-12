@@ -446,7 +446,8 @@ input:checked + .slider:before {
    các nhãn xếp nối nhau nên không đè:
    - loại lịch cân (weighKindClass, Plugins/WeighAssist): NL PC / NL THT, Nang rỗng / NL BP / NL ĐG
    - thị trường của khối Đóng gói (CĐ 7)
-   - "Thu hồi dư phẩm" (plan_master.excess_pro_return_lot) ở mọi công đoạn.
+   - "Thu hồi dư phẩm" (plan_master.excess_pro_return_lot) ở mọi công đoạn
+   - "🧩 thiếu THT, ĐH" khi công đoạn liền trước chưa có lịch (missing_predecessors, 12/12/2026).
    Không dùng ::before / ::after vì đã dành cho huy hiệu ⚖ và tick Lead. */
 .fc-event.fc-hang-kind,
 .fc-event.fc-weigh-kind {
@@ -486,6 +487,8 @@ input:checked + .slider:before {
 .fc-hang-badge.fc-weigh-kind-dg { background: #475569; }
 .fc-hang-badge.fc-market-badge { background: #059669; }
 .fc-hang-badge.fc-return-badge { background: #dc2626; }
+/* Thiếu lịch công đoạn liền trước: cùng màu khối cảnh báo (#0f766e, SchedualController::colorEvent) */
+.fc-hang-badge.fc-missing-badge { background: #0f766e; }
 
 /* Cờ quốc gia trong nhãn thị trường (gói flag-icons, tỉ lệ 4:3) */
 .fc-market-badge .fc-market-flag {

@@ -1061,7 +1061,8 @@ const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
         finished_product_code: rowData.finished_product_code,
         intermediate_code: rowData.intermediate_code,
         stage_code: rowData.stage_code,
-        weigh_index: rowData.weigh_index ?? 1  // Cân NL nhiều lần: định mức của lần cân này
+        weigh_index: rowData.weigh_index ?? 1,  // Cân NL nhiều lần: định mức của lần cân này
+        split: !!rowData.weigh_name              // lần tách PC / THT: chọn được cả phòng của công đoạn kia (11/12/2026)
       });
       setShowModalQuota(true);
     }
@@ -2211,7 +2212,12 @@ const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
                         room_id: selectedValues,   // lưu mảng id vào state
                       });
                     }}>
-                    {optionRooms.map((room, idx) => (
+                    {(modalQuotaData.split && [3, 4].includes(Number(modalQuotaData.stage_code))
+                      // Lần tách PC / THT (vd THT2 cán ép ở phòng PC S1): phòng của cả Pha Chế lẫn Trộn Hoàn Tất (WeighSplit::SHARED_ROOM_STAGES)
+                      ? (resources || []).filter(q => [3, 4].includes(Number(q.stage_code)) && !q.is_personnel_sub)
+                        .sort((a, b) => (Number(b.stage_code) === Number(modalQuotaData.stage_code)) - (Number(a.stage_code) === Number(modalQuotaData.stage_code)))
+                      : optionRooms
+                    ).map((room, idx) => (
                       <option key={idx} value={room.id}>
                         {room.code + " - " + room.title}
                       </option>

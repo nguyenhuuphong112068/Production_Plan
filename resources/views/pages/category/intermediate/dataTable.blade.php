@@ -225,7 +225,8 @@
                                     @if ($data->prepering && $data->prepering != '0')
                                         <i class="fas fa-check-circle text-primary fs-4"></i>
                                         @if ($data->prepering != '1')
-                                            <span class="badge badge-info mt-1">{{ $data->prepering }}</span>
+                                            {{-- Nối tiếp lưu số lần ("3"), song song lưu tỷ lệ ("1:1") --}}
+                                            <span class="badge badge-info mt-1">{{ ctype_digit((string) $data->prepering) && $data->prepering_names ? $data->prepering . ' lần' : $data->prepering }}</span>
                                         @endif
                                         @if ($data->prepering_names)
                                             @foreach (explode('|', $data->prepering_names) as $splitName)
@@ -242,7 +243,8 @@
                                     @if ($data->blending && $data->blending != '0')
                                         <i class="fas fa-check-circle text-primary fs-4"></i>
                                         @if ($data->blending != '1')
-                                            <span class="badge badge-info mt-1">{{ $data->blending }}</span>
+                                            {{-- Nối tiếp lưu số lần ("3"), song song lưu tỷ lệ ("1:1") --}}
+                                            <span class="badge badge-info mt-1">{{ ctype_digit((string) $data->blending) && $data->blending_names ? $data->blending . ' lần' : $data->blending }}</span>
                                         @endif
                                         @if ($data->blending_names)
                                             @foreach (explode('|', $data->blending_names) as $splitName)
@@ -553,9 +555,10 @@
 </style>
 
 <script>
-    // Công đoạn tách 2 lần (Cân NL, Pha Chế, Trộn Hoàn Tất – dòng .stage-row[data-split]): tick "<CĐ> 2 lần"
-    // rồi nhập tỷ lệ khối lượng a:b; mỗi lần một tên. Khi Gửi kế hoạch, mỗi lần thành 1 dòng lịch riêng,
-    // có định mức riêng (Định mức > Cân NL / Pha Chế / Trộn Hoàn Tất).
+    // Công đoạn tách nhiều lần (Cân NL, Pha Chế, Trộn Hoàn Tất – dòng .stage-row[data-split]): tick "<CĐ> nhiều lần"
+    // rồi nhập tỷ lệ khối lượng a:b(:c) (song song) hoặc số lần 2 – 5 (nối tiếp, PC / THT – mỗi lần 100% cỡ lô,
+    // 11/12/2026); mỗi lần một tên. Khi Gửi kế hoạch, mỗi lần thành 1 dòng lịch riêng, có định mức riêng
+    // (Định mức > Cân NL / Pha Chế / Trộn Hoàn Tất).
     function weighCount(val) {
         val = String(val || '').trim();
         if (val === '' || val === '0') return 0;
@@ -571,15 +574,17 @@
         // giữ tên đang gõ dở, chưa có thì lấy tên đã lưu
         let names = box.find('input.split-name').map(function() { return $(this).val(); }).get();
         if (!names.length) names = String(box.attr('data-names') || '').split('|').filter(x => x !== '');
-        // Hiện ô tên ngay khi tick "<CĐ> 2 lần" (chưa cần nhập tỷ lệ). Ô bỏ trống thì khi lưu lấy tên mặc định
+        // Hiện ô tên ngay khi tick "<CĐ> nhiều lần" (chưa cần nhập tỷ lệ / số lần). Ô bỏ trống thì khi lưu lấy tên mặc định
         // (Cân NL PC1, PC1, THT1...) – xem IntermediateCategoryController::splitNames().
         const isSplit = row.find('.step-checkbox').is(':checked') && row.find('.split-chk').is(':checked');
         const ratioVal = String(row.find('.step-ratio').val() || '').trim();
         const n = isSplit ? Math.max(2, weighCount(ratioVal)) : 0;
         if (n < 2) { box.empty(); return; }
-        // % khối lượng từng lần theo tỷ lệ đang nhập (3:1 -> 75% / 25%)
+        // % khối lượng từng lần theo tỷ lệ đang nhập (3:1 -> 75% / 25%); nối tiếp: mỗi lần cả lô (100%)
         let pct = [];
-        if (/^[1-9][0-9]*(:[1-9][0-9]*)+$/.test(ratioVal)) {
+        if (isSequentialSplit(row)) {
+            pct = new Array(n).fill('100%');
+        } else if (/^[1-9][0-9]*(:[1-9][0-9]*)+$/.test(ratioVal)) {
             const parts = ratioVal.split(':').map(Number);
             const sum = parts.reduce((a, b) => a + b, 0);
             pct = parts.map(x => Math.round(x * 100 / sum) + '%');
@@ -587,7 +592,7 @@
         const examples = String(row.data('examples') || '').split('|');
         const esc = (t) => $('<div>').text(t).html().replace(/"/g, '&quot;');
         let html = '<div class="weigh-names-panel"><div class="weigh-names-title"><i class="fas fa-tag mr-1"></i>' +
-            'Tên từng lần ' + esc(row.data('split-label')).replace(/ 2 lần$/, '') + '</div><div class="weigh-names-grid">';
+            'Tên từng lần ' + esc(row.data('split-label')).replace(/ nhiều lần$/, '') + '</div><div class="weigh-names-grid">';
         for (let i = 0; i < n; i++) {
             const v = (names[i] !== undefined) ? names[i] : '';
             const ex = examples[i] ? 'VD: ' + examples[i] : '';
@@ -607,8 +612,13 @@
     function splitNote(row) {
         const field = row.data('mode-field');
         if (!field) return String(row.data('note') || '');
-        const seq = row.find('input[name="' + field + '"]:checked').val() === '0';
-        return row.data('note') + '; ' + (seq ? row.data('note-seq') : row.data('note-par'));
+        return row.data('note') + '; ' + (isSequentialSplit(row) ? row.data('note-seq') : row.data('note-par'));
+    }
+
+    // PC / THT chọn "Nối tiếp": ô bên cạnh là SỐ LẦN (2 – 5), không phải tỷ lệ khối lượng
+    function isSequentialSplit(row) {
+        const field = row.data('mode-field');
+        return !!field && row.find('input[name="' + field + '"]:checked').val() === '0';
     }
 
     function renderWeighNames(modal) {
@@ -618,8 +628,11 @@
     // Bảng "Công Đoạn Bao Gồm" (_stage_fields.blade.php): gạch xám dòng không tick, giải nghĩa ô tỷ lệ
     // (vd "3:1" -> "2 mẻ: 75% / 25%"), báo đỏ khi sai định dạng, và hiện đơn vị ngày/giờ cạnh ô biệt trữ.
     const RATIO_RE = /^[1-9][0-9]*(:[1-9][0-9]*)*$/;
-    // Có tick "<CĐ> 2 lần": bắt buộc tỷ lệ khối lượng đúng 2 phần (1:1, 3:1...), không nhận "1" hay "2"
-    const SPLIT_WEIGH_RE = /^[1-9][0-9]*:[1-9][0-9]*$/;
+    // Có tick "<CĐ> nhiều lần" (WeighSplit::MAX_PARTS = 5):
+    //  - Song song / Cân NL: bắt buộc tỷ lệ khối lượng 2 – 5 phần (1:1, 3:1, 1:1:1...), không nhận "1" hay "2"
+    //  - Nối tiếp (PC / THT): bắt buộc số lần 2 – 5, mỗi lần 100% cỡ lô
+    const SPLIT_WEIGH_RE = /^[1-9][0-9]*(:[1-9][0-9]*){1,4}$/;
+    const SPLIT_COUNT_RE = /^[2-5]$/;
 
     function ratioHint(val, unit) {
         val = String(val || '').trim();
@@ -641,18 +654,23 @@
             let h;
             const splitChk = row.find('.split-chk');
             if (splitChk.length) {
-                // Không tick "<CĐ> 2 lần" thì cố định 1 lần; tick thì bắt buộc nhập tỷ lệ a:b
+                // Không tick "<CĐ> nhiều lần" thì cố định 1 lần; tick thì bắt buộc tỷ lệ a:b(:c) / số lần (nối tiếp)
                 if (!on) splitChk.prop('checked', false);
                 row.find('.weigh-split-opt').toggle(on);
                 const isSplit = on && splitChk.is(':checked');
                 row.find('.split-mode').toggle(isSplit);
                 const unit = ratio.data('unit');
+                const seq = isSplit && isSequentialSplit(row);
+                const val = String(ratio.val()).trim();
                 if (!isSplit && ratio.val() !== '1') ratio.val('1');
                 ratio.prop('readonly', !isSplit).prop('required', isSplit)
-                    .attr('pattern', isSplit ? SPLIT_WEIGH_RE.source : RATIO_RE.source);
+                    .attr('pattern', !isSplit ? RATIO_RE.source : (seq ? SPLIT_COUNT_RE.source : SPLIT_WEIGH_RE.source))
+                    .attr('placeholder', seq ? 'Số lần: 2 – 5' : 'VD: 1:1, 3:1, 1:1:1');
                 h = !isSplit ? { ok: true, text: '1 ' + unit } :
-                    SPLIT_WEIGH_RE.test(String(ratio.val()).trim()) ? ratioHint(ratio.val(), unit) :
-                    { ok: false, text: 'Bắt buộc nhập tỷ lệ 2 ' + unit + ', VD 1:1 hoặc 3:1' };
+                    seq ? (SPLIT_COUNT_RE.test(val) ? { ok: true, text: val + ' ' + unit + ' nối tiếp, mỗi lần 100% cỡ lô' } :
+                        { ok: false, text: 'Bắt buộc nhập số ' + unit + ' (2 – 5)' }) :
+                    SPLIT_WEIGH_RE.test(val) ? ratioHint(val, unit) :
+                    { ok: false, text: 'Bắt buộc nhập tỷ lệ khối lượng 2 – 5 ' + unit + ', VD 1:1, 3:1 hoặc 1:1:1' };
             } else {
                 h = ratioHint(ratio.val(), ratio.data('unit'));
             }
@@ -671,6 +689,15 @@
         });
         $(document).on('shown.bs.modal', '#create_modal', function() {
             renderWeighNames($(this));
+        });
+        // Đổi Song song ⇄ Nối tiếp: đổi ô bên cạnh giữa tỷ lệ và số lần, giữ nguyên số lần (1:1:1 ⇄ 3)
+        $(document).on('change', '.stage-row[data-split] .split-mode input', function() {
+            const row = $(this).closest('.stage-row');
+            const ratio = row.find('.step-ratio');
+            const n = weighCount(ratio.val());
+            if (n >= 2) ratio.val(isSequentialSplit(row) ? String(n) : new Array(n).fill('1').join(':'));
+            refreshStageUi($(this).closest('.modal'));
+            renderSplitNames(row);
         });
         $(document).on('change', '.split-chk', function() {
             const row = $(this).closest('.stage-row');
@@ -780,7 +807,7 @@
                 2);
             setCheckboxAndRatio('prepering', button.data('prepering'));
             setCheckboxAndRatio('blending', button.data('blending'));
-            // Công đoạn tách 2 lần: tick ô "<CĐ> 2 lần" theo số phần đã lưu, nạp tên từng lần rồi vẽ lại ô tên
+            // Công đoạn tách nhiều lần: tick ô "<CĐ> nhiều lần" theo số lần đã lưu, nạp tên từng lần rồi vẽ lại ô tên
             ['weight_1', 'prepering', 'blending'].forEach(function(col) {
                 const row = modal.find('.stage-row[data-split="' + col + '"]');
                 row.find('.split-chk').prop('checked', weighCount(button.data(col)) >= 2);

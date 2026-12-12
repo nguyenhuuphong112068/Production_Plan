@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\WeighSplit;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -544,6 +545,7 @@ class WipCoverageService
                 'sp.finished_date',
                 'sp.Theoretical_yields as theoretical_yields',
                 'sp.yields',
+                'sp.weigh_index',
                 'pm.batch',
                 'pm.percent_parkaging',
                 'fpc.intermediate_code',
@@ -617,6 +619,7 @@ class WipCoverageService
                     'sp.finished_date',
                     'sp.Theoretical_yields as theoretical_yields',
                     'sp.yields',
+                    'sp.weigh_index',
                     'pm.percent_parkaging',
                     'fpc.intermediate_code',
                     'fpc.finished_product_code'
@@ -981,6 +984,18 @@ class WipCoverageService
             }
             if ($best === null || (int) $row->stage_code > (int) $best->stage_code) {
                 $best = $row;
+            }
+        }
+
+        // PC / THT nhiều lần (11/12/2026): lô ra khỏi nhóm ở PHẦN CHÍNH (WeighSplit::mainOf – nối tiếp là lần sau cùng), sản
+        // lượng thực tế 100% cỡ lô ghi ở phần chính; chưa chạy thì lý thuyết = 100% cỡ lô (song song cộng các phần)
+        if ($best !== null && in_array((int) $best->stage_code, WeighSplit::MAIN_PART_STAGES, true)) {
+            $parts = array_values(array_filter($planRows, fn($r) => (int) $r->stage_code === (int) $best->stage_code));
+            if (count($parts) > 1) {
+                $main = clone WeighSplit::mainOf($parts);
+                $main->theoretical_yields = WeighSplit::fullTheory($parts, $main);
+
+                return $main;
             }
         }
 

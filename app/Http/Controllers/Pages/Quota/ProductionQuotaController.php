@@ -26,14 +26,18 @@ class ProductionQuotaController extends Controller
                 }
 
 
+                // PC / THT: thêm phòng của công đoạn kia (WeighSplit::SHARED_ROOM_STAGES, user 11/12/2026 – THT2 cán ép ở phòng
+                // PC S1); modal chỉ mở các phòng này cho dòng của BTP tách nhiều lần (data-cross, xem create.blade.php)
                 $room = DB::table('room')
                         ->where('deparment_code', $production)
                         ->when($stage_code == 2 && $production == 'PXTN', function ($q) {
                                 return $q->where('code', 'LT2');
                         }, function ($q) use ($stage_code_room) {
-                                return $q->where('stage_code', $stage_code_room);
+                                return $q->whereIn('stage_code', WeighSplit::roomStages($stage_code_room));
                         })
                         ->where('active', true)
+                        ->orderByRaw('stage_code = ? DESC', [$stage_code_room])
+                        ->orderBy('code')
                         ->get();
 
                 // map stage -> column boolean trong intermediate_category
@@ -210,8 +214,9 @@ class ProductionQuotaController extends Controller
                         $process_code = $process_code . "_" . $request->stage_code;
                 }
 
-                // Cân NL lần ≥ 2 có mã định mức riêng "<BTP>_NA_<phòng>_L<lần>"
+                // Cân NL lần ≥ 2 có mã định mức riêng "<BTP>_NA_<phòng>_L<lần>"; phòng của công đoạn khác thêm "_S<CĐ>"
                 $process_code .= WeighSplit::quotaSuffix(WeighSplit::quotaIndex($request->stage_code, $request->weigh_index));
+                $process_code .= WeighSplit::crossRoomSuffix($request->stage_code, DB::table('room')->where('id', $room_id)->value('stage_code'));
 
                 $exists = DB::table('quota')
                         ->where('process_code', $process_code) // bỏ khoảng trắng
@@ -279,6 +284,24 @@ class ProductionQuotaController extends Controller
                         $process_code_index = "_2";
                 }
 
+                // Phòng của công đoạn khác (PC ⇄ THT) chỉ dành cho lần tách của BTP khai nhiều lần (user 11/12/2026)
+                $roomStages = DB::table('room')->whereIn('id', $selectedRooms)->pluck('stage_code', 'id');
+                $crossRooms = $roomStages->filter(fn($rs) => (int) $rs !== (int) $request->stage_code && (int) $request->stage_code !== 2);
+                if ($crossRooms->isNotEmpty()) {
+                        $splitCol = WeighSplit::STAGES[(int) $request->stage_code]['ratio'] ?? null;
+                        $parts = $splitCol ? WeighSplit::count(DB::table('intermediate_category')
+                                ->where('intermediate_code', $request->intermediate_code)->where('active', 1)->value($splitCol)) : 0;
+                        $allowed = $crossRooms->every(fn($rs) => in_array((int) $rs, WeighSplit::roomStages($request->stage_code), true));
+                        if ($parts < 2 || ! $allowed) {
+                                $msg = 'Phòng của công đoạn khác chỉ chọn được cho các lần tách (BTP khai PC / THT nhiều lần).';
+                                $errorBag = $request->stage_code <= 6 ? 'create_inter_Errors' : 'create_finished_Errors';
+                                if ($request->expectsJson() || $request->ajax()) {
+                                        return response()->json(['errors' => [$errorBag => ['room_id' => [$msg]]]], 422);
+                                }
+                                return redirect()->back()->withErrors(['room_id' => $msg], $errorBag)->withInput();
+                        }
+                }
+
                 // Cân NL nhiều lần: định mức của lần cân thứ mấy (lần ≥ 2 thêm hậu tố _L<lần>)
                 $weigh_index = WeighSplit::quotaIndex($request->stage_code, $request->weigh_index);
                 $process_code_index .= WeighSplit::quotaSuffix($weigh_index);
@@ -286,7 +309,8 @@ class ProductionQuotaController extends Controller
                 $dataToInsert = [];
                 foreach ($selectedRooms as $selectedRoom) {
                         $dataToInsert[] = [
-                                'process_code' => $process_code . "_" . $selectedRoom . $process_code_index,
+                                'process_code' => $process_code . "_" . $selectedRoom . $process_code_index
+                                        . WeighSplit::crossRoomSuffix($request->stage_code, $roomStages[$selectedRoom] ?? null),
                                 'intermediate_code' => $request->intermediate_code,
                                 'finished_product_code' => $finished_product_code,
                                 'room_id' => $selectedRoom,

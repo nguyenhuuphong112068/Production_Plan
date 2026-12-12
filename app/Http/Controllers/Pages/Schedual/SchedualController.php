@@ -895,6 +895,7 @@ class SchedualController extends Controller
                         'violation_predecessor_end' => $v_pre_end,
                         'violation_successor_id' => $v_suc_id,
                         'violation_successor_start' => $v_suc_start,
+                        'missing_predecessors' => $plan->missing_predecessors ?? null,
                         'campaign_code' => $plan->campaign_code,
                         'status' => $plan->status,
                         'first_in_campaign' => $plan->first_in_campaign,
@@ -1934,6 +1935,8 @@ class SchedualController extends Controller
 
                 $thisName = $this->stageLabel($plan);
                 $missingList = implode(', ', array_reverse($missing));
+                // Gantt (LotLinks) ghi tên công đoạn thiếu lên đường nối nhảy cóc tới công đoạn này
+                $plan->missing_predecessors = array_reverse($missing);
 
                 $subtitles[] = "🧩 Thiếu lịch {$missingList}: lô có công đoạn này trước {$thisName} nhưng chưa được xếp lịch."
                     . " Cách xử lý: xếp {$missingList} kết thúc trước " . Carbon::parse($plan->start)->format('H:i d/m/y')
@@ -2878,6 +2881,9 @@ class SchedualController extends Controller
 
         try {
 
+            // PC / THT tách nhiều lần: VS-I còn khoảng trống tới lần sau cùng lô → tạm VS-II để lô thả vào giữa có đủ vệ sinh
+            $this->normalizeSplitRoomCleaning('pre');
+
             // Sắp xếp products theo batch
             $products = collect($request->products)->sortBy('batch')->values();
 
@@ -3260,6 +3266,9 @@ class SchedualController extends Controller
             if ((int) $firstProduct['stage_code'] === 1) {
                 $this->normalizeWeighContiguity($products->pluck('id')->all());
             }
+
+            // PC / THT tách nhiều lần: 2 lần cùng lô liền nhau trong phòng → VS-I, có lô chen giữa → VS-II (11/12/2026)
+            $this->normalizeSplitRoomCleaning('post');
 
             // ĐGSC phòng Online: ĐGTC cùng giờ (thả ĐGSC, hoặc thả CĐ trước có xếp nối tới ĐGSC). Offline: ĐGTC sắp riêng.
             if ((int) $firstProduct['stage_code'] === Stage::PRIMARY_PACKAGING) {
@@ -4273,6 +4282,15 @@ class SchedualController extends Controller
                 }
             }
 
+            // PC / THT tách nhiều lần: vệ sinh giữa 2 lần cùng lô liền nhau trong phòng = VS-I, có lô chen giữa = VS-II
+            foreach ($this->normalizeSplitRoomCleaning('post') as $sid) {
+                $row = DB::table('stage_plan')->where('id', $sid)->first();
+                if ($row && (int) $row->submit === 1) {
+                    StagePlanHistory::record($row, 'PC / THT nhiều lần: đổi cấp vệ sinh theo lần kế tiếp trong phòng');
+                    DB::table('stage_plan')->where('id', $sid)->update(['submit' => 0]);
+                }
+            }
+
             // Dời / sửa ĐGSC phòng Online → ĐGTC đi cùng giờ (gồm lô dời theo chiến dịch: $idsArray đã ghi vào $syncedPrimaryIds).
             // Dời riêng ĐGTC thì không đụng.
             $secondaryWarnings = $this->syncOnlineSecondary(
@@ -4650,19 +4668,26 @@ class SchedualController extends Controller
 
                 if ($stage_code >= 3) {
 
-                    $plan_master_ids = DB::table('stage_plan')
+                    // Mỗi lô: xoá từ lịch SỚM NHẤT của lô trong phòng này trở đi (deleteCascadeScope). Phòng dùng chung PC / THT
+                    // (11/12/2026: THT2 cán ép ở phòng PC S1): xoá S1 chỉ xoá THT2 → THT3 → công đoạn sau, giữ PC và THT1;
+                    // lô PC thường ở phòng PC vẫn như cũ (từ PC trở đi).
+                    $inRoom = DB::table('stage_plan')
                         ->where('resourceId', '=', $request->resourceId)
                         ->where('deparment_code', $production)
                         ->whereNotNull('start')
                         ->where('start', '>=', $request->start_date)
                         ->where('active', 1)
                         ->where('finished', 0)
-                        ->pluck('plan_master_id');
+                        ->get(['plan_master_id', 'stage_code', 'weigh_index']);
 
-                    $ids = DB::table('stage_plan')
-                        ->whereIn('plan_master_id', $plan_master_ids)
-                        ->where('stage_code', '>=', $stage_code)
-                        ->pluck('id');
+                    $ids = collect();
+                    foreach ($inRoom->groupBy('plan_master_id') as $pmId => $rowsInRoom) {
+                        $first = $rowsInRoom->sortBy(fn($r) => (int) $r->stage_code * 100 + max(1, (int) ($r->weigh_index ?? 1)))->first();
+                        $ids = $ids->merge(DB::table('stage_plan')
+                            ->where('plan_master_id', $pmId)
+                            ->where($this->deleteCascadeScope($first))
+                            ->pluck('id'));
+                    }
                 } else {
 
                     $ids = DB::table('stage_plan')
@@ -7268,13 +7293,21 @@ class SchedualController extends Controller
 
             $stage_code_line = DB::table('room')->where('code', $request->lines)->value('stage_code');
 
+            $this->normalizeSplitRoomCleaning('pre');
             $this->scheduleLine($request->lines, $request->stage_plan_ids, $stage_code_line, 0, 0, $start_date);
+            $this->normalizeSplitRoomCleaning('post');
 
             return response()->json(['maintenance_shifted' => $this->shiftMaintenanceAfterSchedule()]);
         }
 
+        // PC / THT tách nhiều lần (11/12/2026): VS-I giữa 2 lần cùng lô còn khoảng trống → tạm VS-II cho lượt xếp (lô chen vào có
+        // đủ vệ sinh), xếp xong rút lại VS-I nếu lần sau vẫn đứng liền sau trong phòng
+        $this->normalizeSplitRoomCleaning('pre');
+
         // Các nhóm sắp lịch; lô sẽ trễ hạn HH NL chính / HH BB được chen lên trước rồi sắp lại
         $hardDeadline = $this->scheduleWithHardDeadlines($request, $start_date, $selectedStep, $stageCodes);
+
+        $this->normalizeSplitRoomCleaning('post');
 
         $maintenanceShifted = $this->shiftMaintenanceAfterSchedule();
 
@@ -7695,6 +7728,9 @@ class SchedualController extends Controller
         $selectedStep = $Step[$request->selectedStep ?? 'ĐG'];
         $this->max_Step = $selectedStep;
 
+        // PC / THT tách: trả VS-II cho lịch VS-I còn khoảng trống tới lần sau cùng lô, để lô chen vào có đủ vệ sinh (11/12/2026)
+        $this->normalizeSplitRoomCleaning('pre');
+
         // --- BƯỚC 3: ROLLBACK LỊCH CHỌN LỌC ---
         // Lịch đã hoàn thành / đang thực thi (đã Nhận phòng) giữ nguyên như Xóa lịch: mất resourceId thì Lịch sử sản xuất
         // mất phòng, phòng hiện Sẵn sàng dù lô còn trong phòng
@@ -7800,6 +7836,8 @@ class SchedualController extends Controller
                 $this->Auto_scheduler_Stage_Forward($i, $waite_time_nomal_batch, $waite_time_val_batch, $start_date, $promotionalFilter);
             }
         }
+
+        $this->normalizeSplitRoomCleaning('post');
 
         return response()->json(['status' => 'Pass 2 Completed', 'maintenance_shifted' => $this->shiftMaintenanceAfterSchedule()]);
     }
@@ -9472,7 +9510,9 @@ class SchedualController extends Controller
         // --- NEW LOGIC: Room Linking ---
         if ($stageCode == 4 && $task->predecessor_code != null) {
             $pred = DB::table('stage_plan')->where('code', $task->predecessor_code)->first();
-            if ($pred && $pred->resourceId) {
+            // Liên kết phòng chỉ áp PC → THT; THT nối tiếp (THT2, THT3 chờ lần THT trước, có thể ở phòng PC như cán ép S1)
+            // chọn phòng theo định mức của chính lần đó (11/12/2026)
+            if ($pred && $pred->resourceId && (int) $pred->stage_code !== (int) $task->stage_code) {
                 // Check if there is a mandatory link
                 $link = DB::table('room_links')
                     ->where('source_room_id', $pred->resourceId)
@@ -9629,6 +9669,9 @@ class SchedualController extends Controller
         }
 
         $bestStart = $this->skipOffTime($bestStart, $this->offDate, $bestRoom);
+
+        // PC / THT tách: lịch ngay trước trong phòng là lần khác của cùng lô → chỉ VS-I, bắt đầu sớm hơn (11/12/2026)
+        $bestStart = $this->pullAfterSameLotPart($task, (int) $bestRoom, $bestStart, Carbon::parse($earliestStart));
 
         // Re-fetch bestRoom quota to ensure we have the correct product context
         $bestQuota = DB::table('quota')
@@ -10060,9 +10103,11 @@ class SchedualController extends Controller
 
         // liên hê giữa pc và tht (Room Links logic)
         if ($stageCode == 4 && $firstTask->predecessor_code && $rooms->count() > 1) {
-            $resourceId_prev = DB::table('stage_plan')
+            $prevRow = DB::table('stage_plan')
                 ->where('code', $firstTask->predecessor_code)
-                ->value('resourceId');
+                ->first(['resourceId', 'stage_code']);
+            // Chỉ PC → THT; lần THT nối tiếp (CĐ trước cũng là THT) không bị liên kết phòng ép (11/12/2026)
+            $resourceId_prev = $prevRow && (int) $prevRow->stage_code !== 4 ? $prevRow->resourceId : null;
             if ($resourceId_prev) {
                 $link = DB::table('room_links')
                     ->where('source_room_id', $resourceId_prev)
@@ -10887,6 +10932,158 @@ class SchedualController extends Controller
         }
 
         return array_values(array_unique($touched));
+    }
+
+    /**
+     * PC / THT tách nhiều lần – vệ sinh giữa 2 lần CÙNG LÔ nằm liền nhau trong một phòng (user 11/12/2026: THT1 TĐN S13 →
+     * THT2 cán ép S1 → THT3 S13; S13 cho lô khác chen vào giữa, không có lô chen thì chỉ vệ sinh cấp I vì cùng sản phẩm).
+     *
+     * $phase 'post' (sau khi xếp / thả / lưu): lịch P (chưa nhận phòng, chưa xong) mà lịch kế tiếp trong phòng là lần PC / THT
+     * khác của CÙNG LÔ → vệ sinh P rút về VS-I (C1 định mức của P); P đang VS-I (không thuộc chiến dịch) mà lịch kế tiếp là lô
+     * khác / không còn → trả VS-II (C2).
+     * $phase 'pre' (trước khi sắp lịch tự động / thủ công): trả VS-II cho lịch VS-I loại này còn KHOẢNG TRỐNG ≥ C2 tới lần sau
+     * để bộ tìm khe thấy phòng bận đủ C2 – lô chen vào giữa luôn có đủ VS-II; lượt 'post' rút lại nếu không có lô chen.
+     *
+     * Chỉ xét lô của phân xưởng có PC / THT tách (weigh_index > 1). Trả về id các dòng đã đổi vệ sinh.
+     */
+    protected function normalizeSplitRoomCleaning(string $phase = 'post', ?string $production = null): array
+    {
+        $production = $production ?? session('user.production_code');
+        $pmIds = DB::table('stage_plan')
+            ->where('deparment_code', $production)
+            ->whereIn('stage_code', WeighSplit::SHARED_ROOM_STAGES)
+            ->where('weigh_index', '>', 1)
+            ->where('active', 1)
+            ->where('finished', 0)
+            ->distinct()
+            ->pluck('plan_master_id');
+        if ($pmIds->isEmpty()) {
+            return [];
+        }
+
+        $rows = DB::table('stage_plan as sp')
+            ->leftJoin('finished_product_category as fpc', 'sp.product_caterogy_id', '=', 'fpc.id')
+            ->whereIn('sp.plan_master_id', $pmIds)
+            ->whereIn('sp.stage_code', WeighSplit::SHARED_ROOM_STAGES)
+            ->where('sp.active', 1)
+            ->where('sp.finished', 0)
+            ->whereNull('sp.actual_start')
+            ->whereNotNull('sp.start')
+            ->whereNotNull('sp.end')
+            ->whereNotNull('sp.resourceId')
+            ->get(['sp.id', 'sp.plan_master_id', 'sp.stage_code', 'sp.weigh_index', 'sp.resourceId', 'sp.start', 'sp.end',
+                'sp.start_clearning', 'sp.end_clearning', 'sp.title_clearning', 'sp.campaign_code', 'fpc.intermediate_code']);
+
+        $quotaMin = function ($row, string $col) {
+            $v = DB::table('quota')
+                ->where('intermediate_code', $row->intermediate_code)
+                ->where('stage_code', $row->stage_code)
+                ->where('weigh_index', WeighSplit::quotaIndex($row->stage_code, $row->weigh_index))
+                ->where('room_id', $row->resourceId)
+                ->value(DB::raw("TIME_TO_SEC({$col})/60"));
+
+            return $v === null ? null : (int) round((float) $v);
+        };
+
+        $touched = [];
+        foreach ($rows as $p) {
+            $next = DB::table('stage_plan')
+                ->where('resourceId', $p->resourceId)
+                ->where('active', 1)
+                ->where('id', '!=', $p->id)
+                ->whereNotNull('start')
+                ->where('start', '>=', $p->end)
+                ->orderBy('start')
+                ->first(['id', 'plan_master_id', 'stage_code', 'start']);
+            $sameLotNext = $next && (int) $next->plan_master_id === (int) $p->plan_master_id
+                && in_array((int) $next->stage_code, WeighSplit::SHARED_ROOM_STAGES, true);
+            $end = Carbon::parse($p->end);
+
+            if ($phase === 'pre') {
+                if ($p->title_clearning !== 'VS-I' || $p->campaign_code) {
+                    continue;
+                }
+                $c2 = $quotaMin($p, 'C2_time');
+                if ($c2 === null) {
+                    continue;
+                }
+                $c2End = $this->addWorkingMinutes($end->copy(), $c2, (int) $p->resourceId, (bool) ($this->work_sunday ?? false));
+                // Lần sau cùng lô nằm sát (khoảng trống < C2): giữ VS-I, không lô nào chen vừa
+                if ($sameLotNext && Carbon::parse($next->start)->lt($c2End)) {
+                    continue;
+                }
+                DB::table('stage_plan')->where('id', $p->id)->update(['start_clearning' => $end, 'end_clearning' => $c2End, 'title_clearning' => 'VS-II']);
+                $touched[] = (int) $p->id;
+                continue;
+            }
+
+            if ($sameLotNext && $p->title_clearning !== 'VS-I') {
+                $c1 = $quotaMin($p, 'C1_time');
+                if ($c1 === null) {
+                    continue;
+                }
+                $c1End = $this->addWorkingMinutes($end->copy(), $c1, (int) $p->resourceId, (bool) ($this->work_sunday ?? false));
+                DB::table('stage_plan')->where('id', $p->id)->update(['start_clearning' => $end, 'end_clearning' => $c1End, 'title_clearning' => 'VS-I']);
+                $touched[] = (int) $p->id;
+            } elseif (! $sameLotNext && $p->title_clearning === 'VS-I' && ! $p->campaign_code) {
+                $c2 = $quotaMin($p, 'C2_time');
+                if ($c2 === null) {
+                    continue;
+                }
+                $c2End = $this->addWorkingMinutes($end->copy(), $c2, (int) $p->resourceId, (bool) ($this->work_sunday ?? false));
+                DB::table('stage_plan')->where('id', $p->id)->update(['start_clearning' => $end, 'end_clearning' => $c2End, 'title_clearning' => 'VS-II']);
+                $touched[] = (int) $p->id;
+            }
+        }
+
+        if ($touched) {
+            $this->roomAvailability = []; // cache phòng của lượt sắp lịch đang chạy không còn đúng
+        }
+
+        return array_values(array_unique($touched));
+    }
+
+    /**
+     * Lõi (sheduleNotCampaing): lần PC / THT của lô tách chọn phòng mà lịch đứng ngay trước trong phòng là lần PC / THT khác
+     * của CÙNG LÔ → vệ sinh lịch đó chỉ cấp I, lần này được bắt đầu ngay sau VS-I (không phải chờ hết VS-II). Trả về giờ bắt
+     * đầu mới (hoặc giờ cũ nếu không áp dụng). Ghi luôn VS-I cho lịch trước.
+     */
+    protected function pullAfterSameLotPart($task, int $roomId, Carbon $bestStart, Carbon $earliestStart): Carbon
+    {
+        if (! in_array((int) $task->stage_code, WeighSplit::SHARED_ROOM_STAGES, true)) {
+            return $bestStart;
+        }
+        $prev = DB::table('stage_plan')
+            ->where('resourceId', $roomId)
+            ->where('active', 1)
+            ->where('id', '!=', $task->id)
+            ->whereNotNull('start')
+            ->where('start', '<', $bestStart)
+            ->orderBy('start', 'desc')
+            ->first(['id', 'plan_master_id', 'stage_code', 'weigh_index', 'end', 'end_clearning', 'title_clearning', 'finished', 'actual_start']);
+        if (! $prev || (int) $prev->plan_master_id !== (int) $task->plan_master_id
+            || ! in_array((int) $prev->stage_code, WeighSplit::SHARED_ROOM_STAGES, true)
+            || (int) $prev->finished === 1 || $prev->actual_start || ! $prev->end) {
+            return $bestStart;
+        }
+        $c1 = DB::table('quota')
+            ->where('intermediate_code', $task->intermediate_code)
+            ->where('stage_code', $prev->stage_code)
+            ->where('weigh_index', WeighSplit::quotaIndex($prev->stage_code, $prev->weigh_index))
+            ->where('room_id', $roomId)
+            ->value(DB::raw('TIME_TO_SEC(C1_time)/60'));
+        if ($c1 === null) {
+            return $bestStart;
+        }
+        $end = Carbon::parse($prev->end);
+        $c1End = $this->addWorkingMinutes($end->copy(), (int) round((float) $c1), $roomId, (bool) ($this->work_sunday ?? false));
+        if ($prev->end_clearning && Carbon::parse($prev->end_clearning)->gt($bestStart)) {
+            return $bestStart; // lịch trước vẫn chồng sang khe đã chọn: không đụng
+        }
+        DB::table('stage_plan')->where('id', $prev->id)->update(['start_clearning' => $end, 'end_clearning' => $c1End, 'title_clearning' => 'VS-I']);
+        $candidate = $this->skipOffTime($c1End->copy()->max($earliestStart), $this->offDate ?? [], $roomId);
+
+        return $candidate->lt($bestStart) ? $candidate : $bestStart;
     }
 
     /** Lần cân sau đã chọn xếp liền: rút hẳn vệ sinh của khối lần trước về cấp I */

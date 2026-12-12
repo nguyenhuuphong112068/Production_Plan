@@ -2,14 +2,16 @@
  * Plugin THỬ NGHIỆM: đường nối nguồn -> tiêu thụ của chuỗi lô trên Gantt.
  *
  * Khi đang tập trung lô (Ctrl + double-click), vẽ đường gấp khúc từ cuối lịch
- * công đoạn nguồn tới đầu lịch công đoạn tiêu thụ, suốt chuỗi Cân -> Đóng gói.
+ * công đoạn nguồn tới đầu lịch công đoạn tiêu thụ, suốt chuỗi Cân -> ĐGSC -> ĐGTC.
  * Màu theo thời gian BTP nằm chờ, nhãn ghi số giờ / ngày chờ.
+ * ĐGSC -> ĐGTC (12/12/2026): phòng ĐGSC Online (song song, PackagingFlow) nối từ ĐẦU
+ * lịch ĐGSC tới đầu lịch ĐGTC, nhãn "Online"; Offline nối từ cuối ĐGSC như công đoạn thường.
  *
  * Chuỗi lần theo code <-> predecessor_code nên kéo theo cả lô đóng gói một phần
  * (khác plan_master_id, chung code công đoạn trước).
  *
  * FullCalender.jsx chỉ dùng:
- *   const lotLinks = useLotLinks(calendarRef, activePlanMasterIds, events)
+ *   const lotLinks = useLotLinks(calendarRef, activePlanMasterIds, events, onlineRoomSet)
  *   lotLinks.focusPmIds   Set plan_master_id đang tập trung, đã mở rộng theo chuỗi
  *   lotLinks.filterResources(list)   chỉ giữ phòng có lịch của chuỗi khi đang tập trung
  * Gỡ: xoá thư mục này và các dòng có chú thích "LotLinks" trong FullCalender.jsx.
@@ -18,8 +20,10 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 const FIRST_STAGE = 1;   // Cân nguyên liệu
 const WEIGH_EXCIPIENT = 2;   // Cân tá dược BP / nang rỗng
-const LAST_STAGE = 7;    // Đóng gói
+const PRIMARY_PACK = 7;      // Đóng gói sơ cấp (ĐGSC)
+const SECONDARY_PACK = 10;   // Đóng gói thứ cấp (ĐGTC)
 const SVG_ID = 'lot-links-overlay';
+const MISSING_COLOR = '#0f766e';   // cùng màu khối "Thiếu lịch công đoạn liền trước"
 
 // Màu theo thời gian chờ; chữ đi màu đậm của cùng tông để đọc được trên nền lịch
 const LEVELS = [
@@ -44,8 +48,13 @@ const waitText = (hours) => {
 
 const isChainEvent = (e) => {
   const stage = Number(e.stage_code);
-  return !e.is_clearning && !e.is_running && stage >= FIRST_STAGE && stage <= LAST_STAGE && e.code;
+  return !e.is_clearning && !e.is_running && e.code
+    && ((stage >= FIRST_STAGE && stage <= PRIMARY_PACK) || stage === SECONDARY_PACK);
 };
+
+const stageOf = (ev) => Number(ev.extendedProps?.stage_code);
+const roomOf = (ev) => String(ev.getResources?.()[0]?.id ?? ev.extendedProps?.resourceId ?? '');
+const isPackPair = (source, target) => stageOf(source) === PRIMARY_PACK && stageOf(target) === SECONDARY_PACK;
 
 /** Mở rộng tập plan_master_id theo chuỗi code <-> predecessor_code, cả hai chiều */
 const expandChain = (events, seedPmIds) => {
@@ -84,6 +93,12 @@ const linksOf = (apiEvents, pms) => {
   const links = [];
   chain.forEach((target) => {
     let sources = (byCode.get(target.predecessor_code) || []).filter((s) => s !== target);
+    // ĐGTC: lô đóng gói một phần dùng chung code ĐGSC/ĐGTC với lô gốc (vd 6xx44V mang 13328_7,
+    // 13328_10) -> ĐGTC chỉ nhận ĐGSC của chính lô, tránh nối chéo
+    if (Number(target.stage_code) === SECONDARY_PACK) {
+      const own = sources.filter((s) => s.plan_master_id === target.plan_master_id);
+      if (own.length) sources = own;
+    }
     // Thiếu predecessor_code: nối từ công đoạn gần nhất phía trước của cùng lô
     // (trừ Cân công đoạn 2: tá dược / nang rỗng đi thẳng vào BP / ĐH, xử lý riêng bên dưới)
     if (!sources.length && Number(target.stage_code) > FIRST_STAGE) {
@@ -144,7 +159,7 @@ const svgEl = (tag, attrs) => {
 
 const removeOverlay = () => document.getElementById(SVG_ID)?.remove();
 
-const draw = (calendarRef, pms) => {
+const draw = (calendarRef, pms, onlineRooms) => {
   const api = calendarRef.current?.getApi();
   const root = api?.el || document;
   const body = root.querySelector('.fc-timeline-body');
@@ -188,19 +203,31 @@ const draw = (calendarRef, pms) => {
     const b = rectOf(target);
     if (!a || !b || !source.end || !target.start) return;
 
-    const hours = (target.start.getTime() - source.end.getTime()) / 3600000;
-    const level = levelOf(hours);
-    const x1 = a.right;
+    // ĐGSC Online -> ĐGTC chạy song song: mốc là giờ BẮT ĐẦU ĐGSC (PackagingFlow::readyTime)
+    const online = isPackPair(source, target) && onlineRooms?.has(roomOf(source));
+    const from = online ? source.start : source.end;
+    if (!from) return;
+
+    const hours = (target.start.getTime() - from.getTime()) / 3600000;
+    const level = online ? (hours < 0 ? LEVELS[0] : LEVELS[1]) : levelOf(hours);
+    const x1 = online ? a.left : a.right;
     const y1 = a.mid;
     const x2 = b.left;
     const y2 = b.mid;
 
     // Gấp khúc: ra khỏi nguồn một đoạn ngắn, đi dọc, rồi ngang tới tiêu thụ.
+    // Online: móc từ cạnh trái ĐGSC, vòng qua bên trái rồi vào cạnh trái ĐGTC.
     // Tiêu thụ bắt đầu trước khi nguồn xong (chồng giờ) thì vẽ cong ngược lại.
-    const xm = x1 + 10;
-    const d = x2 - xm >= 14
-      ? `M${x1},${y1} H${xm} V${y2} H${x2 - 1}`
-      : `M${x1},${y1} C${x1 + 60},${y1} ${x2 - 60},${y2} ${x2 - 1},${y2}`;
+    let xm = x1 + 10;
+    let d;
+    if (online) {
+      xm = Math.min(x1, x2) - 10;
+      d = `M${x1},${y1} H${xm} V${y2} H${x2 - 1}`;
+    } else {
+      d = x2 - xm >= 14
+        ? `M${x1},${y1} H${xm} V${y2} H${x2 - 1}`
+        : `M${x1},${y1} C${x1 + 60},${y1} ${x2 - 60},${y2} ${x2 - 1},${y2}`;
+    }
 
     svg.appendChild(svgEl('path', {
       d, fill: 'none', stroke: '#ffffff', 'stroke-width': 5, 'stroke-linejoin': 'round', opacity: 0.9,
@@ -212,8 +239,17 @@ const draw = (calendarRef, pms) => {
     svg.appendChild(svgEl('circle', { cx: x1, cy: y1, r: 3, fill: level.color, stroke: '#fff', 'stroke-width': 1.5 }));
 
     // Nhãn nằm trên đoạn ngang cuối, sát mũi tên; đoạn quá ngắn thì đặt sau điểm gập
-    const long = x2 - xm > 70;
-    labels.push({ x: long ? x2 - 6 : xm + 4, y: y2 - 5, anchor: long ? 'end' : 'start', text: waitText(hours), color: level.color });
+    let text = waitText(hours);
+    if (online) {
+      if (hours < 0) text = `Online: ĐGTC BĐ sớm ${Math.round(-hours)}h`;
+      else text = hours < 0.25 ? 'Online' : `Online, ${waitText(hours)}`;
+    }
+    // Đường nhảy cóc qua công đoạn chưa xếp lịch (server: missing_predecessors, khối tô #0f766e)
+    const missing = target.extendedProps?.missing_predecessors;
+    const skipped = Array.isArray(missing) && missing.length && source.extendedProps?.code !== target.extendedProps?.predecessor_code
+      ? `thiếu ${missing.join(', ')}` : null;
+    const long = x2 - xm > (skipped ? 130 : 70);
+    labels.push({ x: long ? x2 - 6 : xm + 4, y: y2 - 5, anchor: long ? 'end' : 'start', text, color: level.color, skipped });
   });
 
   // Nhãn vẽ sau cùng để không bị đường khác đè
@@ -223,12 +259,20 @@ const draw = (calendarRef, pms) => {
       'font-size': 11, 'font-weight': 700, fill: l.color,
       stroke: '#ffffff', 'stroke-width': 3, 'paint-order': 'stroke', 'stroke-linejoin': 'round',
     });
-    t.textContent = l.text;
+    if (l.skipped) {
+      const miss = svgEl('tspan', { fill: MISSING_COLOR });
+      miss.textContent = `${l.skipped} · `;
+      const wait = svgEl('tspan', {});
+      wait.textContent = l.text;
+      t.append(miss, wait);
+    } else {
+      t.textContent = l.text;
+    }
     svg.appendChild(t);
   });
 };
 
-export function useLotLinks(calendarRef, activePlanMasterIds, events) {
+export function useLotLinks(calendarRef, activePlanMasterIds, events, onlineRoomSet) {
   const focusPmIds = useMemo(
     () => (activePlanMasterIds?.length ? expandChain(events || [], activePlanMasterIds) : null),
     [activePlanMasterIds, events]
@@ -252,12 +296,14 @@ export function useLotLinks(calendarRef, activePlanMasterIds, events) {
 
   const pmsRef = useRef(focusPmIds);
   pmsRef.current = focusPmIds;
+  const onlineRef = useRef(onlineRoomSet);
+  onlineRef.current = onlineRoomSet;
   const timerRef = useRef(null);
 
   // FullCalendar vẽ lại DOM sau khi state đổi, chờ một nhịp rồi mới đo vị trí
   const scheduleRef = useRef(() => {
     clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => draw(calendarRef, pmsRef.current), 80);
+    timerRef.current = setTimeout(() => draw(calendarRef, pmsRef.current, onlineRef.current), 80);
   });
 
   useEffect(() => {

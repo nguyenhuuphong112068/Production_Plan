@@ -7,6 +7,7 @@ use App\Http\Controllers\Pages\AuditTrail\AuditTrialController;
 use App\Services\RoomOccupancyService;
 use App\Services\SchedulingLock;
 use App\Support\Stage;
+use App\Support\WeighSplit;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -118,6 +119,21 @@ class SchedualFinisedController extends Controller
                         ->orderByRaw('CASE WHEN sp.finished = 0 AND sp.`end` < ? THEN sp.`end` END DESC', [$now])
                         ->orderBy('sp.start')
                         ->get();
+
+                // PC / THT nhiều lần (11/12/2026): chỉ PHẦN CHÍNH (khối lượng lớn nhất, bằng nhau lấy lần sau cùng) xác nhận hoàn
+                // thành với 100% cỡ lô; sự kiện con không hiện ở đây, tự hoàn thành lúc Trả phòng (RoomOccupancyService::release)
+                $mainParts = WeighSplit::mainParts($datas->whereNotNull('weigh_name')->pluck('plan_master_id')->all(), (int) $stage_code);
+                if ($mainParts) {
+                        $datas = $datas->reject(fn($d) => isset($mainParts[(int) $d->plan_master_id])
+                                && (int) $mainParts[(int) $d->plan_master_id]['main']->id !== (int) $d->id)->values();
+                        foreach ($datas as $data) {
+                                if ($info = $mainParts[(int) $data->plan_master_id] ?? null) {
+                                        $data->Theoretical_yields = $info['full'];
+                                        $data->split_subs = $info['parts']->where('id', '!=', $data->id)
+                                                ->map(fn($p) => $p->weigh_name . ((int) $p->finished ? ' ✓' : ''))->values()->all();
+                                }
+                        }
+                }
 
                 foreach ($datas as $data) {
                         $data->need_confirm = !$data->finished && $data->end && $data->end < $now;
@@ -324,7 +340,17 @@ class SchedualFinisedController extends Controller
                 =============================== */
 
                 $current = DB::table('stage_plan')->where('id', $request->id)
-                        ->first(['stage_code', 'deparment_code', 'finished', 'start', 'resourceId', 'actual_start', 'actual_end', 'actual_end_clearning']);
+                        ->first(['plan_master_id', 'stage_code', 'weigh_name', 'deparment_code', 'finished', 'start', 'resourceId', 'actual_start', 'actual_end', 'actual_end_clearning']);
+
+                // PC / THT nhiều lần (11/12/2026): sự kiện con không xác nhận hoàn thành (tự hoàn thành lúc Trả phòng); phần chính
+                // xác nhận 100% cỡ lô (sản lượng lý thuyết = $splitInfo['full'])
+                $splitInfo = $current ? WeighSplit::mainPartOf($current) : null;
+                if ($splitInfo && (int) $splitInfo['main']->id !== (int) $request->id) {
+                        return response()->json(['message' => '❌ "' . $current->weigh_name . '" là sự kiện con của '
+                                . (WeighSplit::STAGES[(int) $current->stage_code]['label'] ?? '') . ' nhiều lần: không cần xác nhận hoàn thành, tự hoàn thành lúc Trả phòng. '
+                                . 'Xác nhận 100% cỡ lô ở "' . $splitInfo['main']->weigh_name . '".'], 422);
+                }
+
                 $lostSchedule = $current && self::lostSchedule($current);
                 $lockedEndCleaning = false;
                 if ($current) {
@@ -470,9 +496,9 @@ class SchedualFinisedController extends Controller
 
                 $yields_batch_qty = null;
 
-                $stage_code = DB::table('room')
-                        ->where('id', $request->resourceId)
-                        ->value('stage_code');
+                // Theo công đoạn của LỊCH (không theo phòng): lần THT tách có thể chạy ở phòng PC (THT2 cán ép S1, 11/12/2026)
+                $stage_code = DB::table('stage_plan')->where('id', $request->id)->value('stage_code')
+                        ?? DB::table('room')->where('id', $request->resourceId)->value('stage_code');
 
                 if ((int)$stage_code === 4) {
 
@@ -480,14 +506,15 @@ class SchedualFinisedController extends Controller
                                 ->where('id', $request->id)
                                 ->first();
 
-                        if ($stagePlan && $stagePlan->Theoretical_yields > 0) {
+                        $stageTheory = $splitInfo ? $splitInfo['full'] : ($stagePlan->Theoretical_yields ?? 0);
+                        if ($stagePlan && $stageTheory > 0) {
 
                                 $batch_qty = DB::table('finished_product_category')
                                         ->where('id', $stagePlan->product_caterogy_id)
                                         ->value('batch_qty');
 
                                 $yields_batch_qty = round(
-                                        ($request->yields / $stagePlan->Theoretical_yields) * $batch_qty,
+                                        ($request->yields / $stageTheory) * $batch_qty,
                                         2
                                 );
                         }
@@ -503,7 +530,7 @@ class SchedualFinisedController extends Controller
                                 ->where('stage_plan_id', $request->id)
                                 ->sum('yield');
 
-                        $Theoretical_yields = DB::table('stage_plan')
+                        $Theoretical_yields = $splitInfo ? $splitInfo['full'] : DB::table('stage_plan')
                                 ->where('id', $request->id)
                                 ->value('Theoretical_yields');
 
@@ -537,7 +564,8 @@ class SchedualFinisedController extends Controller
                         $stage_code,
                         $newYield,
                         $lostSchedule,
-                        $current
+                        $current,
+                        $splitInfo
                 ) {
                         /* ===============================
                         1. LẤY TỔNG YIELD TRƯỚC ĐÓ
@@ -577,6 +605,21 @@ class SchedualFinisedController extends Controller
                                 ->where('id', $request->id)
                                 ->update($updateData);
 
+
+                        // PC / THT nhiều lần: sự kiện con đã Trả phòng mà chưa hoàn thành (trả phòng trước bản 11/12/2026) → hoàn thành
+                        // theo phần chính, như lúc Trả phòng (WeighSplit::subPartFinishColumns)
+                        foreach ($splitInfo['parts'] ?? [] as $part) {
+                                if ((int) $part->id === (int) $request->id || (int) $part->finished || !$part->actual_end_clearning) {
+                                        continue;
+                                }
+                                $row = DB::table('stage_plan')->where('id', $part->id)->first(WeighSplit::SUB_FINISH_COLS);
+                                $cols = WeighSplit::subPartFinishColumns($row, Carbon::parse($part->actual_end_clearning), session('user')['fullName']);
+                                unset($cols['actual_end_clearning']);
+                                DB::table('stage_plan')->where('id', $part->id)->update($cols);
+                                AuditTrialController::log('Xác nhận hoàn thành', 'stage_plan', $part->id, 'NA',
+                                        'Sự kiện con "' . $part->weigh_name . '" tự hoàn thành theo phần chính "' . $splitInfo['main']->weigh_name
+                                        . '" (stage_plan ' . (int) $request->id . ') · ' . implode(', ', array_keys($cols)));
+                        }
 
                         if ($lostSchedule) {
                                 AuditTrialController::log('Xác nhận lô mất lịch lý thuyết', 'stage_plan', $request->id,

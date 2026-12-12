@@ -5,25 +5,25 @@
     Giao diện (gạch xám dòng bỏ chọn, đơn vị ngày/giờ, giải nghĩa tỷ lệ) do refreshStageUi() trong dataTable.blade.php.
 --}}
 @php
-    // 'split': công đoạn tách được 2 phần, mỗi phần định mức riêng (App\Support\WeighSplit::STAGES)
+    // 'split': công đoạn tách được nhiều lần (2 – WeighSplit::MAX_PARTS), mỗi lần định mức riêng (App\Support\WeighSplit::STAGES)
     // 'mode' : PC, THT có ô Song song / Nối tiếp (cột <cột>_parallel, 10/12/2026); 'par' / 'seq' = giải thích theo chế độ
     $stages = [
         ['n' => 1, 'chk' => 'weight_1_chk', 'ratio' => 'weight_1', 'q' => 'quarantine_weight', 'label' => 'Cân Nguyên Liệu',
-            'split' => ['label' => 'Cân 2 lần', 'unit' => 'lần cân', 'names' => 'weight_1_names', 'prefix' => 'Cân NL PC',
-                'examples' => 'Cân API|Cân Tá dược',
+            'split' => ['label' => 'Cân nhiều lần', 'unit' => 'lần cân', 'names' => 'weight_1_names', 'prefix' => 'Cân NL PC',
+                'examples' => 'Cân API|Cân Tá dược|Cân tá dược trơn',
                 'note' => 'mỗi lần khai báo định mức riêng ở Định Mức › Cân NL; khác phòng cân thì song song, cùng phòng cân thì cân liên tục; Pha Chế chờ cân xong tất cả các lần']],
         ['n' => 2, 'chk' => 'prepering_chk', 'ratio' => 'prepering', 'q' => 'quarantine_preparing', 'label' => 'Pha Chế',
-            'split' => ['label' => 'PC 2 lần', 'unit' => 'lần PC', 'names' => 'prepering_names', 'prefix' => 'PC',
-                'examples' => 'PC hạt|PC ngoài hạt',
-                'note' => 'mỗi lần khai báo định mức riêng ở Định Mức › Pha Chế', 'mode' => 'prepering_parallel',
-                'par' => 'các lần PC chạy song song, Trộn Hoàn Tất chờ xong tất cả các lần',
-                'seq' => 'PC2 chạy sau PC1, Trộn Hoàn Tất chờ PC cuối']],
+            'split' => ['label' => 'PC nhiều lần', 'unit' => 'lần PC', 'names' => 'prepering_names', 'prefix' => 'PC',
+                'examples' => 'PC hạt|PC ngoài hạt|PC dịch bao',
+                'note' => 'mỗi lần khai báo định mức riêng ở Định Mức › Pha Chế (chọn được cả phòng THT)', 'mode' => 'prepering_parallel',
+                'par' => 'Song song: chia lô theo tỷ lệ khối lượng, các lần PC chạy cùng lúc, Trộn Hoàn Tất chờ xong tất cả các lần',
+                'seq' => 'Nối tiếp: cả lô đi lần lượt PC1 → PC2 → ... (mỗi lần 100% cỡ lô), Trộn Hoàn Tất chờ PC cuối']],
         ['n' => 3, 'chk' => 'blending_chk', 'ratio' => 'blending', 'q' => 'quarantine_blending', 'label' => 'Trộn Hoàn Tất',
-            'split' => ['label' => 'THT 2 lần', 'unit' => 'lần THT', 'names' => 'blending_names', 'prefix' => 'THT',
-                'examples' => 'Trộn khô|Trộn tá dược trơn',
-                'note' => 'mỗi lần khai báo định mức riêng ở Định Mức › Trộn Hoàn Tất', 'mode' => 'blending_parallel',
-                'par' => 'các lần THT chạy song song, Định Hình chờ xong tất cả các lần',
-                'seq' => 'THT2 chạy sau THT1, Định Hình chờ THT cuối']],
+            'split' => ['label' => 'THT nhiều lần', 'unit' => 'lần THT', 'names' => 'blending_names', 'prefix' => 'THT',
+                'examples' => 'Trộn đồng nhất|Cán ép|Trộn hoàn tất',
+                'note' => 'mỗi lần khai báo định mức riêng ở Định Mức › Trộn Hoàn Tất (chọn được cả phòng Pha Chế, vd Cán ép ở S1)', 'mode' => 'blending_parallel',
+                'par' => 'Song song: chia lô theo tỷ lệ khối lượng, các lần THT chạy cùng lúc, Định Hình chờ xong tất cả các lần',
+                'seq' => 'Nối tiếp: cả lô đi lần lượt THT1 → THT2 → THT3 ... (mỗi lần 100% cỡ lô, vd Trộn đồng nhất → Cán ép → Trộn hoàn tất), Định Hình chờ THT cuối']],
         ['n' => 4, 'chk' => 'forming_chk', 'ratio' => 'forming', 'q' => 'quarantine_forming', 'label' => 'Định Hình'],
         ['n' => 5, 'chk' => 'coating_chk', 'ratio' => 'coating', 'q' => 'quarantine_coating', 'label' => 'Bao Phim'],
     ];
@@ -45,7 +45,7 @@
         <div class="col-md-4">Chia nhiều lần</div>
         <div class="col-md-2 text-center">Số mẻ / Tỷ lệ
             <i class="fas fa-info-circle text-info" data-toggle="tooltip" data-html="true"
-                title="<b>1</b> = không chia mẻ<br><b>2</b> = chia 2 mẻ bằng nhau<br><b>3:1</b> = chia 2 mẻ theo tỷ lệ khối lượng 3:1<br>Cân NL, Pha Chế, Trộn Hoàn Tất: tick <b>2 lần</b> rồi nhập tỷ lệ khối lượng 2 lần (1:1, 3:1)"></i>
+                title="<b>1</b> = không chia mẻ<br><b>2</b> = chia 2 mẻ bằng nhau<br><b>3:1</b> = chia 2 mẻ theo tỷ lệ khối lượng 3:1<br>Cân NL, Pha Chế, Trộn Hoàn Tất: tick <b>nhiều lần</b>, rồi<br>– Song song: nhập tỷ lệ khối lượng các lần (1:1, 3:1, 1:1:1)<br>– Nối tiếp: nhập số lần (2 – 5), mỗi lần 100% cỡ lô"></i>
         </div>
         <div class="col-md-3">Biệt trữ sau công đoạn (<span class="bt-unit">ngày</span>)</div>
     </div>
@@ -65,14 +65,14 @@
             </div>
             <div class="col-md-4 stage-opt">
                 @if ($sp)
-                    {{-- "<CĐ> 2 lần": tick thì ô tỷ lệ bên cạnh bắt buộc dạng a:b (khối lượng từng lần), không tick thì cố định 1 --}}
+                    {{-- "<CĐ> nhiều lần": tick thì ô bên cạnh bắt buộc tỷ lệ a:b(:c) (song song) hoặc số lần 2 – 5 (nối tiếp); không tick thì cố định 1 --}}
                     <div class="icheck-info mb-0 weigh-split-opt">
                         <input type="checkbox" class="split-chk" id="{{ $p }}{{ $s['ratio'] }}_split" name="{{ $s['ratio'] }}_split" value="1"
                             {{ $isCreate && old($s['ratio'] . '_split') ? 'checked' : '' }}>
                         <label for="{{ $p }}{{ $s['ratio'] }}_split">{{ $sp['label'] }}</label>
                     </div>
                     @if (!empty($sp['mode']))
-                        {{-- PC, THT 2 lần: các lần chạy song song (mặc định) hay nối tiếp – hiện khi tick "2 lần" (refreshStageUi) --}}
+                        {{-- PC, THT nhiều lần: các lần chạy song song (mặc định) hay nối tiếp – hiện khi tick "nhiều lần" (refreshStageUi) --}}
                         @php($modeVal = $isCreate ? (string) old($sp['mode'], '1') : '1')
                         <div class="split-mode">
                             <div class="icheck-info d-inline mr-2">
@@ -93,7 +93,7 @@
                 <input type="text" class="form-control form-control-sm text-center step-ratio"
                     name="{{ $s['ratio'] }}" value="{{ $isCreate ? old($s['ratio'], '1') : '1' }}"
                     placeholder="{{ $sp ? 'VD: 1:1, 3:1' : 'VD: 1, 2, 3:1' }}"
-                    title="{{ $sp ? 'Tỷ lệ khối lượng lần 1 : lần 2 (VD 1:1 hoặc 3:1)' : 'Số mẻ hoặc tỷ lệ khối lượng các mẻ (VD 2 hoặc 3:1)' }}"
+                    title="{{ $sp ? 'Song song: tỷ lệ khối lượng các lần (VD 1:1, 3:1, 1:1:1); Nối tiếp: số lần (2 – 5)' : 'Số mẻ hoặc tỷ lệ khối lượng các mẻ (VD 2 hoặc 3:1)' }}"
                     data-unit="{{ $sp ? $sp['unit'] : 'mẻ' }}"
                     oninput="this.value = this.value.replace(/[^0-9:]/g, '')" pattern="^[1-9][0-9]*(:[1-9][0-9]*)*$">
                 <div class="ratio-hint"></div>
@@ -112,7 +112,7 @@
                 </div>
             </div>
             @if ($sp)
-                {{-- "<CĐ> 2 lần" (tỷ lệ 1:1, 3:1...): mỗi lần một tên + định mức riêng (renderSplitNames) --}}
+                {{-- "<CĐ> nhiều lần" (tỷ lệ 1:1:1 hoặc số lần nối tiếp): mỗi lần một tên + định mức riêng (renderSplitNames) --}}
                 <div class="col-md-9 offset-md-3 weigh-names-box"
                     data-names="{{ $isCreate && is_array(old($sp['names'])) ? implode('|', old($sp['names'])) : '' }}">
                 </div>

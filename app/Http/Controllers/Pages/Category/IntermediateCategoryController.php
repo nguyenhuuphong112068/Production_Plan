@@ -16,11 +16,11 @@ class IntermediateCategoryController extends Controller
 {
         /**
          * Công đoạn tách nhiều phần (08/12/2026): Cân NL, Pha Chế, Trộn Hoàn Tất (App\Support\WeighSplit::STAGES).
-         * Form có ô tick "<CĐ> 2 lần" (<cột>_split) dưới mỗi công đoạn.
+         * Form có ô tick "<CĐ> nhiều lần" (<cột>_split) dưới mỗi công đoạn (trước 11/12/2026: "2 lần").
          *
          * Giá trị lưu vào ô tỷ lệ (weight_1 / prepering / blending): không tick công đoạn = '0'; tick công đoạn
-         * nhưng không tick "2 lần" = '1'; tick "2 lần" = tỷ lệ khối lượng 2 phần dạng a:b (kiểm tra ở splitRules).
-         * PC, THT tách 2 lần có thêm ô Song song / Nối tiếp (<cột>_parallel, 10/12/2026 - xem splitParallel).
+         * nhưng không tick "nhiều lần" = '1'; tick = tỷ lệ khối lượng a:b(:c) (song song) hoặc số lần "3" (nối tiếp),
+         * kiểm tra ở splitRules. PC, THT có thêm ô Song song / Nối tiếp (<cột>_parallel, 10/12/2026 - xem splitParallel).
          */
         private function splitStageValue(Request $request, string $column): string
         {
@@ -30,20 +30,33 @@ class IntermediateCategoryController extends Controller
                 return $request->has($column . '_split') ? trim((string) $request->input($column)) : '1';
         }
 
-        /** Tick "<CĐ> 2 lần" thì bắt buộc nhập tỷ lệ khối lượng 2 phần (1:1, 3:1...), không được để 1 */
+        /**
+         * Tick "<CĐ> nhiều lần" (2 – WeighSplit::MAX_PARTS lần, 11/12/2026):
+         *  - Song song / Cân NL: bắt buộc tỷ lệ khối lượng 2 – MAX_PARTS phần (1:1, 3:1, 1:1:1...), không được để 1.
+         *  - Nối tiếp (PC / THT, ô <cột>_parallel = 0): bắt buộc SỐ LẦN 2 – MAX_PARTS ("3"); cả lô đi qua từng lần nên
+         *    không chia khối lượng (WeighSplit::yieldShare).
+         */
         private function splitRules(Request $request): array
         {
                 $rules = [];
                 $messages = [];
-                foreach (WeighSplit::STAGES as $cfg) {
+                $max = WeighSplit::MAX_PARTS;
+                foreach (WeighSplit::STAGES as $stageCode => $cfg) {
                         $column = $cfg['ratio'];
                         if (! $request->has($column . '_chk') || ! $request->has($column . '_split')) {
                                 continue;
                         }
-                        $label = $cfg['label'] . ' 2 lần';
-                        $rules[$column] = ['required', 'regex:/^[1-9][0-9]*:[1-9][0-9]*$/'];
-                        $messages[$column . '.required'] = "Đã chọn {$label}: vui lòng nhập tỷ lệ khối lượng 2 phần (VD 1:1 hoặc 3:1).";
-                        $messages[$column . '.regex'] = "Đã chọn {$label}: tỷ lệ phải có dạng a:b, mỗi phần lớn hơn 0 (VD 1:1 hoặc 3:1).";
+                        $label = $cfg['label'] . ' nhiều lần';
+                        if ($cfg['mode'] && $this->splitParallel($request, $stageCode) === 0) {
+                                $rules[$column] = ['required', "regex:/^[2-{$max}]$/"];
+                                $messages[$column . '.required'] = "Đã chọn {$label} nối tiếp: vui lòng nhập số lần (2 – {$max}).";
+                                $messages[$column . '.regex'] = "Đã chọn {$label} nối tiếp: số lần phải từ 2 tới {$max} (mỗi lần 100% cỡ lô).";
+                                continue;
+                        }
+                        $more = $max - 1;
+                        $rules[$column] = ['required', "regex:/^[1-9][0-9]*(:[1-9][0-9]*){1,{$more}}$/"];
+                        $messages[$column . '.required'] = "Đã chọn {$label}: vui lòng nhập tỷ lệ khối lượng các lần (VD 1:1, 3:1 hoặc 1:1:1).";
+                        $messages[$column . '.regex'] = "Đã chọn {$label}: tỷ lệ phải có dạng a:b hoặc a:b:c (2 – {$max} lần), mỗi phần lớn hơn 0 (VD 1:1, 3:1, 1:1:1).";
                 }
                 return [$rules, $messages];
         }

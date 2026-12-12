@@ -2216,14 +2216,18 @@ class ProductionPlanController extends Controller
                                                 // mỗi lần là 1 dòng có định mức riêng (weigh_index) và tên riêng (<cột>_names)
                                                 $splitStage = $stage_code[$stage];
                                                 $isSplitWeigh = WeighSplit::isSplitStage($splitStage) && $loopCount > 1;
+                                                // Nối tiếp (PC / THT, 11/12/2026): cả lô đi qua từng lần → mỗi lần 100% cỡ lô; song song chia theo tỷ lệ
+                                                [$sharePart, $shareTotal] = $isSplitWeigh
+                                                        ? WeighSplit::yieldShare(WeighSplit::isParallel($plan, $splitStage), (float) $ratioPart, (float) $totalRatio)
+                                                        : [(float) $ratioPart, (float) $totalRatio];
                                                 $stageList[] = [
                                                         'w2'            => $plan->w2,
                                                         'code'          => $plan->id . "_" . $stage_code[$stage] . $codeSuffix,
                                                         'stage_code'    => $stage_code[$stage],
                                                         'sub_index'     => $k,
                                                         'total_splits'  => $loopCount,
-                                                        'ratio_part'    => (float) $ratioPart,
-                                                        'total_ratio'   => (float) $totalRatio,
+                                                        'ratio_part'    => $sharePart,
+                                                        'total_ratio'   => $shareTotal,
                                                         'order_by'      => $index,
                                                         'weigh_index'   => $isSplitWeigh ? $k : 1,
                                                         'weigh_name'    => $isSplitWeigh ? WeighSplit::name($plan->{WeighSplit::STAGES[$splitStage]['names']}, $k, $splitStage) : null,
@@ -2311,8 +2315,10 @@ class ProductionPlanController extends Controller
                                 $tank = DB::table('quota')
                                         ->select('tank', 'keep_dry')
                                         ->when(! Stage::isPackaging($stageItem['stage_code']), function ($q) use ($plan, $stageItem) {
+                                                // Công đoạn tách: bồn / khử ẩm theo định mức của chính lần đó (mỗi lần phòng riêng)
                                                 return $q->where('intermediate_code', $plan->intermediate_code)
-                                                        ->where('stage_code', $stageItem['stage_code']);
+                                                        ->where('stage_code', $stageItem['stage_code'])
+                                                        ->where('weigh_index', WeighSplit::quotaIndex($stageItem['stage_code'], $stageItem['weigh_index']));
                                         })
                                         // Đóng gói (ĐGSC, ĐGTC): định mức theo mã thành phẩm
                                         ->when(Stage::isPackaging($stageItem['stage_code']), function ($q) use ($plan, $stageItem) {

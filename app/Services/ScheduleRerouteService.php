@@ -9,6 +9,7 @@ use App\Support\StagePlanHistory;
 use App\Support\WeighSplit;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 /**
@@ -60,6 +61,12 @@ class ScheduleRerouteService
 
     /** Lệch dưới ngưỡng này thì bỏ qua. */
     public const MIN_SHIFT_SECONDS = 60;
+
+    /**
+     * Chốt chặn (12/12/2026): một lần tịnh tuyến dịch lô quá mức này (cùng ngưỡng nhắc nhầm năm / tháng của Gantt,
+     * SchedualController::FAR_SCHEDULE_DAYS) hoặc lan truyền không hội tụ thì coi là lỗi, không ghi gì
+     */
+    public const MAX_SHIFT_SECONDS = 180 * 86400;
 
     /**
      * Công đoạn Cân / Cấp phát không tạo ràng buộc (giống predecessorReadyTimes): lô gốc khác công đoạn không bao giờ dịch
@@ -204,6 +211,12 @@ class ScheduleRerouteService
 
     /** @var array<string, int> code => id */
     private array $idByCode = [];
+
+    /**
+     * @var array<string, array<int, int>> code => mọi id mang code đó. Lô con chia thị trường dùng chung code với lô chính
+     * (13326_7 cho cả lô 13326 và 13327), idByCode chỉ giữ được 1 id - xem predIdFor()
+     */
+    private array $idsByCode = [];
 
     /** @var array<int, array{0: int, 1: int}> các khoảng ngày nghỉ [start, end) dạng timestamp */
     private array $offRanges = [];
@@ -1056,6 +1069,7 @@ class ScheduleRerouteService
         $this->roomIndex = [];
         $this->successorsByCode = [];
         $this->idByCode = [];
+        $this->idsByCode = [];
 
         $rows = DB::table('stage_plan as sp')
             ->leftJoin('plan_master as pm', 'pm.id', '=', 'sp.plan_master_id')
@@ -1204,6 +1218,7 @@ class ScheduleRerouteService
             }
             if ($r->code) {
                 $this->idByCode[(string) $r->code] = (int) $r->id;
+                $this->idsByCode[(string) $r->code][] = (int) $r->id;
             }
             if ($r->predecessor_code) {
                 $this->successorsByCode[(string) $r->predecessor_code][] = (int) $r->id;
@@ -1232,7 +1247,7 @@ class ScheduleRerouteService
         foreach ($this->nodes as $id => $n) {
             $predIds = [];
             if ($n['pred_code'] && isset($this->idByCode[(string) $n['pred_code']])) {
-                $predIds[] = $this->idByCode[(string) $n['pred_code']];
+                $predIds[] = $this->predIdFor((string) $n['pred_code'], $n['pm']);
                 $key = $splitKey((string) $n['pred_code']);
                 if ($key !== null && count($splitGroups[$key] ?? []) > 1) {
                     $predIds = $splitGroups[$key];
@@ -1295,6 +1310,25 @@ class ScheduleRerouteService
                 }
             }
         }
+    }
+
+    /**
+     * Dòng công đoạn trước của một lô theo predecessor_code. Code trùng (lô con chia thị trường dùng chung code ĐGSC với lô
+     * chính): lấy dòng CÙNG plan_master_id. Trước 12/12/2026 lấy dòng nạp sau cùng, ĐGTC của lô chính trỏ nhầm ĐGSC của lô
+     * con → cùng cặp Online + giãn trùng giờ thành vòng tròn, mỗi vòng cộng thêm phần chồng giờ, đẩy lô tới năm 2036.
+     */
+    private function predIdFor(string $predCode, int $pm): int
+    {
+        $ids = $this->idsByCode[$predCode] ?? [];
+        if (count($ids) > 1) {
+            foreach ($ids as $id) {
+                if ($this->nodes[$id]['pm'] === $pm) {
+                    return $id;
+                }
+            }
+        }
+
+        return $this->idByCode[$predCode];
     }
 
     private function loadOffRanges(Carbon $from, Carbon $to): void
@@ -1455,6 +1489,17 @@ class ScheduleRerouteService
             }
         }
 
+        // Hết vòng mà hàng đợi chưa rỗng = ràng buộc tạo vòng tròn, lô bị đẩy mãi (lỗi 2036 ngày 12/12/2026): không ghi gì
+        if (! empty($queue)) {
+            Log::error('[Reroute] Lan truyền không hội tụ, hủy lần dời', [
+                'source_ids' => (array) $sourceIds,
+                'iterations' => $maxIterations,
+                'pending_ids' => array_slice(array_keys($queue), 0, 20),
+            ]);
+
+            return [];
+        }
+
         $changes = [];
         foreach ($this->nodes as $id => $n) {
             if (! $n['movable']) {
@@ -1463,6 +1508,16 @@ class ScheduleRerouteService
             if (abs($n['curStart'] - $n['origStart']) < self::MIN_SHIFT_SECONDS
                 && abs($n['curFinish'] - $n['origFinish']) < self::MIN_SHIFT_SECONDS) {
                 continue;
+            }
+            if (abs($n['curStart'] - $n['origStart']) > self::MAX_SHIFT_SECONDS) {
+                Log::error('[Reroute] Lô bị dịch quá ' . intdiv(self::MAX_SHIFT_SECONDS, 86400) . ' ngày, hủy lần dời', [
+                    'source_ids' => (array) $sourceIds,
+                    'stage_plan_id' => $id,
+                    'old_start' => $this->fmt($n['origStart']),
+                    'new_start' => $this->fmt($n['curStart']),
+                ]);
+
+                return [];
             }
 
             [$reasonId, $reasonType] = $cause[$id] ?? [null, null];
@@ -1721,7 +1776,10 @@ class ScheduleRerouteService
 
         if ($n['code'] && isset($this->successorsByCode[(string) $n['code']])) {
             foreach ($this->successorsByCode[(string) $n['code']] as $succ) {
-                $result[] = $succ;
+                // Code trùng (lô con chia thị trường): chỉ lô thật sự nhận dòng này làm công đoạn trước (predIdFor)
+                if (in_array($id, $this->nodes[$succ]['pred_ids'] ?? [], true)) {
+                    $result[] = $succ;
+                }
             }
         }
 

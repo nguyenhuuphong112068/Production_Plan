@@ -2,6 +2,28 @@
 
 Mục mới nhất ở trên cùng.
 
+## v1.13 – 11/12/2026
+
+Thư mục: `nguyen-ly/v1.13_2026-12-11/` (`.md`, `.docx`, `.pdf`)
+
+**Pha chế / Trộn hoàn tất nhiều lần: chỉ xác nhận hoàn thành ở lần chính, 100% cỡ lô** (user 11/12/2026):
+
+- 1.4 khung **Lô khai Pha chế / Trộn hoàn tất nhiều lần**: thêm ý **Xác nhận hoàn thành chỉ ở lần chính** – lần có khối lượng lý thuyết lớn nhất, bằng nhau (Nối tiếp, Song song 1:1) lấy lần sau cùng; xác nhận sản lượng cả lô, giới hạn 105% theo cả lô; các lần còn lại (sự kiện con) không cần xác nhận, Trả phòng là tự hoàn thành (kết thúc sản xuất = giờ trả phòng − thời gian vệ sinh lý thuyết), không ghi sản lượng; Hoàn tác Trả phòng gỡ luôn.
+- 2.2 Cách đo tồn: lô khai PC / THT nhiều lần ra khỏi công đoạn ở lần chính, tính đủ cả lô.
+- Bản Word v1.12 không có chỗ nào người dùng sửa tay khác file `.md` (cùng giờ tạo).
+
+## v1.12 – 11/12/2026
+
+Thư mục: `nguyen-ly/v1.12_2026-12-11/` (`.md`, `.docx`, `.pdf`)
+
+**Pha chế / Trộn hoàn tất 2 – 5 lần; Nối tiếp = cả lô qua từng lần; phòng dùng chung PC ⇄ THT** (user 11/12/2026, ví dụ THT1 Trộn đồng nhất S13 → THT2 Cán ép S1 → THT3 S13):
+
+- 1.1 Dữ liệu đầu vào: số lần PC / THT 2 – 5; Song song chia theo tỷ lệ khối lượng, Nối tiếp cả lô đi lần lượt; định mức từng lần chọn được cả phòng của công đoạn kia.
+- 1.2 Chiến dịch: gom theo thứ tự lần cho cả THT3.
+- 1.4 khung **Lô khai Pha chế / Trộn hoàn tất nhiều lần**: Nối tiếp mỗi lần 100% cỡ lô (Song song vẫn chia tỷ lệ; bỏ ý "khối lượng chia theo tỷ lệ" dùng chung); thêm **Phòng dùng chung** và **Hai lần cùng lô liền nhau trong một phòng** (chỉ vệ sinh cấp I, lần sau được bắt đầu ngay sau VS-I; phòng vẫn nhận lô khác chen vào lúc lô ở phòng khác, có lô chen thì VS-II); gắn phòng PC → THT không áp cho lần THT nối tiếp thứ 2 trở đi; xoá lịch một lần xoá các lần sau nó, xoá theo phòng chỉ từ lần của lô ở phòng đó.
+- 2.4: đổi chữ "2 lần" thành "nhiều lần".
+- Bản Word v1.11 không có chỗ nào người dùng sửa tay khác file `.md` (cùng giờ tạo).
+
 ## v1.11 – 10/12/2026
 
 Thư mục: `nguyen-ly/v1.11_2026-12-10/` (`.md`, `.docx`, `.pdf`)

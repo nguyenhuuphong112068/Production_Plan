@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Http\Controllers\Pages\AuditTrail\AuditTrialController;
 use App\Support\PackagingFlow;
 use App\Support\Stage;
+use App\Support\WeighSplit;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -965,7 +966,9 @@ class RoomOccupancyService
             $q->where('sp.stage_code', $mode === self::RECEIVE_EVENT ? self::EVENT_STAGE : self::MAINTENANCE_STAGE);
             $weighing = false; // lịch bảo trì / sự kiện luôn đã gán phòng
         } else {
-            $q->whereIn('sp.stage_code', $weighing ? self::GROUP_STAGES : [(int) $room->stage_code]);
+            // Phòng PC / THT nhận cả lần tách của công đoạn kia đã xếp vào phòng (11/12/2026: THT2 cán ép ở phòng PC S1);
+            // điều kiện sp.resourceId = phòng bên dưới giữ cho chỉ lịch đã xếp vào phòng này mới hiện
+            $q->whereIn('sp.stage_code', $weighing ? self::GROUP_STAGES : WeighSplit::roomStages($room->stage_code));
             if (self::followsPrimary($room)) {
                 $q->whereRaw('1 = 0'); // khu ĐGTC đi theo ĐGSC: lô sản xuất tự nhận khi ĐGSC Nhận phòng
             }
@@ -1288,18 +1291,27 @@ class RoomOccupancyService
             }
 
             $now = now();
+            $subLabels = [];
             foreach ($plans as $p) {
                 $column = $state === self::CLEANING || !$p->not_lot ? 'actual_end_clearning' : 'actual_end';
                 $finish = !$cleanAfterHc && $p->not_lot && ($state === self::CLEANING || !$p->title_clearning);
+                // PC / THT nhiều lần (11/12/2026): sự kiện con không qua trang Xác nhận hoàn thành → Trả phòng là hoàn thành
+                $subCols = !$p->not_lot ? $this->subPartFinish((int) $p->id, $now) : [];
                 DB::table('stage_plan')->where('id', $p->id)->update([$column => $now]
                     + ($cleanAfterHc ? ['title_clearning' => 'VS-II'] : [])
                     + ($finish ? [
                     'finished'      => 1,
                     'finished_date' => $now,
                     'finished_by'   => session('user')['fullName'] ?? null,
-                ] : []));
+                ] : [])
+                    + $subCols);
+                unset($subCols['actual_end_clearning']);
+                if ($subCols) {
+                    $subLabels[] = '"' . (DB::table('stage_plan')->where('id', $p->id)->value('weigh_name') ?: $p->label) . '"';
+                }
                 AuditTrialController::log($state === self::CLEANING ? 'Trả phòng vệ sinh sau BT' : 'Trả phòng', 'stage_plan', $p->id, 'NA',
                     'Phòng ' . $room->code . ' · ' . $column . ' ' . $now->format('Y-m-d H:i:s') . ($finish ? ' · xác nhận hoàn thành' : '')
+                    . ($subCols ? self::SUB_PART_MARK . implode(',', array_keys($subCols)) : '')
                     . ($cleanAfterHc ? ' · có vệ sinh sau HC' : '') . ' · ' . $p->label);
             }
 
@@ -1339,7 +1351,8 @@ class RoomOccupancyService
                     . ($splitLots ? ' cho ' . $plans->count() . ' lô chia thị trường' : '')
                     . ($after === self::CLEAN_WAIT ? ' · phòng chuyển sang ' . self::stateLabel(self::CLEAN_WAIT, $plans) : '')
                     . ($after === self::BUSY ? ' · phòng vẫn Bận với lô gói đầu' : '')
-                    . ($followRooms ? ' · ĐGTC ' . implode(', ', array_unique($followRooms)) . ' trả theo' : ''),
+                    . ($followRooms ? ' · ĐGTC ' . implode(', ', array_unique($followRooms)) . ' trả theo' : '')
+                    . ($subLabels ? ' · sự kiện con ' . implode(', ', $subLabels) . ' tự hoàn thành (không cần xác nhận)' : ''),
                 $room->deparment_code,
                 [$rerouteIds, $maintenanceFinal ? 'rerouteOnMaintenanceRelease' : 'rerouteOnRelease'],
             ];
@@ -1462,11 +1475,14 @@ class RoomOccupancyService
                         $update = ['actual_start_clearning' => null];
                         break;
                     case 'Trả phòng':
-                        if ($p->actual_start_clearning) {
+                        // Sự kiện con PC / THT nhiều lần: các cột tự ghi lúc trả phòng (kể cả actual_start_clearning) gỡ theo
+                        $auto = $notLot ? [] : $this->subPartAutoColumns((int) $p->id);
+                        if ($p->actual_start_clearning && !in_array('actual_start_clearning', $auto, true)) {
                             throw new ProductionExecutionException("❌ Lô \"$name\" đã xác nhận vệ sinh (✓✓), không hoàn tác Trả phòng được", 409);
                         }
                         $update = [$notLot ? 'actual_end' : 'actual_end_clearning' => null]
-                            + ($notLot && !self::hasCleaning($p) ? self::UNFINISH : [])
+                            + array_fill_keys(array_diff($auto, ['finished', 'finished_date', 'finished_by']), null)
+                            + (in_array('finished', $auto, true) || ($notLot && !self::hasCleaning($p)) ? self::UNFINISH : [])
                             // HC trả phòng có chọn vệ sinh sau HC: VS-II ghi lúc trả phòng (lịch BT luôn có start_clearning) → gỡ
                             + ($maint && $p->title_clearning && !$p->start_clearning ? ['title_clearning' => null] : []);
                         $note .= $this->undoReroute((int) $p->id, self::REROUTE_AUDIT);
@@ -1535,6 +1551,37 @@ class RoomOccupancyService
 
     /** Hoàn tác lần trả phòng cuối của lịch bảo trì: bỏ xác nhận hoàn thành tạm thời đi kèm */
     private const UNFINISH = ['finished' => 0, 'finished_date' => null, 'finished_by' => null];
+
+    /**
+     * Đánh dấu ở audittriallog lúc Trả phòng sự kiện con PC / THT nhiều lần, theo sau là các cột đã tự ghi (cách nhau dấu phẩy)
+     * để Hoàn tác Trả phòng gỡ đúng các cột đó.
+     */
+    const SUB_PART_MARK = ' · sự kiện con tự hoàn thành: ';
+
+    /** Cột tự ghi khi Trả phòng dòng $id nếu là sự kiện con PC / THT nhiều lần (WeighSplit::isSubPart), [] nếu không */
+    private function subPartFinish(int $id, Carbon $now): array
+    {
+        $row = DB::table('stage_plan')->where('id', $id)->first(array_merge(WeighSplit::SUB_FINISH_COLS, ['plan_master_id', 'stage_code']));
+        if (!$row || !in_array((int) $row->stage_code, WeighSplit::MAIN_PART_STAGES, true) || !WeighSplit::isSubPart($row)) {
+            return [];
+        }
+
+        return WeighSplit::subPartFinishColumns($row, $now, session('user')['fullName'] ?? null);
+    }
+
+    /** Các cột đã tự ghi ở lần Trả phòng gần nhất của sự kiện con $id (SUB_PART_MARK), [] nếu lần đó không tự hoàn thành */
+    private function subPartAutoColumns(int $id): array
+    {
+        $values = (string) DB::table('audittriallog')->where('table_Audit', 'stage_plan')->where('action', 'Trả phòng')
+            ->where('record_Id_AuditTrial', $id)->orderByDesc('id')->value('new_values');
+        $pos = mb_strpos($values, self::SUB_PART_MARK);
+        if ($pos === false) {
+            return [];
+        }
+        $list = explode(' · ', mb_substr($values, $pos + mb_strlen(self::SUB_PART_MARK)))[0];
+
+        return array_values(array_intersect(explode(',', $list), ['actual_end', 'actual_start_clearning', 'finished', 'finished_date', 'finished_by']));
+    }
 
     /** Mã lần tịnh tuyến gần nhất của 1 lô theo thao tác ($auditAction), lưu ở audittriallog.new_values */
     private function lastRerouteRun(int $stagePlanId, string $auditAction): ?string

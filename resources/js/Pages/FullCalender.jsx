@@ -60,7 +60,10 @@ const weighIndexOf = (stageCode, weighIndex) => (SPLIT_STAGES.includes(Number(st
 const quotaCodesFor = (code, stageCode, weighIndex = 1) => {
   if (Number(stageCode) === 2) return [code + '_2', code];
   const idx = weighIndexOf(stageCode, weighIndex);
-  return [idx > 1 ? `${code}_L${idx}` : code];
+  const base = idx > 1 ? `${code}_L${idx}` : code;
+  // Lần tách PC / THT đặt ở phòng của công đoạn kia (THT2 cán ép ở phòng PC S1, 11/12/2026): mã định mức thêm "_S<CĐ>"
+  // (WeighSplit::crossRoomSuffix). Nơi gọi luôn lọc thêm stage_code nên thử cả 2 dạng không lẫn định mức.
+  return [base, `${base}_S${Number(stageCode)}`];
 };
 // Công đoạn trước tách SONG SONG (Cân NL; PC / THT khai song song ở danh mục BTP, 10/12/2026): công đoạn sau chờ xong
 // MỌI lần cùng nhóm → mốc = giờ kết thúc muộn nhất. Nhóm = các mã "<lô>_<CĐ>_<lần>" cùng nextcessor_code; nối tiếp
@@ -3847,7 +3850,9 @@ const ScheduleTest = () => {
         });
 
         Object.entries(movedByRes).forEach(([resId, moved]) => {
-          const stageCodes = new Set(moved.map(u => Number(u._event?.extendedProps?.stage_code)));
+          // PC (3) và THT (4) dùng chung phòng được (lần tách THT ở phòng PC, 11/12/2026) → coi là một nhóm khi giãn trong phòng
+          const roomFamily = (sc) => ([3, 4].includes(Number(sc)) ? 34 : Number(sc));
+          const stageCodes = new Set(moved.map(u => roomFamily(u._event?.extendedProps?.stage_code)));
           const minS = Math.min(...moved.map(u => new Date(u.start).getTime()));
 
           // Khoảng thời gian đã bị chiếm: lô vừa thả + lô cố định (đã hoàn thành / đang giữ phòng).
@@ -3865,7 +3870,7 @@ const ScheduleTest = () => {
             if (String(e.getResources()[0]?.id) !== String(resId)) return;
             const end = (e.end || e.start).getTime();
             if (e.extendedProps?.is_running) { occupied.push({ a: e.start.getTime(), b: end, key: null }); return; }
-            if (!stageCodes.has(Number(e.extendedProps?.stage_code))) return;
+            if (!stageCodes.has(roomFamily(e.extendedProps?.stage_code))) return;
             if (Number(e.extendedProps?.finished) === 1) { occupied.push({ a: e.start.getTime(), b: end, key: baseId(e.id) }); return; }
             const key = baseId(e.id);
             (unitsMap[key] = unitsMap[key] || []).push(e);
@@ -7101,7 +7106,7 @@ const ScheduleTest = () => {
     }));
   };
 
-  const lotLinks = useLotLinks(calendarRef, activePlanMasterIds, events); // LotLinks (thử nghiệm)
+  const lotLinks = useLotLinks(calendarRef, activePlanMasterIds, events, onlineRoomSet); // LotLinks (thử nghiệm)
   const roomWip = useRoomWip(calendarRef, events); // RoomWip (thử nghiệm)
 
   // WeighAssist: nút "⚖ Lô cần cân" (lọc) + "Gợi ý lịch cân"
@@ -8163,7 +8168,7 @@ const ScheduleTest = () => {
 
           eventDidMount={(info) => {
             // Hàng nhãn treo phía trên bên trái khối, xếp nối nhau để không đè:
-            //   loại NL của lịch cân (NL PC / Nang rỗng...) · thị trường của khối Đóng gói (CĐ 7) · "Thu hồi dư phẩm" (mọi công đoạn).
+            //   loại NL của lịch cân (NL PC / Nang rỗng...) · thị trường của khối Đóng gói (CĐ 7) · "Thu hồi dư phẩm" (mọi công đoạn) · "🧩 thiếu <CĐ>".
             // Là phần tử thật gắn vào khung sự kiện (::before / ::after đã dành cho huy hiệu ⚖ và tick Lead).
             {
               const xp = info.event.extendedProps;
@@ -8193,6 +8198,15 @@ const ScheduleTest = () => {
                 tag.className = 'fc-hang-badge fc-return-badge';
                 tag.textContent = 'Thu hồi dư phẩm';
                 tag.title = 'Lô thu hồi dư phẩm';
+                hang.push(tag);
+              }
+              // Thiếu lịch công đoạn liền trước (SchedualController::colorEvent → missing_predecessors, khối tô #0f766e)
+              const missing = xp.missing_predecessors;
+              if (Array.isArray(missing) && missing.length && !xp.is_clearning) {
+                const tag = document.createElement('span');
+                tag.className = 'fc-hang-badge fc-missing-badge';
+                tag.textContent = '🧩 thiếu ' + missing.join(', ');
+                tag.title = 'Thiếu lịch ' + missing.join(', ') + ' (công đoạn trước của lô chưa được xếp lịch)';
                 hang.push(tag);
               }
               if (hang.length) {

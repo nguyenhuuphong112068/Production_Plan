@@ -378,6 +378,19 @@
                                 <input type="hidden" name="title"
                                     value = "{{ $data->product_name . '-' . $data->batch }}">
 
+                                @if (!empty($data->split_subs))
+                                    {{-- PC / THT nhiều lần (11/12/2026): chỉ phần chính xác nhận hoàn thành, sản lượng 100% cỡ lô --}}
+                                    <div class="mt-1">
+                                        <span class="badge badge-primary" title="Xác nhận hoàn thành 100% cỡ lô ở lần này">
+                                            {{ $data->weigh_name }} · 100% cỡ lô
+                                        </span>
+                                    </div>
+                                    <div class="small text-muted" style="white-space: normal;">
+                                        Sự kiện con không cần xác nhận (tự hoàn thành lúc Trả phòng):
+                                        {{ implode(', ', $data->split_subs) }}
+                                    </div>
+                                @endif
+
                                 @if ($unscheduled)
                                     <div>
                                         <span class="badge badge-danger" style="white-space: normal; text-align: left;">
