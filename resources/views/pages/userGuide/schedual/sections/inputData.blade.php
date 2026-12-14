@@ -56,9 +56,15 @@
                 <td>Hạn chế thay khuôn ở công đoạn Đóng gói.</td>
             </tr>
             <tr>
-                <td>Số lần Pha chế / Trộn hoàn tất của BTP (khai 2 lần theo tỷ lệ khối lượng, ví dụ PC1 – PC2, THT1 – THT2)</td>
-                <td>Mỗi lần là một lịch riêng, có phòng và thời gian theo định mức riêng của lần đó. Hai lần chạy song song hoặc
-                    nối tiếp theo ô <i>Các lần chạy</i> của BTP (mặc định song song).</td>
+                <td>Số lần Pha chế / Trộn hoàn tất của BTP (2 – 5 lần, ví dụ PC1 – PC2, THT1 – THT2 – THT3) và cách chạy Song song / Nối tiếp</td>
+                <td>Mỗi lần là một lịch riêng, có phòng và thời gian theo định mức riêng của lần đó (chọn được cả phòng của công đoạn
+                    kia). Song song chia lô theo tỷ lệ khối lượng; Nối tiếp thì cả lô đi lần lượt qua từng lần (mỗi lần 100% cỡ lô).
+                    Mặc định Song song.</td>
+            </tr>
+            <tr>
+                <td>Khu ĐGTC nhận hàng từ mỗi phòng ĐGSC, và hình thức chuyển <b>Online</b> / <b>Offline</b> (Dữ Liệu Gốc › Phòng Sản Xuất, nút 🔗)</td>
+                <td>ĐGTC chỉ xếp vào khu đã liên kết. Online: ĐGTC chạy cùng giờ ĐGSC. Offline: người lập lịch sắp riêng, sắp lịch tự
+                    động không xếp ĐGTC Offline.</td>
             </tr>
         </tbody>
     </table>

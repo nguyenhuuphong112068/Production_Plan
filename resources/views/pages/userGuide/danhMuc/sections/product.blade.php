@@ -2,12 +2,17 @@
     Danh sách mã thành phẩm. Mỗi mã TP gắn với một mã BTP và có thị trường, qui cách riêng. Kế hoạch sản xuất lập theo mã TP.
 </p>
 @include('pages.userGuide.shared.shot', ['src' => 'img/userGuide/danhMuc/thanh-pham.png', 'caption' => 'Màn hình Danh Mục › Thành Phẩm'])
+<p>
+    Thanh tiêu đề <i>Danh sách thành phẩm</i> ghi nhãn phân xưởng đang chọn (bảng không còn cột Phân Xưởng), số mã và số mã đang
+    hiệu lực; nút <b>Thêm Danh Mục</b> ở bên phải. Các nút thao tác là ô vuông màu nhạt, số ấn bản công thức hiện ở góc nút
+    <b>Công Thức</b>; cột công đoạn và cột nút không bấm sắp xếp được.
+</p>
 
 <h3>Các ô nhập (Thêm Danh Mục / Cập nhật)</h3>
 @include('pages.userGuide.shared.shot', ['src' => 'img/userGuide/danhMuc/thanh-pham-form.png', 'caption' => 'Bấm Thêm Danh Mục: chọn mã Bán Thành Phẩm trước, sau đó mới nhập thông tin Thành Phẩm'])
 
 @include('pages.userGuide.shared.fields', ['fields' => [
-    ['Mã Bán Thành Phẩm', true, 'Bấm để mở danh sách <b>DANH MỤC BÁN THÀNH PHẨM</b> và chọn: tên sản phẩm, cỡ lô được điền theo BTP. Một cặp BTP - TP chỉ được khai một lần.'],
+    ['Mã Bán Thành Phẩm', true, 'Bấm để mở danh sách <b>DANH MỤC BÁN THÀNH PHẨM</b> và chọn: tên sản phẩm, cỡ lô được điền theo BTP. Một cặp BTP - TP chỉ được khai một lần. BTP còn <span class="badge badge-warning">Chờ chấp nhận</span> thì không có nút chọn (xem <a href="#chap-nhan-btp">Chấp nhận danh mục</a>).'],
     ['Mã Thành Phẩm', true, 'Mã TP theo MMS (ví dụ <i>FP...</i>).'],
     ['Tên Sản Phẩm Theo BPR', true, 'Tên trên hồ sơ đóng gói.'],
     ['Cỡ Lô Theo Khối Lượng / Theo Đơn Vị Liều', true, 'Lấy theo BTP.'],

@@ -58,11 +58,15 @@
     <li><b>Phòng cân</b> (Cân nguyên liệu, Cân NL khác): Nhận phòng / Trả phòng ở phòng cân <b>chỉ dịch các lịch trên chính phòng
         cân đó</b> (vd. nhận / trả phòng W4 thì chỉ dịch lịch W4), không dịch Pha chế hay công đoạn sau. Ngược lại, lô ở công
         đoạn khác chạy sớm / trễ cũng không làm dịch lịch cân. Các lô cân cùng nhóm đang chồng giờ nhau vẫn giữ chồng giờ khi bị đẩy.</li>
-    <li><b>Lô Pha chế / Trộn hoàn tất 2 lần</b>: các lần <b>song song</b> thì công đoạn sau dịch theo lần <b>kết thúc muộn nhất</b>;
-        các lần <b>nối tiếp</b> thì lần 2 dịch theo lần 1 (khai ở Danh Mục › Bán Thành Phẩm).</li>
-    <li><b>ĐGSC → ĐGTC</b>: ĐGTC dịch đúng bằng độ dịch của ĐGSC, nên lô Online vẫn chạy cùng giờ ĐGSC, lô Offline vẫn chạy
-        sau ĐGSC. Từ 10/12/2026 khu ĐGTC có Nhận / Trả phòng như phòng sản xuất: nhận / trả khu ĐGTC trễ thì các lô sau trong
-        khu bị đẩy theo, và lô ĐGTC quá giờ chưa Nhận phòng cũng bị quét mỗi giờ như các công đoạn khác.</li>
+    <li><b>Lô Pha chế / Trộn hoàn tất nhiều lần</b>: các lần <b>song song</b> thì công đoạn sau dịch theo lần <b>kết thúc muộn
+        nhất</b>; các lần <b>nối tiếp</b> thì lần sau dịch theo lần trước (khai ở Danh Mục › Bán Thành Phẩm). Lần chạy ở phòng của
+        công đoạn kia (vd THT2 ở phòng PC S1) được Nhận / Trả phòng và dịch lịch ở chính phòng đó.</li>
+    <li><b>ĐGSC Online ↔ ĐGTC</b>: phòng ĐGSC Online và khu ĐGTC liên kết luôn giữ 2 dòng của lô <b>cùng giờ</b> (bắt đầu và kết
+        thúc). Nhận phòng, trễ, hay lô quá giờ bị quét ở một bên thì bên kia và các lô sau ở <b>cả hai nơi</b> dịch theo. Nhận
+        phòng một bên trễ <b>dưới 30 phút</b> thì chỉ dời bên kia về đúng giờ nhận, không đẩy các lô sau. Lịch sử ghi lý do
+        <i>ĐGSC / ĐGTC Online chạy cùng giờ</i>.</li>
+    <li><b>ĐGSC Offline → ĐGTC</b>: ĐGTC vẫn chạy sau ĐGSC. Khu ĐGTC có Nhận / Trả phòng như phòng sản xuất: nhận / trả khu ĐGTC
+        trễ thì các lô sau trong khu bị đẩy theo, lô ĐGTC quá giờ chưa Nhận phòng cũng bị quét mỗi giờ như các công đoạn khác.</li>
 </ul>
 <p>Mọi lần dịch được ghi lại kèm giờ cũ để có thể hoàn tác. Lần quét tự động ghi người sửa là <i>Tự động (quét lô quá giờ)</i>,
     lý do bắt đầu bằng <i>Tịnh tuyến tự động: quá giờ chưa Nhận phòng</i> (xem ở Lịch Sử Thay Đổi Lịch và chuột phải › Lịch sử

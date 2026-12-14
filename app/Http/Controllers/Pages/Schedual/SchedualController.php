@@ -775,8 +775,9 @@ class SchedualController extends Controller
                 'plan_master.level',
                 'intermediate_category.quarantine_total',
 
+                // ĐGSC (7) + ĐGTC (10): định mức theo cả mã TP ("<BTP>_<TP>_<phòng>"); trước đây ĐGTC ra "_NA_" → Gantt không tra được định mức ĐGTC
                 DB::raw("CASE
-                                        WHEN sp.stage_code = 7 THEN 
+                                        WHEN sp.stage_code IN (7, 10) THEN
                                         CONCAT(finished_product_category.intermediate_code, '_', finished_product_category.finished_product_code, '_', sp.resourceId)
                                         ELSE 
                                         CONCAT(finished_product_category.intermediate_code, '_NA_', sp.resourceId)
@@ -9082,6 +9083,8 @@ class SchedualController extends Controller
             ->orderBy('start')
             ->get();
 
+        // Ghép trước mọi cặp ĐGSC Online → ĐGTC để biết các ĐGTC sẽ dời trong lượt này
+        $pairs = [];
         foreach ($rows as $row) {
             if (! PackagingFlow::isOnline($row->resourceId)) {
                 continue;
@@ -9090,6 +9093,8 @@ class SchedualController extends Controller
             $sec = DB::table('stage_plan as sp')
                 ->leftJoin('finished_product_category as fpc', 'fpc.id', '=', 'sp.product_caterogy_id')
                 ->where('sp.code', $row->nextcessor_code)
+                // Lô con chia thị trường dùng CHUNG mã với lô chính (vd 13294_10 có 4 dòng) → phải cùng plan_master
+                ->where('sp.plan_master_id', $row->plan_master_id)
                 ->where('sp.stage_code', Stage::SECONDARY_PACKAGING)
                 ->where('sp.active', 1)
                 // Mã dòng có thể trùng (dữ liệu nhân bản 7→10): chỉ lấy dòng chưa Nhận phòng / chưa hoàn thành
@@ -9098,9 +9103,16 @@ class SchedualController extends Controller
                 ->select('sp.*', 'fpc.intermediate_code as q_intermediate', 'fpc.finished_product_code as q_finished')
                 ->orderByDesc('sp.id')
                 ->first();
-            if (! $sec) {
-                continue;
+            if ($sec && ! isset($pairs[$sec->id])) {
+                $pairs[$sec->id] = [$row, $sec];
             }
+        }
+        // ĐGTC chưa dời trong lượt này: giờ đang lưu là giờ CŨ, không tính là khu bận
+        // (dời cả chiến dịch: ĐGTC lô 1 giờ mới chồng giờ cũ của ĐGTC lô 2 → từng báo trùng giả / nhảy khu)
+        $pendingSecIds = array_keys($pairs);
+
+        foreach ($pairs as [$row, $sec]) {
+            $pendingSecIds = array_values(array_diff($pendingSecIds, [$sec->id]));
 
             $quotaOf = fn ($roomId) => $this->findQuota($sec->q_intermediate, $sec->q_finished, $roomId, Stage::SECONDARY_PACKAGING);
 
@@ -9142,6 +9154,7 @@ class SchedualController extends Controller
                 ->where('stage_code', Stage::SECONDARY_PACKAGING)
                 ->where('active', 1)
                 ->where('id', '!=', $sec->id)
+                ->when($pendingSecIds, fn ($q) => $q->whereNotIn('id', $pendingSecIds))
                 ->where('start', '<', $to)
                 ->whereRaw('COALESCE(end_clearning, end) > ?', [$start])
                 ->exists();

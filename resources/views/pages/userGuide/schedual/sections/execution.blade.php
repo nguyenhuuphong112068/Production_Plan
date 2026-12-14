@@ -9,9 +9,11 @@
     <li>Ô tìm phòng / sản phẩm / số lô ở đầu trang; nút <i class="fas fa-sync-alt"></i> tải lại trạng thái các phòng.</li>
     <li>Phòng bận hiện lô đang chạy, thời gian <i>tính từ lúc nhận phòng</i>, nhãn <i>Thẩm định</i> và <i>Thu hồi dư phẩm</i> nếu có.</li>
     <li>Thẻ hiện người được phân công tại phòng lúc này theo <b>Lịch Công Tác › Sản Xuất</b>.</li>
-    <li>Khu Đóng gói thứ cấp (ĐGTC) nằm trong nhóm riêng <b>Đóng Gói Thứ Cấp</b> và Nhận / Trả phòng như phòng sản xuất (từ
-        10/12/2026). ĐGTC Online chạy cùng lúc với ĐGSC nên khu ĐGTC nhận lô độc lập với phòng ĐGSC. Khu khai
-        <i>Khu Vực Không Sắp Lịch Sản Xuất</i> không hiện trên trang này.</li>
+    <li>Khu Đóng gói thứ cấp (ĐGTC) nằm trong nhóm riêng <b>Đóng Gói Thứ Cấp</b> và có thẻ phòng Nhận / Trả phòng như phòng sản
+        xuất. Khu khai <i>Khu Vực Không Sắp Lịch Sản Xuất</i> không hiện trên trang này. Khu chưa có máy tính bảng thì lô sản
+        xuất Nhận / Trả phòng <b>theo ĐGSC</b> (xem <a href="#thuc-thi-dgtc-theo-dgsc">bên dưới</a>).</li>
+    <li>Phòng PC / THT chạy một lần của lô khai PC / THT nhiều lần thuộc công đoạn kia (vd lần THT <i>Cán ép</i> ở phòng Pha
+        Chế S1) thì lần đó hiện và được Nhận / Trả phòng ở chính phòng S1.</li>
     <li>Nút <i class="fas fa-history"></i> <b>Lịch sử nhận trả phòng</b>: các lần Nhận phòng, Kết thúc BT, SK / Nhận VS, Trả phòng, thời gian giữ phòng.</li>
 </ul>
 
@@ -61,6 +63,29 @@
         Thẻ hiện số lô và các thị trường đang giữ. Bấm <b>Trả phòng</b> một lần là ghi chung giờ trả phòng cho
         <b>tất cả</b> các lô. Phòng giữ nhiều lô thì không Đổi sản phẩm được.</li>
 </ul>
+
+<h3 id="thuc-thi-dgtc-theo-dgsc">Khu ĐGTC Nhận / Trả phòng theo ĐGSC Online</h3>
+<p>
+    Thanh lọc đầu trang có công tắc chung <b>ĐGTC theo ĐGSC Online: BẬT / TẮT</b>, <b>chỉ Admin thấy</b>, áp cho mọi khu ĐGTC
+    của phân xưởng (hiện bật cho PXV1). Bấm công tắc, xác nhận để đổi.
+</p>
+<ul>
+    <li><b>BẬT</b> (khu ĐGTC chưa có máy tính bảng): lô sản xuất của khu <b>không tự Nhận / Trả phòng</b>. Phòng ĐGSC Online liên
+        kết Nhận phòng, Trả phòng, Đổi sản phẩm hoặc Hoàn tác thì lô ĐGTC tương ứng được ghi <b>cùng giờ</b>; thông báo có thêm
+        <i>· ĐGTC &lt;khu&gt; nhận theo</i> / <i>· ĐGTC &lt;khu&gt; trả theo</i>, thẻ khu ĐGTC đổi ngay. Thẻ khu ĐGTC ghi
+        <i class="fas fa-link"></i> <i>Lô sản xuất Nhận / Trả phòng theo ĐGSC</i>, không có nút Trả phòng / Đổi sản phẩm cho lô
+        sản xuất. Lịch Bảo trì / Sự kiện khác của khu vẫn tự Nhận / Trả phòng.</li>
+    <li><b>TẮT</b>: các khu ĐGTC tự Nhận / Trả phòng như phòng sản xuất khác.</li>
+    <li>Cùng công tắc này, ✓ / ✓✓ lô ĐGSC ở trang Xác Nhận Hoàn Thành cũng ghi sang lô ĐGTC (xem
+        <a href="#xac-nhan-hoan-thanh">Xác Nhận Hoàn Thành</a>).</li>
+</ul>
+
+<h3>PC / THT nhiều lần: sự kiện con</h3>
+<p>
+    Lô khai PC / THT nhiều lần chỉ xác nhận hoàn thành ở <b>lần chính</b>. Các lần còn lại (sự kiện con) <b>Trả phòng là tự hoàn
+    thành</b>: thông báo ghi <i>· sự kiện con "&lt;tên&gt;" tự hoàn thành (không cần xác nhận)</i>, giờ kết thúc sản xuất lấy bằng
+    giờ trả phòng trừ thời gian vệ sinh lý thuyết, không ghi sản lượng. Hoàn tác Trả phòng thì gỡ luôn phần tự hoàn thành.
+</p>
 
 <div class="ug-callout is-warn">
     <i class="fas fa-user-lock"></i>

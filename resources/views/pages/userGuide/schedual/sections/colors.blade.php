@@ -2,6 +2,12 @@
     Mỗi lô được kiểm tra nhiều điều kiện. Lô vi phạm thì đổi màu nền theo lỗi <b>nặng nhất</b>; các lỗi còn lại hiện thành
     các dải màu dọc nhỏ ở mép phải thanh lô. Bấm <span class="ug-emoji">👁️</span> để đọc lý do đổi màu.
 </p>
+<p>
+    Mỗi lý do viết dạng <b>vấn đề + Cách xử lý</b>, mở đầu bằng biểu tượng: <b>⏳</b> quá hạn biệt trữ (ghi giờ kết thúc công đoạn
+    trước, giờ bắt đầu công đoạn này, hạn chót phải bắt đầu), <b>📅</b> trễ hạn KCS (chỉ rõ công đoạn nào kết thúc trễ),
+    <b>⛔</b> sai trình tự, <b>🧩</b> thiếu lịch công đoạn liền trước, <b>📦</b> ngày NL / BB, <b>⚠️</b> lịch nằm cách hôm nay hơn
+    180 ngày (thường do nhầm năm khi nhập giờ). Trình tự và hạn KCS được so cả với công đoạn nằm ngoài khung đang xem trên Gantt.
+</p>
 
 <h3>Màu vi phạm (từ nhẹ tới nặng)</h3>
 <div class="table-responsive">
@@ -26,12 +32,19 @@
                 <td>Lô dự kiến kết thúc trễ hơn ngày cần hàng / ngày dự kiến KCS.</td>
             </tr>
             <tr>
+                <td><span class="ug-swatch" style="background:#0f766e"></span></td>
+                <td>Thiếu Lịch Công Đoạn Liền Trước</td>
+                <td><b>Chỉ cảnh báo, không chặn Submit.</b> Công đoạn trước của lô chưa được xếp lịch (vd xếp ĐGSC mà chưa xếp Bao Phim).
+                    Không áp cho Cân. Khối có thêm nhãn treo xanh đậm <b>🧩 thiếu THT, ĐH</b> (rê chuột xem giải thích); trình tự
+                    được so với công đoạn gần nhất đã có lịch.</td>
+            </tr>
+            <tr>
                 <td><span class="ug-swatch" style="background:#4d4b4b"></span></td>
-                <td>Sai thứ tự công đoạn</td>
+                <td>Sai Trình Tự Công Đoạn</td>
                 <td>Công đoạn sau bắt đầu khi công đoạn trước của chính lô đó chưa xong. BTP cân NL nhiều lần: Pha Chế (hoặc THT)
-                    so với lần cân <b>kết thúc muộn nhất</b>, chú thích ghi tên lần cân (ví dụ <i>KT Cân NL PC2</i>). BTP Pha Chế / Trộn Hoàn Tất 2 lần:
-                    lần song song thì công đoạn sau so với lần kết thúc muộn nhất (ví dụ <i>KT PC hạt</i>); lần nối tiếp thì lần 2
-                    so với lần 1.</td>
+                    so với lần cân <b>kết thúc muộn nhất</b>, chú thích ghi tên lần cân (ví dụ <i>KT Cân NL PC2</i>). BTP Pha Chế / Trộn Hoàn Tất nhiều lần:
+                    lần song song thì công đoạn sau so với lần kết thúc muộn nhất (ví dụ <i>KT PC hạt</i>); lần nối tiếp thì lần sau
+                    so với lần trước. ĐGTC Online so với giờ bắt đầu ĐGSC, ĐGTC Offline so với giờ ĐGSC kết thúc.</td>
             </tr>
             <tr>
                 <td><span class="ug-swatch" style="background:#920000"></span></td>
@@ -57,8 +70,18 @@
     Lô thu hồi dư phẩm (tích <b>Thu hồi</b> ở cột Phân loại lô của Kế Hoạch Sản Xuất tháng) có nhãn
     <span class="ug-swatch" style="background:#dc2626"></span> đỏ <b>Thu hồi dư phẩm</b> treo phía trên bên trái thanh lịch ở
     <b>mọi công đoạn</b> (cân, pha chế, ... đóng gói; cả thanh đang chạy / chờ xác nhận; không gắn cho thanh vệ sinh).
-    Các nhãn treo xếp nối nhau theo thứ tự: loại NL của lịch cân · thị trường · Thu hồi dư phẩm.
+    Các nhãn treo xếp nối nhau theo thứ tự: loại NL của lịch cân · thị trường · Thu hồi dư phẩm · <b>🧩 thiếu ...</b> (khối thiếu
+    lịch công đoạn liền trước, nhãn xanh đậm <span class="ug-swatch" style="background:#0f766e"></span>).
 </p>
+
+<h3>Submit lịch</h3>
+<ul>
+    <li>Còn lô màu <b>Nguyên liệu / Bao bì</b>, <b>Trễ ngày cần hàng</b> hoặc <b>Sai Trình Tự Công Đoạn</b> thì Submit bị chặn; hộp lỗi
+        liệt kê từng lô kèm <i>(công đoạn - phòng)</i> và lý do.</li>
+    <li>Không có lỗi chặn mà còn lịch <b>thiếu công đoạn liền trước</b> hoặc lịch <b>cách hôm nay quá xa</b> (hơn 180 ngày) thì hộp
+        xác nhận Submit liệt kê các lịch đó (<i>Lô, Công đoạn - Phòng, Bắt đầu, Vấn đề &amp; cách xử lý</i>) để xem lại; vẫn bấm
+        <b>Submit</b> được.</li>
+</ul>
 <ul>
     <li><b>⚠️ Trùng Khuôn</b>: số phòng dùng cùng khuôn trong cùng thời gian vượt số lượng khuôn đang có.</li>
     <li><b>❌ Thiếu Khuôn!</b>: lô đã lên phòng cần khuôn nhưng chưa được gán khuôn (sản phẩm chưa khai báo khuôn, hoặc

@@ -20,26 +20,38 @@
 
 <h3>Lô tách nhiều lần (Cân NL, Pha chế, Trộn hoàn tất)</h3>
 <ul>
-    <li><b>Cân NL nhiều lần</b> (bước CNL): mỗi lần cân xếp theo định mức của lần đó. Lần 2 vào <b>phòng khác</b> thì chạy song
-        song với lần 1; vào <b>đúng phòng của lần 1</b> thì bắt đầu ngay khi lần 1 xong, vệ sinh giữa hai lần hạ xuống cấp I.
-        Phòng của lần 1 đã có lịch khác ngay sau lần 1 thì lần 2 chọn phòng khác; chỉ còn phòng đó thì xếp khe trống sớm nhất.
+    <li><b>Cân NL nhiều lần</b> (bước CNL): mỗi lần cân xếp theo định mức của lần đó. Lần sau vào <b>phòng khác</b> thì chạy song
+        song; vào <b>đúng phòng của lần trước</b> thì bắt đầu ngay khi lần trước xong, vệ sinh giữa hai lần hạ xuống cấp I.
+        Phòng đó đã có lịch khác ngay sau lần trước thì lần sau chọn phòng khác; chỉ còn phòng đó thì xếp khe trống sớm nhất.
         Pha chế chờ xong mọi lần cân.</li>
-    <li><b>Pha chế / Trộn hoàn tất 2 lần</b> chạy <b>song song</b> (mặc định) hoặc <b>nối tiếp</b> theo ô <i>Các lần chạy</i> ở
+    <li><b>Pha chế / Trộn hoàn tất nhiều lần</b> (2 – 5 lần) chạy <b>Song song</b> (mặc định) hoặc <b>Nối tiếp</b> theo khai báo ở
         Danh Mục › Bán Thành Phẩm:
         <ul>
-            <li>Song song: hai lần không chờ nhau, cùng chờ công đoạn trước; xếp xong lần 1 thì lõi xếp luôn lần 2 trong cùng
-                lượt. Công đoạn sau tính mốc từ lần <b>kết thúc muộn nhất</b>, cộng thời gian chờ.</li>
-            <li>Nối tiếp: lần 2 bắt đầu sau khi lần 1 xong (không cộng thời gian chờ giữa hai lần); công đoạn sau chờ lần cuối.</li>
-            <li>THT vào phòng liên kết với phòng PC: phòng PC chỉ liên kết một phòng THT thì hai lần THT song song vẫn chạy lần
-                lượt trong phòng đó.</li>
+            <li>Song song: lô chia theo tỷ lệ khối lượng (1:1 là mỗi lần một nửa, 1:1:1 là mỗi lần một phần ba); các lần không chờ
+                nhau, cùng chờ công đoạn trước, có thể chạy cùng lúc ở nhiều phòng. Công đoạn sau tính mốc từ lần <b>kết thúc
+                muộn nhất</b>, cộng thời gian chờ.</li>
+            <li>Nối tiếp: <b>cả lô</b> đi lần lượt qua từng lần, khối lượng lý thuyết mỗi lần bằng cả cỡ lô; lần sau bắt đầu sau khi
+                lần trước xong (không cộng thời gian chờ giữa các lần); công đoạn sau chờ lần cuối. Ví dụ THT 3 lần: THT1 Trộn
+                đồng nhất ở S13 → THT2 Cán ép ở S1 → THT3 Trộn hoàn tất ở S13 → Định hình.</li>
+            <li><b>Phòng dùng chung:</b> định mức từng lần chọn được cả phòng Pha chế lẫn phòng Trộn hoàn tất. Lần chạy ở phòng
+                của công đoạn kia (vd THT2 ở S1) vẫn chiếm phòng như mọi lô khác, hiện trên dòng phòng đó của Gantt và được
+                Nhận / Trả phòng ở chính phòng đó.</li>
+            <li><b>Hai lần cùng lô liền nhau trong một phòng</b> (vd THT1 rồi THT3 cùng ở S13, không lô nào chen giữa): giữa hai lần
+                chỉ vệ sinh cấp I, lần sau được bắt đầu ngay sau VS-I. Lúc lô đang ở phòng khác, phòng S13 vẫn nhận lô khác chen
+                vào; có lô chen thì sau THT1 là VS-II như thường.</li>
+            <li>THT vào phòng liên kết với phòng PC: phòng PC chỉ liên kết một phòng THT thì các lần THT song song vẫn chạy lần
+                lượt trong phòng đó. Lần THT <b>nối tiếp</b> thứ 2 trở đi không bị gắn phòng theo cách này, chọn phòng theo định
+                mức riêng của lần đó.</li>
         </ul></li>
-    <li>Khối lượng lý thuyết của lô chia cho từng lần theo tỷ lệ đã khai (ví dụ 1:1 là mỗi lần một nửa).</li>
-    <li>Kéo thả tay trên Gantt: dời một lần không tự đẩy công đoạn sau theo, nhưng công đoạn sau hiện màu <b>Sai thứ tự công
-        đoạn</b> nếu bắt đầu trước khi các lần nó chờ xong. Chuột phải lên lần đó › <b>Tự động điều chỉnh lỗi đen</b> sẽ dời
+    <li>Kéo thả tay trên Gantt: dời một lần không tự đẩy công đoạn sau theo, nhưng công đoạn sau hiện màu <b>Sai Trình Tự Công
+        Đoạn</b> nếu bắt đầu trước khi các lần nó chờ xong. Chuột phải lên lần đó › <b>Tự động điều chỉnh lỗi đen</b> sẽ dời
         công đoạn sau ra sau lần kết thúc muộn nhất.</li>
     <li>Thả công đoạn sau bằng tay sớm hơn mốc trên thì lô bị kéo về đúng mốc.</li>
-    <li>Xoá lịch: xoá <b>lần 1</b> thì xoá cả lần 2 và các công đoạn sau của lô (xoá PC1 → xoá PC2, xoá THT1 → xoá THT2);
-        xoá <b>lần 2</b> thì giữ lần 1. Xoá lịch cân chỉ xoá đúng lần cân đó.</li>
+    <li>Xoá lịch một lần thì xoá luôn <b>các lần sau nó</b> và các công đoạn sau của lô, giữ các lần trước (vd xoá THT2 thì xoá
+        THT3, Định hình...; giữ Pha chế và THT1). Xoá lịch theo phòng cũng vậy: xoá ở phòng S1 chỉ xoá từ lần của lô nằm ở S1
+        trở đi. Xoá lịch cân chỉ xoá đúng lần cân đó.</li>
+    <li>Xác nhận hoàn thành PC / THT nhiều lần chỉ ở <b>lần chính</b>, các lần còn lại tự hoàn thành khi Trả phòng (xem
+        <a href="#xac-nhan-hoan-thanh">Xác Nhận Hoàn Thành</a>).</li>
 </ul>
 
 <h3>Đóng gói sơ cấp (ĐGSC) → Đóng gói thứ cấp (ĐGTC)</h3>
@@ -50,19 +62,24 @@
 <ul>
     <li>ĐGTC của lô chỉ được xếp vào các khu đã liên kết với phòng ĐGSC của lô đó. Phòng chưa liên kết thì xếp vào mọi khu có
         định mức ĐGTC.</li>
-    <li><b>Online</b> (mặc định): dây chuyền ĐGSC nối thẳng sang ĐGTC, hai bước <b>chạy song song</b>. ĐGTC bắt đầu sớm nhất
-        <b>cùng lúc với ĐGSC</b>. Với chiến dịch, từng lô ĐGTC bắt đầu cùng lô ĐGSC tương ứng.</li>
-    <li><b>Offline</b>: ĐGSC chạy xong mới chuyển hàng ra khu ĐGTC. ĐGTC bắt đầu sớm nhất <b>khi ĐGSC kết thúc</b>.</li>
+    <li><b>Online</b> (mặc định): dây chuyền ĐGSC nối thẳng sang ĐGTC, hai bước <b>chạy song song</b>. ĐGTC bắt đầu cùng lúc với
+        ĐGSC (sớm nhất là giờ bắt đầu ĐGSC). Với chiến dịch, từng lô ĐGTC bắt đầu cùng lô ĐGSC tương ứng.</li>
+    <li>Xếp tay hoặc dời lịch ĐGSC ở phòng Online (thả từ KHSX, kéo thả, kéo dãn, Sửa nhanh): ĐGTC của lô được xếp <b>cùng giờ</b>
+        (cùng giờ bắt đầu và kết thúc) vào khu liên kết, ưu tiên khu lô đang ở, rồi khu còn trống. Mọi khu liên kết đều bận thì
+        ĐGTC vẫn xếp cùng giờ và phần mềm báo trùng lịch để bạn xử lý. Dời riêng ĐGTC thì ĐGSC không đổi (xem
+        <a href="#chinh-lich-tay">Chỉnh lịch trên Gantt</a>).</li>
+    <li><b>Offline</b>: ĐGSC chạy xong mới chuyển hàng ra khu ĐGTC. ĐGTC bắt đầu sớm nhất <b>khi ĐGSC kết thúc</b>.
+        <b>Sắp lịch tự động không xếp ĐGTC Offline</b>, xếp tay ĐGSC cũng không kéo ĐGTC theo: người lập lịch tự thả ĐGTC
+        Offline từ danh sách KHSX (công đoạn <i>10. Đóng Gói Thứ Cấp</i>).</li>
     <li>Giữa ĐGSC và ĐGTC không áp thời gian chờ. Sản phẩm chỉ làm ĐGTC xếp như công đoạn thường (sau công đoạn trước, cộng
         thời gian chờ Đóng gói).</li>
-    <li>Thả tay ĐGTC sớm hơn mốc trên thì lô bị kéo về đúng mốc. Lịch tô màu <b>Sai thứ tự công đoạn</b> khi ĐGTC Online bắt
+    <li>Thả tay ĐGTC sớm hơn mốc trên thì lô bị kéo về đúng mốc. Lịch tô màu <b>Sai Trình Tự Công Đoạn</b> khi ĐGTC Online bắt
         đầu trước ĐGSC, hoặc ĐGTC Offline bắt đầu trước khi ĐGSC xong.</li>
 </ul>
 <div class="ug-callout is-warn">
     <i class="fas fa-exclamation-triangle"></i>
-    <div>Online chỉ đặt <b>mốc sớm nhất</b> = giờ bắt đầu ĐGSC. Nếu khu ĐGTC đang bận (bảo trì, lô khác) thì ĐGTC lùi tới khi
-        khu trống. Tịnh tuyến khi Nhận / Trả phòng dịch ĐGTC đúng bằng độ dịch của ĐGSC nên vẫn giữ Online / Offline (xem
-        <a href="#tinh-tuyen-lich">Tịnh tuyến lịch</a>).</div>
+    <div>Khi tự dịch lịch (Nhận / Trả phòng, quét định kỳ), phòng ĐGSC Online và khu ĐGTC liên kết luôn giữ <b>cùng giờ</b>: một
+        bên bị dời thì bên kia và các lô sau ở cả hai nơi dời theo (xem <a href="#tinh-tuyen-lich">Tịnh tuyến lịch</a>).</div>
 </div>
 
 <h3>Trường hợp riêng</h3>

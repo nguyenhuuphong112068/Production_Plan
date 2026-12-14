@@ -29,16 +29,25 @@
 
 <h3>Cân NL / Pha Chế / Trộn Hoàn Tất nhiều lần</h3>
 <p>
-    Mã BTP khai Cân Nguyên Liệu nhiều lần (danh mục BTP, tick <b>Cân 2 lần</b> và nhập tỷ lệ như <b>1:1</b>, <b>3:1</b>) có
+    Mã BTP khai Cân Nguyên Liệu nhiều lần (danh mục BTP, tick <b>Cân nhiều lần</b> và nhập tỷ lệ như <b>1:1</b>, <b>3:1</b>) có
     <b>một dòng cho mỗi lần cân</b> ở công đoạn Cân NL, ghi rõ <span class="badge badge-info">Lần 2: Cân NL PC2</span> dưới tên
     sản phẩm. Bấm nút thêm trên đúng dòng của lần cân để khai định mức cho lần đó: mỗi lần cân có phòng, thời gian chuẩn bị,
     sản xuất, vệ sinh, số lô / hệ số chiến dịch riêng. Lần cân chưa có định mức thì lịch cân của lần đó báo <b>Thiếu Định Mức</b>
     khi sắp lịch, kể cả khi lần 1 đã có.
 </p>
 <p>
-    Tương tự, BTP tick <b>PC 2 lần</b> / <b>THT 2 lần</b> có một dòng cho mỗi lần ở công đoạn Pha Chế / Trộn Hoàn Tất
-    (ví dụ <span class="badge badge-info">Lần 2: PC2</span>); mỗi lần khai định mức riêng như trên.
+    Tương tự, BTP tick <b>PC nhiều lần</b> / <b>THT nhiều lần</b> có một dòng cho mỗi lần (2 – 5 lần) ở công đoạn Pha Chế / Trộn
+    Hoàn Tất (ví dụ <span class="badge badge-info">Lần 2: PC2</span>, <span class="badge badge-info">Lần 2: Cán ép</span>); mỗi lần
+    khai định mức riêng như trên.
 </p>
+<ul>
+    <li><b>Lần tách chọn được phòng của công đoạn kia</b>: định mức của một lần Pha Chế / Trộn Hoàn Tất tách được chọn cả phòng
+        Trộn Hoàn Tất / Pha Chế; ô Phòng Sản Xuất ghi thêm <i>(phòng Pha Chế – chỉ cho lần tách)</i> hoặc <i>(phòng Trộn Hoàn Tất –
+        chỉ cho lần tách)</i>. Ví dụ THT2 <i>Cán ép</i> chạy ở phòng Pha Chế S1.</li>
+    <li>Dòng BTP <b>không tách</b> thì các phòng này bị khoá; lưu vẫn chọn thì bị chặn với thông báo <i>Phòng của công đoạn khác
+        chỉ chọn được cho các lần tách (BTP khai PC / THT nhiều lần)</i>.</li>
+    <li>Khai định mức nhanh ở ô <b>Thiếu Định Mức</b> trên danh sách KHSX của Lịch Sản Xuất cũng theo cùng quy tắc.</li>
+</ul>
 
 <h3>Sửa nhanh trên bảng</h3>
 <ul>

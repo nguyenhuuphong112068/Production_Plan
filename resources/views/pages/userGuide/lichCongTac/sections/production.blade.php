@@ -1,6 +1,12 @@
 <p>
     <b>Lịch Công Tác Sản Xuất</b> của một tổ trong một ngày. Chọn tổ và ngày ở đầu trang. Mỗi dòng là một phòng / thiết bị.
 </p>
+<div class="ug-callout">
+    <i class="fas fa-box-open"></i>
+    <div>Tổ <b>ĐGSC</b> và tổ <b>ĐGTC</b> không xem chung phòng: tổ ĐGSC chỉ thấy phòng công đoạn Đóng gói sơ cấp, tổ ĐGTC chỉ thấy
+        các khu ĐGTC (vd SP1-KV1 … KV16); phân công và nhân sự cũng chỉ của tổ đang chọn. Lô ĐGTC hiện tên thành phẩm như lô ĐGSC.
+        Quy tắc này áp cho trang theo ngày, theo tuần, sơ đồ phòng và màn hình xem không cần đăng nhập.</div>
+</div>
 @include('pages.userGuide.shared.shot', ['src' => 'img/userGuide/lichCongTac/phan-cong-san-xuat.png', 'caption' => 'Màn hình Lịch Công Tác › Sản Xuất'])
 
 <h3>Các cột</h3>

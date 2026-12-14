@@ -41,27 +41,13 @@ const ExecLockButton = () => {
       .finally(() => setSaving(false));
   };
 
-  // Bấm nút: hỏi xác nhận trước
+  // Bấm nút: khóa / mở khóa ngay, không hỏi xác nhận (kết quả báo ở góc màn hình)
   const handleToggle = () => {
     if (!execLock || saving) return;
-    const lock = !execLock.locked;
-    const scope = weigh ? 'các <b>phòng cân</b> của phân xưởng' : 'của phân xưởng';
-    Swal.fire({
-      icon: 'question',
-      title: lock ? 'Khóa thực thi sản xuất?' : 'Mở khóa thực thi sản xuất?',
-      html: lock
-        ? `Tạm dừng <b>Nhận phòng / Trả phòng</b> ở trang Thực Thi Sản Xuất và Nhận – Trả Phòng ${scope} trong lúc bạn sắp lịch thủ công, để tịnh tuyến lịch không xung đột.<br><small>Nếu quên tắt: tự mở khi không còn thao tác sắp lịch thủ công trong 10 phút.</small>`
-        : 'Cho phép Nhận phòng / Trả phòng trở lại.',
-      showCancelButton: true,
-      confirmButtonText: lock ? 'Khóa' : 'Mở khóa',
-      cancelButtonText: 'Hủy',
-      confirmButtonColor: lock ? '#dc2626' : '#16a34a',
-    }).then(r => {
-      if (r.isConfirmed) save(lock);
-    });
+    save(!execLock.locked);
   };
 
-  // Ctrl + L: khóa / mở khóa ngay, không hỏi xác nhận (thông báo kết quả ở góc màn hình).
+  // Ctrl + L: như bấm nút.
   // preventDefault luôn chạy (kể cả khi đang gõ trong ô nhập): Ctrl + L mặc định của trình duyệt là nhảy lên thanh địa chỉ.
   // Đang mở hộp thoại thì bỏ qua để không đè mất hộp thoại đó (toast góc màn hình không tính).
   useHotkeys('ctrl+l', (e) => {
@@ -84,8 +70,8 @@ const ExecLockButton = () => {
         : 'bg-gray-100 text-gray-800 border-gray-300'}`}
       onClick={handleToggle}
       title={execLock.locked
-        ? `Đang khóa Nhận / Trả phòng${rooms} (bởi ${execLock.locked_by || '?'} lúc ${execLock.locked_at}, tự mở lúc ${execLock.expires_at} nếu không sắp lịch thêm). Bấm, hoặc Ctrl + L (không hỏi lại), để mở khóa`
-        : `Khóa Nhận / Trả phòng${rooms} ở trang Thực Thi Sản Xuất trong lúc sắp lịch thủ công (Ctrl + L: khóa ngay, không hỏi lại)`}
+        ? `Đang khóa Nhận / Trả phòng${rooms} (bởi ${execLock.locked_by || '?'} lúc ${execLock.locked_at}, tự mở lúc ${execLock.expires_at} nếu không sắp lịch thêm). Bấm, hoặc Ctrl + L, để mở khóa`
+        : `Bấm, hoặc Ctrl + L, để khóa Nhận / Trả phòng${rooms} ở trang Thực Thi Sản Xuất trong lúc sắp lịch thủ công`}
       style={{ cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap', alignSelf: 'center' }}
     >
       <i className={`fas ${saving ? 'fa-spinner fa-spin' : (execLock.locked ? 'fa-lock' : 'fa-lock-open')}`}></i>

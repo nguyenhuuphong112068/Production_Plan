@@ -25,6 +25,13 @@
         lô được kéo sát vào; thả đè lên lô trước thì lô được lùi ra ngay sau lô đó. Không áp cho Cân và Bảo trì.</li>
     <li><b>Lịch cân:</b> kéo hoặc kéo dãn lịch cân (Cân NL, Cân NL khác) thì lịch vệ sinh của nó dời theo, luôn nằm ngay sau
         khi cân xong, cùng phòng; kéo riêng vệ sinh đi chỗ khác thì nó quay về sát sau lịch cân.</li>
+    <li><b>Cân NL nhiều lần:</b> kéo lần sau vào <b>cùng phòng</b> với lần trước thì lần sau tự về <b>liền sau</b> lần trước (vệ
+        sinh lần trước thành VS-I); kéo sang phòng khác thì vệ sinh lần trước trả về VS-II. Kéo lần trước thì lần sau cùng phòng
+        chạy theo.</li>
+    <li><b>ĐGSC ở phòng Online:</b> kéo thả hoặc kéo dãn ĐGSC (kể cả các lô ĐGSC bị đẩy theo) thì <b>ĐGTC cùng lô dời theo cùng
+        giờ ngay trên Gantt</b>, vào khu liên kết với phòng, vệ sinh theo định mức của khu ĐGTC. Phần ĐGTC đi theo tính vào số
+        <b>thay đổi chưa lưu</b>; Hủy thay đổi hoặc <span class="ug-key">Ctrl</span> + <span class="ug-key">Z</span> trả cả ĐGTC về.
+        Bấm 💾 thì phần mềm đặt lại ĐGTC theo ĐGSC. Kéo riêng ĐGTC thì ĐGSC không đổi (phòng Offline: ĐGTC không đi theo ĐGSC).</li>
     <li><b>Lô phía sau bị đè:</b> khi tắt <span class="ug-emoji">🔀</span>, các lô phía sau trong cùng phòng bị chồng lấn
         được đẩy trễ ra vừa đủ, gặp khoảng trống thì dừng. Bật <span class="ug-emoji">🔀</span> trước khi kéo thì các lô
         phía sau và các công đoạn sau của lô dời theo cả chuỗi; lô thuộc chiến dịch có thể dời cả chiến dịch.</li>
@@ -47,6 +54,8 @@
     <li><b>Di chuyển cả chiến dịch</b>: các lô cùng chiến dịch dời theo.</li>
     <li><b>Di chuyển các lô được chọn</b>: chỉ dời các lô đang chọn; các lô này phải <b>cùng một chiến dịch</b>.</li>
 </ul>
+<p>Sửa ĐGSC ở phòng Online thì ĐGTC của lô cũng dời theo cùng giờ; khu ĐGTC bận hoặc chưa liên kết thì hiện hộp cảnh báo
+    <b>ĐGTC Online</b>.</p>
 <p>
     Lịch cân ghép chung (nhiều lô cùng giờ bắt đầu, cùng phòng cân, hiện thành một khối) luôn dời <b>nguyên khối</b> ở cả
     hai chế độ, kể cả lô trong khối thuộc chiến dịch khác. Với <b>Di chuyển cả chiến dịch</b>, các khối cân được xếp nối
@@ -59,7 +68,17 @@
     <table class="table table-bordered ug-table">
         <thead><tr><th style="width: 220px">Thao tác</th><th>Tác dụng</th></tr></thead>
         <tbody>
-            <tr><td><span class="ug-key">Ctrl</span> + bấm đúp</td><td>Tô nổi cả chuỗi công đoạn của lô (hoặc của các lô đang chọn); làm lại để tắt.</td></tr>
+            <tr><td><span class="ug-key">Ctrl</span> + bấm đúp</td><td>Tập trung lô: tô nổi cả chuỗi công đoạn của lô (hoặc của các lô đang chọn), làm lại để tắt.
+                Các công đoạn được nối bằng <b>đường mũi tên</b> từ cuối công đoạn trước tới đầu công đoạn sau, suốt chuỗi Cân → ĐGSC →
+                ĐGTC; nhãn ghi thời gian BTP nằm chờ (<i>chờ 5h</i>, <i>chờ 2,5 ngày</i>; xanh &lt; 24 giờ, vàng 24 – 72 giờ, đỏ &gt; 72 giờ;
+                đỏ nét đứt <i>chồng Xh</i> khi công đoạn sau bắt đầu trước khi công đoạn trước xong).
+                <ul class="mb-0">
+                    <li><b>ĐGSC ở phòng Online → ĐGTC</b>: đường nối từ <b>đầu</b> khối ĐGSC (móc bên trái) vào đầu khối ĐGTC, nhãn
+                        <i>Online</i>; ĐGTC bắt đầu trước ĐGSC thì nhãn đỏ <i>Online: ĐGTC BĐ sớm Xh</i>. Phòng Offline nối từ cuối
+                        ĐGSC, nhãn <i>chờ …</i> như công đoạn khác.</li>
+                    <li>Công đoạn liền trước <b>chưa có lịch</b> (khối xanh đậm thiếu lịch): đường nối nhảy từ công đoạn gần nhất đã có
+                        lịch, nhãn ghi thêm tên công đoạn thiếu bằng chữ xanh đậm, vd <i>thiếu THT, ĐH · chờ 8,5 ngày</i>.</li>
+                </ul></td></tr>
             <tr><td><span class="ug-key">Alt</span> + bấm</td><td>Kéo lịch vệ sinh của các lô đang chọn về sát ngay sau lô.</td></tr>
             <tr><td><span class="ug-key">Shift</span> + bấm</td><td>Sao chép thông tin các lô đang chọn (tên, phòng, giờ bắt đầu, kết thúc, công đoạn) để dán sang Excel.</td></tr>
             <tr><td>Chuột phải › <b>Tự động điều chỉnh lỗi đen</b></td><td>Giữ nguyên lô vừa bấm, dời các công đoạn trước / sau của chính lô đó tới chỗ trống gần nhất để hết lỗi sai thứ tự công đoạn (màu đen). Kết quả là bản nháp, kiểm tra rồi bấm 💾.</td></tr>
@@ -82,7 +101,8 @@
     <div>
         <b>Khóa TTSX:</b> khi bạn sửa lịch thủ công mà chưa bật khoá, phần mềm tự khoá Nhận / Trả phòng của phân xưởng
         (hiện áp dụng cho PXV1) để trang Thực Thi Sản Xuất không đổi lịch cùng lúc với bạn. Khoá tự mở sau 10 phút không
-        thao tác; sắp lịch xong nhớ bấm <b>Đang khóa TTSX</b> ở thanh trên cùng của Gantt (cạnh ô lọc phòng), hoặc
+        thao tác. Phần mềm tự khoá <b>không hiện hộp thông báo</b>: bạn chỉ thấy nút ở thanh trên cùng chuyển sang đỏ
+        <b>Đang khóa TTSX</b>. Sắp lịch xong nhớ bấm nút <b>Đang khóa TTSX</b> (cạnh ô lọc phòng), hoặc
         <span class="ug-key">Ctrl</span> + <span class="ug-key">L</span>, để mở khoá. Nhóm quyền
         <b>Weighing Scheduler</b> chỉ khoá <b>các phòng cân</b> của phân xưởng (nút hiện <b>Khóa TTSX cân</b>).
     </div>

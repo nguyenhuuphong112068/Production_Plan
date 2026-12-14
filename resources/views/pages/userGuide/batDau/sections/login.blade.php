@@ -5,7 +5,8 @@
 
 <h3>Các bước đăng nhập</h3>
 <ol class="ug-steps">
-    <li>Nhập <b>Tên đăng nhập</b> (thường là mã số nhân viên) và <b>Mật khẩu</b>.</li>
+    <li>Nhập <b>Tên đăng nhập</b> (thường là mã số nhân viên) và <b>Mật khẩu</b>. Khoảng trắng thừa ở đầu / cuối tên đăng nhập
+        (bàn phím máy tính bảng hay tự chèn) được tự bỏ; ô nhập không tự viết hoa chữ đầu.</li>
     <li>Bấm đăng nhập. Phần mềm chọn sẵn phân xưởng theo phòng ban của tài khoản (xem <a href="#phan-xuong">Chọn phân xưởng</a>).</li>
     <li>Lần đăng nhập đầu tiên hoặc khi mật khẩu đã hết hạn, trang chuyển sang khung <b>Thiết lập mật khẩu mới</b>:
         đổi mật khẩu rồi đăng nhập lại (xem <a href="#mat-khau">Mật khẩu</a>).</li>

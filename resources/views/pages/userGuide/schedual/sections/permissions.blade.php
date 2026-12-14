@@ -12,9 +12,15 @@
         </thead>
         <tbody>
             <tr>
-                <td>Nhóm quyền chính <b>Admin</b> hoặc <b>Schedualer</b></td>
+                <td>Nhóm quyền chính <b>Admin</b></td>
+                <td>Sửa lịch, sắp lịch tự động và <a href="#sap-lich-can">gợi ý lịch cân</a> ở <b>mọi phân xưởng</b> (như BOD): đổi
+                    phân xưởng bằng menu chọn phân xưởng (PXV1, PXV2...) rồi thao tác bình thường. Admin cũng thấy lịch Bảo Trì
+                    <b>chưa Submit</b> của phân xưởng đang xem.</td>
+            </tr>
+            <tr>
+                <td>Nhóm quyền chính <b>Schedualer</b></td>
                 <td>Sửa lịch, sắp lịch tự động và <a href="#sap-lich-can">gợi ý lịch cân</a>, <b>chỉ khi phân xưởng đang chọn trùng phòng ban của tài khoản</b>.
-                    Chuyển sang phân xưởng khác (menu chọn phân xưởng PXV1, PXV2...) thì chỉ xem.</td>
+                    Chuyển sang phân xưởng khác thì chỉ xem.</td>
             </tr>
             <tr>
                 <td>Nhóm quyền chính <b>Weighing Scheduler</b> (Người Lập Lịch Cân - sắp lịch trung tâm cân)</td>

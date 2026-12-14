@@ -15,7 +15,9 @@
     <li><b>Lọc theo Tổ</b>, <b>Lọc theo Phòng</b> ở đầu bảng; nút <i class="fas fa-sync-alt"></i> tải lại dữ liệu.</li>
     <li>Mỗi nhân viên có các tổ công tác (luôn phải còn <b>ít nhất 1 tổ hoạt động</b>) và danh sách <b>phòng được phép công tác</b>
         của từng tổ. <b>Thêm phòng</b> để gán thêm (mỗi phòng chỉ gán một lần cho một người), biểu tượng thùng rác để xoá,
-        kéo thả để sắp <b>độ ưu tiên</b> phòng.</li>
+        kéo thả để sắp <b>độ ưu tiên</b> phòng. Nút <b>Thêm phòng</b> và hộp <b>Đổi phòng</b> chỉ liệt kê <b>phòng của tổ dòng đó</b>:
+        tổ ĐGSC chỉ thấy phòng ĐGSC, tổ ĐGTC chỉ thấy khu ĐGTC (vd SP1-KV…), không chọn được phòng ép vỉ. Phòng đang gán mà không
+        thuộc tổ vẫn hiện kèm chữ <i>(không thuộc tổ)</i> để không mất dữ liệu.</li>
     <li><b>Bậc Kỹ Năng</b> 1-4 cho từng phòng; cột giờ cho biết <b>Giờ Năm Nay</b> và <b>Tổng Giờ</b> đã làm tại phòng.</li>
     <li>Tick <b>Đang nghỉ thai sản</b> / <b>Đang nghỉ phép dài hạn</b> để loại nhân viên khỏi phân công.</li>
     <li><b>Hiển thị Dashboard</b>: thống kê nhân sự <i>Theo Tổ/Vị Trí, Theo Phòng, Tổng Hợp Chi Tiết</i> theo Ngày / Tuần / Tháng.</li>

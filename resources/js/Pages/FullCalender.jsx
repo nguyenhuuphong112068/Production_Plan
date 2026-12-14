@@ -339,21 +339,9 @@ const ScheduleTest = () => {
   const [runningEvents, setRunningEvents] = useState([]);
 
   // Server tự bật Khóa TTSX khi người sắp lịch quên khóa mà sửa lịch thủ công (middleware AutoLockExecution, PXV1):
-  // nhắc người dùng và báo nút "Khóa TTSX" trên Gantt (ExecLockButton) cập nhật (sự kiện execLockChanged).
+  // chỉ báo nút "Khóa TTSX" trên Gantt (ExecLockButton) chuyển sang "Đang khóa TTSX" (sự kiện execLockChanged), không hiện hộp thông báo.
   const remindExecAutoLock = useCallback((data) => {
     window.dispatchEvent(new CustomEvent('execLockChanged', { detail: data }));
-    const remind = () => Swal.fire({
-      icon: 'info',
-      title: 'Đã tự khóa Thực Thi Sản Xuất',
-      html: 'Bạn đang sắp lịch thủ công nhưng chưa bật <b>Khóa TTSX</b>. Phần mềm đã tự khóa '
-        + '<b>Nhận / Trả phòng</b> ' + (data.scope === 'weigh' ? 'các <b>phòng cân</b>' : 'của phân xưởng')
-        + ' để tịnh tuyến lịch không xung đột với lịch bạn đang sắp.'
-        + `<br><small>Khóa tự mở khi bạn không sắp lịch thêm 10 phút (hiện tại: ${data.expires_at}). Sắp lịch xong nhớ bấm <b>"Đang khóa TTSX"</b> phía trên Gantt (hoặc <b>Ctrl + L</b>) để mở khóa.</small>`,
-      confirmButtonText: 'Đã hiểu',
-    });
-    // Không đè lên thông báo đang mở của thao tác vừa làm
-    const wait = () => (Swal.isVisible() ? setTimeout(wait, 500) : remind());
-    wait();
   }, []);
 
   // Thao tác lưu thẳng (thêm lịch, gỡ lịch...): server khóa sau khi lưu, báo qua header X-Exec-Auto-Locked
@@ -400,6 +388,95 @@ const ScheduleTest = () => {
   const isOnlinePackEvents = (predEv, succEv) =>
     Number(succEv?.extendedProps?.stage_code) === 10 && Number(predEv?.extendedProps?.stage_code) === 7 &&
     onlineRoomSet.has(String(predEv?.getResources?.()[0]?.id ?? predEv?.extendedProps?.resourceId));
+  // Kéo thả / kéo dãn ĐGSC (7) ở phòng Online - kể cả lô bị dời theo (giãn lan truyền, Cascade) → ĐGTC (10) cùng lô
+  // dời CÙNG GIỜ ngay trên Gantt (user 12/12/2026). Khớp SchedualController::syncOnlineSecondary: ĐGTC có code =
+  // nextcessor_code của ĐGSC và cùng plan_master (lô con chia thị trường dùng chung mã); khu = khu liên kết với phòng
+  // ĐGSC (khu đang ở, rồi khu có định mức; lấy khu còn trống, hết thì khu đầu); vệ sinh theo định mức khu (VS-II → C2,
+  // khác → C1; không có định mức thì dài như vệ sinh ĐGSC). Thay đổi trả về mang cờ follow_primary: chỉ để xem / hoàn
+  // tác trên Gantt, KHÔNG gửi lên server - lúc lưu, server tự đặt lại ĐGTC theo ĐGSC (handleSaveChanges lọc bỏ).
+  const followOnlineSecondary = (api, updates) => {
+    if (!api || !updates?.length || onlineRoomSet.size === 0) return [];
+    const byId = new Map(updates.map(u => [String(u.id), u]));
+    const all = api.getEvents();
+    const baseOf = (id) => String(id).replace(/-(main|cleaning)$/, '');
+    const roomOf = (ev) => String(byId.get(String(ev.id))?.resourceId ?? ev.getResources?.()[0]?.id ?? '');
+
+    // Cặp ĐGSC Online (giờ mới) → ĐGTC, theo giờ bắt đầu mới (lô đầu chiến dịch chọn khu trước)
+    const pairs = [];
+    const seen = new Set();
+    updates
+      .filter(u => String(u.id).endsWith('-main'))
+      .map(u => ({ u, ev: api.getEventById(u.id) }))
+      .filter(({ ev }) => ev && Number(ev.extendedProps?.stage_code) === 7 && Number(ev.extendedProps?.finished) !== 1
+        && ev.extendedProps?.nextcessor_code && onlineRoomSet.has(roomOf(ev)))
+      .sort((a, b) => new Date(a.u.start) - new Date(b.u.start))
+      .forEach(({ u, ev }) => {
+        const p = ev.extendedProps;
+        const sec = all.find(e => String(e.id).endsWith('-main') && Number(e.extendedProps?.stage_code) === 10
+          && String(e.extendedProps?.code) === String(p.nextcessor_code)
+          && String(e.extendedProps?.plan_master_id) === String(p.plan_master_id)
+          && Number(e.extendedProps?.finished) !== 1 && !e.extendedProps?.is_running);
+        if (!sec || seen.has(String(sec.id))) return;
+        seen.add(String(sec.id));
+        pairs.push({ u, ev, sec });
+      });
+    if (!pairs.length) return [];
+
+    // ĐGTC trong lượt này: giờ trên lịch là giờ cũ, không tính khu bận (đã đặt thì xét theo `placed`)
+    const pairBases = new Set(pairs.map(x => baseOf(x.sec.id)));
+    const placed = [];
+    const out = [];
+    pairs.forEach(({ u, ev, sec }) => {
+      const sp = sec.extendedProps;
+      const priRoom = roomOf(ev);
+      const curRoom = String(sec.getResources()[0]?.id ?? '');
+      const start = new Date(u.start);
+      const end = new Date(u.end);
+
+      const priCleanId = `${baseOf(ev.id)}-cleaning`;
+      const priCleanU = byId.get(priCleanId);
+      const priCleanEv = api.getEventById(priCleanId);
+      const priCleanMs = priCleanU ? Math.max(0, new Date(priCleanU.end) - new Date(priCleanU.start))
+        : (priCleanEv?.start && priCleanEv?.end ? priCleanEv.end - priCleanEv.start : 0);
+      const base = String(sp.process_code ?? '').split('_').slice(0, 2).join('_');
+      const quotaOf = (roomId) => (base ? quota.find(q => Number(q.stage_code) === 10
+        && quotaCodesFor(`${base}_${roomId}`, 10).includes(q.process_code)) : null);
+      const cleanType = ev.extendedProps?.title_clearning || 'VS-II';
+      const cleanMs = (roomId) => {
+        const q = quotaOf(roomId);
+        return q ? timeToMilliseconds(cleanType === 'VS-II' ? q.C2_time : q.C1_time) : priCleanMs;
+      };
+
+      let linked = [...new Set(roomLinks.filter(l => String(l.source_room_id) === priRoom)
+        .map(l => String(l.target_room_id)))].filter(id => api.getResourceById(id));
+      if (!linked.length) linked = curRoom ? [curRoom] : [];
+      if (!linked.length) return;
+      linked.sort((a, b) => ((a !== curRoom) - (b !== curRoom)) || (!quotaOf(a) - !quotaOf(b)));
+
+      const busy = (roomId, a, b) => placed.some(x => x.room === roomId && x.a < b && x.b > a)
+        || all.some(e => Number(e.extendedProps?.stage_code) === 10 && !pairBases.has(baseOf(e.id))
+          && e.display !== 'background' && !e.extendedProps?.is_personnel && !String(e.id).endsWith('-theory')
+          && String(e.getResources()[0]?.id) === roomId && e.start && e.start < b && (e.end || e.start) > a);
+      const roomId = linked.find(r => !busy(r, start, new Date(end.getTime() + cleanMs(r)))) ?? linked[0];
+      const cleanEnd = new Date(end.getTime() + cleanMs(roomId));
+      placed.push({ room: roomId, a: start, b: cleanEnd });
+
+      out.push({ id: sec.id, start: start.toISOString(), end: end.toISOString(), resourceId: roomId, title: sec.title, submit: sp.submit, follow_primary: true });
+      const secClean = api.getEventById(`${baseOf(sec.id)}-cleaning`);
+      if (secClean) {
+        out.push({ id: secClean.id, start: end.toISOString(), end: cleanEnd.toISOString(), resourceId: roomId, title: secClean.title, submit: secClean.extendedProps?.submit, follow_primary: true });
+      }
+    });
+    return out;
+  };
+  // Gộp ĐGTC đi theo vào danh sách thay đổi và đặt ngay lên lịch (placeWeighCleaning chỉ đặt giờ + phòng, dùng chung được)
+  const withSecondaryFollow = (api, updates) => {
+    const follow = followOnlineSecondary(api, updates);
+    if (!follow.length) return updates;
+    placeWeighCleaning(api, follow);
+    const ids = new Set(follow.map(f => String(f.id)));
+    return [...updates.filter(u => !ids.has(String(u.id))), ...follow];
+  };
   const [blisterMolds, setBlisterMolds] = useState([]);
   const [finishedProductMolds, setFinishedProductMolds] = useState([]);
   // Định mức khuôn ĐH (CĐ 5) theo BTP, server đã trải ra từng product_caterogy_id
@@ -4206,6 +4283,8 @@ const ScheduleTest = () => {
         const followIds = new Set(weighFollow.map(f => String(f.id)));
         batchUpdates = [...batchUpdates.filter(u => !followIds.has(String(u.id))), ...weighFollow];
       }
+      // ĐGSC Online (lô kéo + lô bị đẩy theo) → ĐGTC cùng lô dời cùng giờ
+      batchUpdates = withSecondaryFollow(calendarApi, batchUpdates);
 
       // 4. Áp dụng thay đổi nếu không có lỗi
       calendarApi.batchRendering(() => {
@@ -4367,7 +4446,8 @@ const ScheduleTest = () => {
           });
           setTimeout(() => {
             const cascadeUpdates = runCascadeLogic(changedEvRef, oldEvRef);
-            updates = [...updates, ...cascadeUpdates];
+            // ĐGSC Online (lô vừa sửa + lô bị đẩy theo) → ĐGTC cùng lô dời cùng giờ
+            updates = withSecondaryFollow(weighApi, [...updates, ...cascadeUpdates]);
             setPendingChanges(prev => {
               const ids = new Set(updates.map(u => u.id));
               return [...prev.filter(e => !ids.has(e.id)), ...updates];
@@ -4376,6 +4456,7 @@ const ScheduleTest = () => {
             Swal.close();
           }, 50);
         } else {
+          updates = withSecondaryFollow(weighApi, updates);
           setPendingChanges(prev => {
             const ids = new Set(updates.map(u => u.id));
             return [...prev.filter(e => !ids.has(e.id)), ...updates];
@@ -4579,7 +4660,8 @@ const ScheduleTest = () => {
 
     // ── Chia pendingChanges thành các batch nhỏ ──────────────────────────────
     const BATCH_SIZE = 50;
-    const allChanges = realChanges.map(change => ({
+    // ĐGTC đi theo ĐGSC Online (follow_primary) chỉ để xem trên Gantt: server đặt lại theo ĐGSC khi lưu (syncOnlineSecondary)
+    const allChanges = realChanges.filter(change => !change.follow_primary).map(change => ({
       id: change.id,
       start: dayjs(change.start).format('YYYY-MM-DD HH:mm:ss'),
       end: dayjs(change.end).format('YYYY-MM-DD HH:mm:ss'),

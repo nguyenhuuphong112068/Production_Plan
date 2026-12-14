@@ -6,6 +6,7 @@
 <ul>
     <li>Chọn trục dòng: theo <b>Phòng</b> hoặc theo <b>Nhân sự</b>; chỉnh bề rộng ô mỗi ngày.</li>
     <li>Ngày nhân viên đã được phân công ở tổ khác được đánh dấu.</li>
+    <li>Tổ ĐGSC và tổ ĐGTC xem phòng riêng (phòng ĐGSC / khu ĐGTC), như trang theo ngày.</li>
     <li>Badge đủ 8h / nghỉ phép / chưa phân công tính cùng quy tắc với DashBoard Nhân Sự.</li>
     <li><b>Xuất Excel</b>.</li>
 </ul>

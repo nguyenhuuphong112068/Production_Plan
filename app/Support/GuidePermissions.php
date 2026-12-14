@@ -134,7 +134,7 @@ class GuidePermissions
         'schedual' => [
             ['Lịch Sản Xuất Chart', 'Xem biểu đồ', ['rule' => self::ALL]],
             ['Lịch Sản Xuất Chart', 'Tải danh sách KHSX (lô chờ sắp lịch)', ['perm' => 'loading_plan_waiting']],
-            ['Lịch Sản Xuất Chart', 'Sửa lịch, sắp lịch tự động, gợi ý lịch cân, Submit, Khóa TTSX', ['rule' => 'Nhóm quyền chính Admin hoặc Schedualer, và phân xưởng đang chọn trùng phòng ban của tài khoản. Phòng ban BOD sửa được mọi phân xưởng.', 'roles' => ['Admin', 'Schedualer']]],
+            ['Lịch Sản Xuất Chart', 'Sửa lịch, sắp lịch tự động, gợi ý lịch cân, Submit, Khóa TTSX', ['rule' => 'Nhóm quyền chính Schedualer và phân xưởng đang chọn trùng phòng ban của tài khoản. Nhóm quyền chính Admin và phòng ban BOD sửa được mọi phân xưởng.', 'roles' => ['Admin', 'Schedualer']]],
             ['Lịch Sản Xuất Chart', 'Chỉ sắp lịch, gợi ý lịch cân và Submit công đoạn cân, Sự Kiện Khác ở phòng cân; Khóa TTSX chỉ các phòng cân', ['rule' => 'Nhóm quyền chính Weighing Scheduler, phân xưởng đang chọn trùng phòng ban của tài khoản. Chỉ xoá Sự Kiện Khác chưa xếp lịch do chính mình tạo. Không sửa / Submit lịch các công đoạn khác, không sắp lịch tự động. Khóa TTSX (bấm nút hoặc tự khóa khi sửa lịch) chỉ chặn Nhận / Trả phòng các phòng cân (stage 1, 2).', 'roles' => ['Weighing Scheduler']]],
             ['Lịch Sản Xuất Chart', 'Nhãn Sự Kiện Đen, Lịch chưa submit, Tồn BTP, Lịch trùng khuôn, Chỗ trùng giờ', ['rule' => 'Nhóm quyền chính Admin hoặc Schedualer (nút Tồn BTP cần thêm quyền ở dòng dưới).', 'roles' => ['Admin', 'Schedualer']]],
             ['Lịch Sản Xuất Chart', 'Nút Tồn BTP (dòng tồn BTP chờ vào phòng)', ['perm' => 'schedual_wip_rows']],
@@ -145,6 +145,7 @@ class GuidePermissions
             ['Thực Thi Sản Xuất', 'Nhận phòng', ['perm' => 'execution_receive']],
             ['Thực Thi Sản Xuất', 'Nhận phòng vệ sinh sau bảo trì', ['perm' => 'execution_receive_cleaning']],
             ['Thực Thi Sản Xuất', 'Trả phòng', ['perm' => 'execution_release']],
+            ['Thực Thi Sản Xuất', 'Công tắc "ĐGTC theo ĐGSC Online" (khu ĐGTC Nhận / Trả phòng theo ĐGSC)', ['rule' => 'Nhóm quyền chính Admin (người khác không thấy công tắc).', 'roles' => ['Admin']]],
             ['Thực Thi Sản Xuất, Ghi Nhận Sản Xuất', 'Đổi sản phẩm (phòng đang bận)', ['rule' => 'Có nhóm quyền Leader, Schedualer hoặc Admin (Leader trở lên).', 'roles' => ['Leader', 'Schedualer', 'Admin']]],
             ['Ghi Nhận Sản Xuất', 'Vào trang', ['perm' => 'layout_production_record']],
             ['Ghi Nhận Sản Xuất', 'Chỉ vào được trang này', ['rule' => 'Tài khoản có nhóm quyền chính Executor: mọi màn hình khác tự chuyển về Ghi Nhận Sản Xuất.', 'roles' => ['Executor']]],

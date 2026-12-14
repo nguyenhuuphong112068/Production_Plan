@@ -22,7 +22,7 @@
         <tbody>
             <tr><td>Thấy menu</td><td style="font-weight: 400">Hiện nhóm menu hoặc mục menu trên thanh trái (ví dụ <i>Chức Năng Xem Báo Cáo Ngày</i>, <i>Chức Năng User</i>). Nhiều màn hình không có quyền này: mọi tài khoản đều thấy.</td></tr>
             <tr><td>Thao tác</td><td style="font-weight: 400">Hiện / bật nút Thêm, Cập nhật, Vô hiệu, Gửi, Duyệt, Nhận phòng... Thiếu quyền thì nút không hiện hoặc bị mờ.</td></tr>
-            <tr><td>Điều kiện cứng</td><td style="font-weight: 400">Theo tên nhóm quyền chính, phòng ban, phân xưởng (ví dụ sửa Lịch Sản Xuất Chart cần nhóm quyền chính Admin / Schedualer của đúng phân xưởng).</td></tr>
+            <tr><td>Điều kiện cứng</td><td style="font-weight: 400">Theo tên nhóm quyền chính, phòng ban, phân xưởng (ví dụ sửa Lịch Sản Xuất Chart cần nhóm quyền chính Schedualer của đúng phân xưởng, hoặc Admin).</td></tr>
         </tbody>
     </table>
 </div>

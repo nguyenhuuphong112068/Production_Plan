@@ -1,20 +1,31 @@
 <p>
     Danh sách KHSX là các lô <b>đã có trong kế hoạch nhưng chưa được xếp lịch</b>, chia theo từng công đoạn. Đây là nơi
-    chuẩn bị trước khi sắp lịch: sắp thứ tự lô, gom chiến dịch, chỉ định phòng, chọn khuôn... Những thông tin này dùng cho
+    chuẩn bị trước khi sắp lịch: sắp thứ tự lô, gom chiến dịch, chỉ định phòng... Những thông tin này dùng cho
     cả sắp lịch thủ công lẫn <a href="#hop-thoai-sap-lich">sắp lịch tự động</a>.
 </p>
 <p>
     Ở công đoạn <b>1. Cân</b>, BTP cân NL nhiều lần có một dòng cho mỗi lần cân, dưới tên sản phẩm ghi nhãn tên lần cân
     (ví dụ <span class="badge badge-info">Cân NL PC2</span>). Phòng được phép và nút <b>Thiếu Định Mức</b> theo định mức của
-    đúng lần cân đó. Tương tự ở <b>3. Pha Chế</b> / <b>4. Trộn Hoàn Tất</b> với BTP khai PC 2 lần / THT 2 lần
-    (ví dụ <span class="badge badge-info">PC2</span>, <span class="badge badge-info">THT2</span>).
+    đúng lần cân đó. Tương tự ở <b>3. Pha Chế</b> / <b>4. Trộn Hoàn Tất</b> với BTP khai PC / THT nhiều lần
+    (ví dụ <span class="badge badge-info">PC2</span>, <span class="badge badge-info">Cán ép</span>).
+</p>
+<p>
+    Ở công đoạn <b>10. Đóng Gói Thứ Cấp</b>, lô ĐGTC có nhãn hình thức theo phòng ĐGSC:
+    <span class="badge badge-success">Online</span> (chạy cùng giờ ĐGSC),
+    <span class="badge badge-secondary">Offline</span> (người lập lịch sắp riêng) hoặc
+    <span class="badge badge-warning">Online / Offline</span> (ĐGSC chưa xếp lịch, các phòng định mức có cả hai hình thức). ĐGSC đã
+    có phòng thì nhãn ghi thêm mã phòng (vd <i>Offline · S63</i>). Rê chuột lên nhãn để xem giải thích. Lô Online thường không cần
+    thả tay: thả / kéo ĐGSC thì ĐGTC tự đi theo (xem <a href="#sap-lich-thu-cong">Thả lô vào phòng</a>).
 </p>
 
 <h3>Mở danh sách và đổi kiểu hiển thị</h3>
 <ol class="ug-steps">
     <li>Trên Lịch Sản Xuất Chart, bấm nút <b>KHSX</b> ở thanh công cụ bên phải. Danh sách mở <b>toàn màn hình</b> để quản lý.</li>
     <li>Chọn công đoạn ở ô giữa thanh trên (<i>1. Cân, 2. NL Khác (PXTN: Xử Lý Bao Bì), 3. Pha Chế, 4. Trộn Hoàn Tất,
-        5. Định Hình, 6. Bao Phim, 7. ĐGSC-ĐGTC, 9. Sự Kiện Khác</i>). Ô <b>Tìm kiếm...</b> lọc theo tên, số lô, thị trường, mã, ghi chú, phòng...</li>
+        5. Định Hình, 6. Bao Phim, 7. Đóng Gói Sơ Cấp, 10. Đóng Gói Thứ Cấp, 9. Sự Kiện Khác</i>; lô ĐGTC chờ sắp có cùng cột / nút
+        như ĐGSC). Ô <b>Tìm kiếm...</b> lọc theo tên, số lô, thị trường, mã, ghi chú, phòng...; ở <b>5. Định Hình</b> và <b>7. Đóng
+        Gói Sơ Cấp</b> ô đổi thành <b>Tìm kiếm (cả mã khuôn)...</b>, lọc được cả theo mã khuôn đã khai trong định mức của lô (khuôn
+        của TP ở ĐGSC, của BTP ở Định Hình).</li>
     <li>Bấm <b>biểu tượng Stella</b> ở góc phải để đổi: toàn màn hình → <b>thu hẹp</b> (dùng khi
         <a href="#sap-lich-thu-cong">thả lô vào phòng</a>) → đóng.</li>
 </ol>
@@ -34,7 +45,7 @@
             <tr><td>Nguồn nguyên liệu</td><td>Nguồn NL của lô.</td></tr>
             <tr><td>Mã Chiến Dịch</td><td>Các lô cùng mã (cùng màu) chạy liền nhau trong một phòng (xem <a href="#chien-dich">Chiến dịch</a>).</td></tr>
             <tr><td>🚿</td><td>Lô thẩm định vệ sinh (bật / tắt bằng nút 🚿 ở thanh trên).</td></tr>
-            <tr><td>Khuôn</td><td>Chỉ ở Định Hình và Đóng Gói: chọn khuôn cho lô; để <i>Tự động / Chưa gán</i> thì phần mềm tự chọn khuôn khi xếp lịch.</td></tr>
+            <tr><td>Khuôn</td><td>Chỉ ở Định Hình và Đóng Gói Sơ Cấp: liệt kê các mã khuôn <b>đã định mức</b> cho lô (khuôn đang gán tô xanh đậm), <i>Không có</i> nếu chưa định mức. Không chọn khuôn ở đây: phần mềm tự chọn khuôn khi xếp lịch.</td></tr>
         </tbody>
     </table>
 </div>
@@ -74,7 +85,7 @@
 
 <div class="ug-callout is-warn">
     <i class="fas fa-exclamation-triangle"></i>
-    <div>Các thao tác trên danh sách KHSX (thứ tự, chiến dịch, chỉ định phòng, khuôn, đánh dấu) <b>lưu ngay</b> vào phần mềm,
+    <div>Các thao tác trên danh sách KHSX (thứ tự, chiến dịch, chỉ định phòng, đánh dấu) <b>lưu ngay</b> vào phần mềm,
         không qua nút 💾 và không hoàn tác bằng <b>Nháp</b>.</div>
 </div>
 

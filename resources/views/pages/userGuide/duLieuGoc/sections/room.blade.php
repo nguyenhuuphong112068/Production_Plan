@@ -58,8 +58,11 @@
         nhiều phòng. Bỏ tick hết là xoá liên kết của phòng.</li>
     <li>Chọn <b>Hình thức chuyển sang ĐGTC</b>:
         <ul>
-            <li><b>Online</b> (mặc định): ĐGSC và ĐGTC chạy song song, ĐGTC bắt đầu cùng lúc ĐGSC.</li>
-            <li><b>Offline</b>: ĐGSC chạy xong mới chuyển ra khu ĐGTC đóng, ĐGTC bắt đầu sau khi ĐGSC kết thúc.</li>
+            <li><b>Online</b> (mặc định): ĐGSC và ĐGTC chạy song song. Trên Lịch Sản Xuất, thả / kéo / sửa lịch ĐGSC ở phòng này
+                thì ĐGTC của lô tự xếp <b>cùng giờ</b> (bắt đầu và kết thúc) vào khu liên kết (khu lô đang ở, rồi khu còn trống);
+                khu bận hoặc phòng chưa liên kết khu nào thì hiện hộp cảnh báo <b>ĐGTC Online</b>. Kéo riêng ĐGTC không đổi ĐGSC.</li>
+            <li><b>Offline</b>: ĐGSC chạy xong mới chuyển ra khu ĐGTC đóng, ĐGTC bắt đầu sau khi ĐGSC kết thúc. ĐGTC <b>không đi theo</b>
+                ĐGSC, người lập lịch thả riêng; <b>Sắp lịch tự động không xếp ĐGTC Offline</b>.</li>
         </ul>
         Cột <b>Chuyển sang ĐGTC</b> hiện nhãn <span class="badge badge-warning">Online</span> / <span class="badge badge-secondary">Offline</span> trước mã các khu.</li>
     <li>Bấm <b>Lưu</b>.</li>

@@ -16,7 +16,9 @@
 
 <h3>Thêm lô (nút Thêm trong kế hoạch)</h3>
 <ol class="ug-steps">
-    <li>Chọn sản phẩm (danh mục thành phẩm): Mã BTP, Mã TP, Qui Cách - Thị Trường, Tên Sản Phẩm, Cỡ Lô tự điền.</li>
+    <li>Chọn sản phẩm (danh mục thành phẩm): Mã BTP, Mã TP, Qui Cách - Thị Trường, Tên Sản Phẩm, Cỡ Lô tự điền. Sản phẩm có
+        danh mục BTP còn <span class="badge badge-warning">Chờ chấp nhận BTP</span> thì chưa chọn được (xem Danh Mục › Bán
+        Thành Phẩm › Chấp nhận danh mục).</li>
     <li>Nhập các ô dưới đây rồi <b>Lưu</b>. Phần mềm hiện công thức nguyên liệu / bao bì của sản phẩm để chọn.</li>
 </ol>
 @include('pages.userGuide.shared.shot', ['src' => 'img/userGuide/keHoach/ke-hoach-san-xuat-form.png', 'caption' => 'Hộp thoại thêm mới - Kế Hoạch Sản Xuất (Tháng)'])
