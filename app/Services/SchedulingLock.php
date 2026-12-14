@@ -160,10 +160,28 @@ class SchedulingLock
         return $deparmentCode . ':W';
     }
 
-    /** Khóa thủ công mà người đăng nhập bật / tắt: Weighing Scheduler → chỉ phòng cân, còn lại → cả phân xưởng */
+    /**
+     * Khóa thủ công của người sắp lịch ĐGTC Offline (Offline SP Scheduler, 14/12/2026): chỉ chặn các khu ĐGTC
+     * (room.stage_code 10), dòng riêng "<phân xưởng>:SP".
+     */
+    const SP_ROOM_STAGES = [10];
+
+    public static function spKey(string $deparmentCode): string
+    {
+        return $deparmentCode . ':SP';
+    }
+
+    /**
+     * Khóa thủ công mà người đăng nhập bật / tắt: Weighing Scheduler → chỉ phòng cân, Offline SP Scheduler → chỉ khu
+     * ĐGTC, còn lại → cả phân xưởng
+     */
     public static function manualKeyForUser(string $deparmentCode): string
     {
-        return \App\Support\WeighingScheduler::active() ? self::weighKey($deparmentCode) : $deparmentCode;
+        return match (\App\Support\ScopedScheduler::kind()) {
+            'weigh' => self::weighKey($deparmentCode),
+            'sp' => self::spKey($deparmentCode),
+            default => $deparmentCode,
+        };
     }
 
     /**
@@ -185,6 +203,12 @@ class SchedulingLock
             return '🔒 Người sắp lịch cân' . ($lock->manual_by ? ' ' . $lock->manual_by : '')
                 . ' đang sắp lịch cân thủ công (khóa từ ' . Carbon::parse($lock->manual_at)->format('H:i d/m')
                 . '), tạm dừng Nhận / Trả phòng các phòng cân để tránh xung đột dời lịch. Vui lòng thử lại sau.';
+        }
+        if ($deparmentCode && in_array((int) $roomStageCode, self::SP_ROOM_STAGES, true)
+            && ($lock = self::manual(self::spKey($deparmentCode)))) {
+            return '🔒 Người sắp lịch ĐGTC Offline' . ($lock->manual_by ? ' ' . $lock->manual_by : '')
+                . ' đang sắp lịch thủ công (khóa từ ' . Carbon::parse($lock->manual_at)->format('H:i d/m')
+                . '), tạm dừng Nhận / Trả phòng các khu ĐGTC để tránh xung đột dời lịch. Vui lòng thử lại sau.';
         }
 
         return null;

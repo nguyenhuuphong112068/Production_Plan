@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pages\Report;
 
 use App\Http\Controllers\Controller;
 use App\Services\DailyReportExcelService;
+use App\Support\Stage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
@@ -22,17 +23,23 @@ class DailyReportController extends Controller
         4 => 'Trộn Hoàn Tất',
         5 => 'Định Hình',
         6 => 'Bao Phim',
-        7 => 'ĐGSC - ĐGTC',
+        7 => 'ĐGSC',
+        10 => 'ĐGTC',
     ];
 
+    // Tổ theo room.group_code: 7 = ĐGSC, 8 = ĐGTC (khu ĐGTC; phòng BT tổ 8 không vào card Phân Bố Tồn Kho)
     const GROUP_NAME = [
         1 => 'Cân Nguyên Liệu',
         3 => 'Pha Chế',
         4 => 'Sủi',
         5 => 'Định Hình',
         6 => 'Bao Phim',
-        7 => 'ĐGSC - ĐGTC',
+        7 => 'ĐGSC',
+        8 => 'ĐGTC',
     ];
+
+    // Công đoạn tính sản lượng lý thuyết: 1 → 7 và ĐGTC (10); bỏ Bảo Trì (8), Sự Kiện Khác (9)
+    const REPORT_STAGES = [1, 2, 3, 4, 5, 6, Stage::PRIMARY_PACKAGING, Stage::SECONDARY_PACKAGING];
 
     public function index(Request $request)
     {
@@ -170,7 +177,7 @@ class DailyReportController extends Controller
             ->leftJoin('product_name', 'ic.product_name_id', 'product_name.id')
             ->leftJoin('dosage as d', 'ic.dosage_id', '=', 'd.id')
             ->whereNotNull('sp.start')
-            ->where('sp.stage_code', '<=', 7)
+            ->whereIn('sp.stage_code', self::REPORT_STAGES)
             ->where('sp.active', 1)
             ->where('sp.deparment_code', $production_code)
             // Hỗ trợ overlap
@@ -188,7 +195,7 @@ class DailyReportController extends Controller
                 // Tính overlap ratio
                 DB::raw("
                     ROUND(
-                        (sp.Theoretical_yields * (CASE WHEN sp.stage_code = 7 THEN plan_master.percent_parkaging ELSE 1 END)) *
+                        (sp.Theoretical_yields * (CASE WHEN sp.stage_code IN (7, 10) THEN plan_master.percent_parkaging ELSE 1 END)) *
                         TIME_TO_SEC(TIMEDIFF(LEAST(sp.end, '$endDateStr'), GREATEST(sp.start, '$startDateStr'))) /
                         NULLIF(TIME_TO_SEC(TIMEDIFF(sp.end, sp.start)), 0)
                     , 2) AS theory_yields
@@ -509,12 +516,12 @@ class DailyReportController extends Controller
             ->whereNotNull('sp.start')
             ->whereNotNull('sp.resourceId')
             ->where('sp.active', 1)
-            ->where('sp.stage_code', '<=', 7)
+            ->whereIn('sp.stage_code', self::REPORT_STAGES)
             ->whereRaw('(sp.start >= ? AND sp.end <= ?)', [$startDate, $endDate])
             ->where('sp.deparment_code', session('user')['production_code'])
             ->select(
                 "sp.$group_By",
-                DB::raw('SUM(sp.Theoretical_yields * (CASE WHEN sp.stage_code = 7 THEN plan_master.percent_parkaging ELSE 1 END)) as total_qty'),
+                DB::raw('SUM(sp.Theoretical_yields * (CASE WHEN sp.stage_code IN (7, 10) THEN plan_master.percent_parkaging ELSE 1 END)) as total_qty'),
                 DB::raw('
                     SUM(
                         CASE
@@ -544,7 +551,7 @@ class DailyReportController extends Controller
                             COALESCE(product_name.name, 'N/A'), ' - ', 
                             COALESCE(plan_master.actual_batch, plan_master.batch, 'N/A'), 
                             ' || ', 
-                            ROUND(sp.Theoretical_yields * (CASE WHEN sp.stage_code = 7 THEN plan_master.percent_parkaging ELSE 1 END), 2)
+                            ROUND(sp.Theoretical_yields * (CASE WHEN sp.stage_code IN (7, 10) THEN plan_master.percent_parkaging ELSE 1 END), 2)
                         ) 
                         SEPARATOR '<br>'
                     ) as detials
@@ -563,14 +570,14 @@ class DailyReportController extends Controller
             ->whereNotNull('sp.start')
             ->whereNotNull('sp.resourceId')
             ->where('sp.active', 1)
-            ->where('sp.stage_code', '<=', 7)
+            ->whereIn('sp.stage_code', self::REPORT_STAGES)
             ->whereRaw('(sp.start < ? AND sp.end > ?) AND NOT (sp.start >= ? AND sp.end <= ?)', [$endDate, $startDate, $startDate, $endDate])
             ->where('sp.deparment_code', session('user')['production_code'])
             ->select(
                 "sp.$group_By",
                 DB::raw('
                     SUM(
-                        (sp.Theoretical_yields * (CASE WHEN sp.stage_code = 7 THEN plan_master.percent_parkaging ELSE 1 END)) *
+                        (sp.Theoretical_yields * (CASE WHEN sp.stage_code IN (7, 10) THEN plan_master.percent_parkaging ELSE 1 END)) *
                         TIME_TO_SEC(TIMEDIFF(LEAST(sp.end, "' . $endDate . '"), GREATEST(sp.start, "' . $startDate . '"))) /
                         TIME_TO_SEC(TIMEDIFF(sp.end, sp.start))
                     ) as total_qty
@@ -607,7 +614,7 @@ class DailyReportController extends Controller
                             COALESCE(product_name.name, 'N/A'), ' - ', 
                             COALESCE(plan_master.actual_batch, plan_master.batch, 'N/A'), 
                             ' || ', 
-                            ROUND((sp.Theoretical_yields * (CASE WHEN sp.stage_code = 7 THEN plan_master.percent_parkaging ELSE 1 END)) *
+                            ROUND((sp.Theoretical_yields * (CASE WHEN sp.stage_code IN (7, 10) THEN plan_master.percent_parkaging ELSE 1 END)) *
                                 TIME_TO_SEC(TIMEDIFF(LEAST(sp.end, \"' . $endDate . '\"), GREATEST(sp.start, \"' . $startDate . '\"))) /
                                 TIME_TO_SEC(TIMEDIFF(sp.end, sp.start)), 2)
                         ) 
@@ -735,7 +742,7 @@ class DailyReportController extends Controller
             ->whereNotNull('sp.start')
             ->whereNotNull('sp.resourceId')
             ->where('sp.active', 1)
-            ->where('sp.stage_code', '<=', 7)
+            ->whereIn('sp.stage_code', self::REPORT_STAGES)
             ->whereRaw('(sp.start <= ? AND sp.end >= ?)', [$dayEnd, $dayStart])
             ->select(
                 "sp.$group_By",
@@ -744,7 +751,7 @@ class DailyReportController extends Controller
                 DB::raw('CASE WHEN r.stage_code = 2 THEN 1 ELSE r.stage_code END as stage_code'),
                 DB::raw('
                     SUM(
-                        (sp.Theoretical_yields * (CASE WHEN sp.stage_code = 7 THEN plan_master.percent_parkaging ELSE 1 END)) *
+                        (sp.Theoretical_yields * (CASE WHEN sp.stage_code IN (7, 10) THEN plan_master.percent_parkaging ELSE 1 END)) *
                         TIME_TO_SEC(TIMEDIFF(LEAST(sp.end, "' . $dayEnd . '"), GREATEST(sp.start, "' . $dayStart . '"))) /
                         TIME_TO_SEC(TIMEDIFF(sp.end, sp.start))
                     ) as total_qty
@@ -777,7 +784,7 @@ class DailyReportController extends Controller
                             COALESCE(product_name.name, 'N/A'), ' - ', 
                             COALESCE(plan_master.actual_batch, plan_master.batch, 'N/A'), 
                             ' || ', 
-                            ROUND((sp.Theoretical_yields * (CASE WHEN sp.stage_code = 7 THEN plan_master.percent_parkaging ELSE 1 END)) *
+                            ROUND((sp.Theoretical_yields * (CASE WHEN sp.stage_code IN (7, 10) THEN plan_master.percent_parkaging ELSE 1 END)) *
                                 TIME_TO_SEC(TIMEDIFF(LEAST(sp.end, \"' . $dayEnd . '\"), GREATEST(sp.start, \"' . $dayStart . '\"))) /
                                 TIME_TO_SEC(TIMEDIFF(sp.end, sp.start)), 2)
                         ) 

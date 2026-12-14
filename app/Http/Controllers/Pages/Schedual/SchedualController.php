@@ -13,6 +13,9 @@ use App\Support\Stage;
 use App\Support\StagePlanHistory;
 use App\Support\WeighSplit;
 use App\Support\WeighingScheduler;
+use App\Support\OfflineSpScheduler;
+use App\Support\ScopedScheduler;
+use App\Services\OfflineSecondaryService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -1408,6 +1411,24 @@ class SchedualController extends Controller
             }
             return $event;
         });
+
+        // ĐGTC Offline (14/12/2026): giờ ĐGSC xong, khu liên kết, bị tự đẩy lùi - Gantt chặn kéo sai / hiện ⚠ / lọc
+        $offlineInfo = app(OfflineSecondaryService::class)->eventInfo(
+            $event_plans->where('stage_code', Stage::SECONDARY_PACKAGING)->pluck('id')->map(fn($id) => (int) $id)->all()
+        );
+        if ($offlineInfo) {
+            $events = $events->map(function ($event) use ($offlineInfo) {
+                $planId = (int) (is_object($event) ? ($event->plan_id ?? 0) : ($event['plan_id'] ?? 0));
+                if (isset($offlineInfo[$planId])) {
+                    if (is_object($event)) {
+                        $event->offline_sp = $offlineInfo[$planId];
+                    } else {
+                        $event['offline_sp'] = $offlineInfo[$planId];
+                    }
+                }
+                return $event;
+            });
+        }
 
         return $this->groupMaintenanceEvents($events);
     }
@@ -2862,12 +2883,19 @@ class SchedualController extends Controller
 
         $multi_stage = $request->multiStage ?? false;
 
-        // Weighing Scheduler: chỉ xếp lô cân / Sự Kiện Khác vào phòng cân, không đổ tiếp sang công đoạn sau
-        if (WeighingScheduler::active()) {
+        // Weighing Scheduler / Offline SP Scheduler: chỉ xếp lịch trong phạm vi vào phòng của mình (phòng cân / khu ĐGTC),
+        // không đổ tiếp sang công đoạn sau
+        if (ScopedScheduler::active()) {
             $roomStage = DB::table('room')->where('id', $request->room_id)->value('stage_code');
-            if (! WeighingScheduler::isWeighingStage($roomStage)
-                || WeighingScheduler::blocks(collect($request->products)->pluck('id'), true)) {
-                return WeighingScheduler::deny();
+            if (! ScopedScheduler::isOwnRoomStage($roomStage)
+                || ScopedScheduler::blocks(collect($request->products)->pluck('id'), true)) {
+                return ScopedScheduler::deny();
+            }
+            // Offline SP Scheduler: ĐGTC chỉ thả vào khu liên kết với phòng ĐGSC (giờ thì store tự kéo về sau ĐGSC)
+            if (OfflineSpScheduler::active() && ($spError = app(OfflineSecondaryService::class)->validateMoves(
+                collect($request->products)->map(fn($p) => ['id' => (string) ($p['id'] ?? ''), 'resourceId' => $request->room_id])->all()
+            ))) {
+                return ScopedScheduler::deny($spError);
             }
             $multi_stage = false;
         }
@@ -3866,11 +3894,16 @@ class SchedualController extends Controller
                 $allManualIds = array_merge($allManualIds, $ids);
             }
 
-            // Weighing Scheduler: mọi lịch thay đổi phải là công đoạn cân / Sự Kiện Khác đang ở phòng cân, và đặt vào phòng cân
-            if (WeighingScheduler::active()
-                && (WeighingScheduler::hasForeignRoom(collect($changes)->pluck('resourceId')) || WeighingScheduler::blocks($allManualIds))) {
+            // Weighing Scheduler / Offline SP Scheduler: mọi lịch thay đổi phải trong phạm vi và đặt vào phòng của mình
+            if (ScopedScheduler::active()
+                && (ScopedScheduler::hasForeignRoom(collect($changes)->pluck('resourceId')) || ScopedScheduler::blocks($allManualIds))) {
                 DB::rollBack();
-                return WeighingScheduler::deny();
+                return ScopedScheduler::deny();
+            }
+            // Offline SP Scheduler: ĐGTC chỉ vào khu liên kết với phòng ĐGSC, không bắt đầu trước khi ĐGSC xong
+            if (OfflineSpScheduler::active() && ($spError = app(OfflineSecondaryService::class)->validateMoves($changes))) {
+                DB::rollBack();
+                return ScopedScheduler::deny($spError);
             }
 
             $sharedStart = null;
@@ -4292,8 +4325,11 @@ class SchedualController extends Controller
                 }
             }
 
+            // Người dùng tự dời ĐGTC Offline đã bị tự đẩy lùi → coi như đã xem lại (bỏ ⚠)
+            app(OfflineSecondaryService::class)->clearPushed($allManualIds);
+
             // Dời / sửa ĐGSC phòng Online → ĐGTC đi cùng giờ (gồm lô dời theo chiến dịch: $idsArray đã ghi vào $syncedPrimaryIds).
-            // Dời riêng ĐGTC thì không đụng.
+            // Dời riêng ĐGTC thì không đụng. ĐGSC Offline dời trễ → ĐGTC Offline tự đẩy lùi.
             $secondaryWarnings = $this->syncOnlineSecondary(
                 array_merge($allManualIds, $syncedPrimaryIds),
                 is_array($request->reason) ? ($request->reason['reason'] ?? null) : $request->reason
@@ -4410,9 +4446,9 @@ class SchedualController extends Controller
 
         $changes = $request->input('changes', []);
 
-        if (WeighingScheduler::active()
-            && (WeighingScheduler::hasForeignRoom(collect($changes)->pluck('resourceId')) || WeighingScheduler::blocks(collect($changes)->pluck('id')))) {
-            return WeighingScheduler::deny();
+        if (ScopedScheduler::active()
+            && (ScopedScheduler::hasForeignRoom(collect($changes)->pluck('resourceId')) || ScopedScheduler::blocks(collect($changes)->pluck('id')))) {
+            return ScopedScheduler::deny();
         }
 
         try {
@@ -4518,8 +4554,8 @@ class SchedualController extends Controller
         $items = collect($request->input('ids'));
         $targetIds = collect();
 
-        if (WeighingScheduler::blocks($items->pluck('id'))) {
-            return WeighingScheduler::deny();
+        if (ScopedScheduler::blocks($items->pluck('id'))) {
+            return ScopedScheduler::deny();
         }
 
         try {
@@ -4530,9 +4566,9 @@ class SchedualController extends Controller
                 // lấy id trước dấu -
                 $stageCode = $item['stage_code'];
 
-                // stage_code do client gửi: Weighing Scheduler luôn đi nhánh chỉ xóa đúng id (id đã kiểm tra ở trên),
+                // stage_code do client gửi: người sắp lịch giới hạn phạm vi luôn đi nhánh chỉ xóa đúng id (id đã kiểm tra ở trên),
                 // không bao giờ xóa lan tỏa sang công đoạn sau
-                if ($stageCode <= 2 || $stageCode >= 8 || WeighingScheduler::active()) {
+                if ($stageCode <= 2 || $stageCode >= 8 || ScopedScheduler::active()) {
 
                     // chỉ cóa cân k xóa các công đoạn khác
                     $targetIds = $targetIds->merge(explode(',', $rowId));
@@ -5490,9 +5526,9 @@ class SchedualController extends Controller
 
     public function createOrderPlan(Request $request)
     {
-        // Weighing Scheduler: chỉ tạo sự kiện trong phân xưởng của mình
-        if (WeighingScheduler::active() && ! WeighingScheduler::inOwnDepartment()) {
-            return WeighingScheduler::deny('Chỉ được tạo Sự Kiện Khác ở phân xưởng của mình');
+        // Weighing Scheduler / Offline SP Scheduler: chỉ tạo sự kiện trong phân xưởng của mình
+        if (ScopedScheduler::active() && ! ScopedScheduler::inOwnDepartment()) {
+            return ScopedScheduler::deny('Chỉ được tạo Sự Kiện Khác ở phân xưởng của mình');
         }
 
         $title = trim((string) $request->title);
@@ -5554,10 +5590,10 @@ class SchedualController extends Controller
 
     public function DeActiveOrderPlan(Request $request)
     {
-        $weighing = WeighingScheduler::active();
+        $weighing = ScopedScheduler::active(); // Weighing Scheduler / Offline SP Scheduler
 
-        if ($weighing && ! WeighingScheduler::inOwnDepartment()) {
-            return WeighingScheduler::deny('Chỉ được xoá Sự Kiện Khác ở phân xưởng của mình');
+        if ($weighing && ! ScopedScheduler::inOwnDepartment()) {
+            return ScopedScheduler::deny('Chỉ được xoá Sự Kiện Khác ở phân xưởng của mình');
         }
 
         // lấy ra danh sách id
@@ -5567,7 +5603,7 @@ class SchedualController extends Controller
             return response()->json(['message' => 'Chọn sự kiện cần xoá'], 422);
         }
 
-        // Chỉ xoá Sự Kiện Khác còn trong danh sách chờ; Weighing Scheduler chỉ xoá sự kiện do chính mình tạo
+        // Chỉ xoá Sự Kiện Khác còn trong danh sách chờ; Weighing / Offline SP Scheduler chỉ xoá sự kiện do chính mình tạo
         $deletable = fn() => DB::table('stage_plan')
             ->whereIn('id', $ids)
             ->where('stage_code', WeighingScheduler::EVENT_STAGE)
@@ -5797,9 +5833,9 @@ class SchedualController extends Controller
             ], 422);
         }
 
-        $weighingOnly = WeighingScheduler::active();
+        $weighingOnly = ScopedScheduler::active(); // Weighing Scheduler / Offline SP Scheduler
         if ($weighingOnly && $submitType !== 'production') {
-            return response()->json(['message' => WeighingScheduler::DENIED, 'type' => 'error'], 403);
+            return response()->json(['message' => ScopedScheduler::denied(), 'type' => 'error'], 403);
         }
 
         $updatedRows = DB::table('stage_plan as sp')
@@ -5816,9 +5852,10 @@ class SchedualController extends Controller
             ->where('sp.deparment_code', session('user.production_code'))
             ->when($submitType === 'production', function ($query) use ($weighingOnly) {
                 $query->where('sp.stage_code', '!=', 8);
-                // Weighing Scheduler chỉ submit lịch cân và Sự Kiện Khác ở phòng cân, lịch khác giữ nguyên chưa submit
+                // Weighing Scheduler chỉ submit lịch cân + Sự Kiện Khác ở phòng cân; Offline SP Scheduler chỉ ĐGTC Offline +
+                // Sự Kiện Khác ở khu ĐGTC. Lịch khác giữ nguyên chưa submit
                 if ($weighingOnly) {
-                    WeighingScheduler::scope($query, 'sp');
+                    ScopedScheduler::scope($query, 'sp');
                 }
             })
             ->when(in_array($submitType, $maintenanceTypes), function ($query) use ($submitType) {
@@ -5942,7 +5979,7 @@ class SchedualController extends Controller
             'TB' => 'Lịch Bảo Trì Thiết Bị',
             'TI' => 'Lịch Bảo Trì Tiện Ích',
         ];
-        $typeLabel = $weighingOnly ? 'Lịch Cân' : ($typeLabels[$submitType] ?? 'Lịch Sản Xuất');
+        $typeLabel = $weighingOnly ? (OfflineSpScheduler::active() ? 'Lịch ĐGTC Offline' : 'Lịch Cân') : ($typeLabels[$submitType] ?? 'Lịch Sản Xuất');
 
         $message = "{$senderName} đã Submit {$typeLabel} ngày {$sendDate} PX {$productionName}";
         if ($newSchedules > 0 || $modifiedSchedules > 0) {
@@ -7310,11 +7347,15 @@ class SchedualController extends Controller
 
         $this->normalizeSplitRoomCleaning('post');
 
+        // Lõi không xếp ĐGTC Offline; ĐGSC Offline vừa xếp lại trễ hơn ĐGTC đã có lịch → tự đẩy lùi ĐGTC (14/12/2026)
+        $offlinePushed = DB::transaction(fn() => app(OfflineSecondaryService::class)
+            ->push(session('user.production_code'), null, 'ĐGTC Offline tự đẩy lùi sau sắp lịch tự động'));
+
         $maintenanceShifted = $this->shiftMaintenanceAfterSchedule();
 
         $overdueCampaigns = $this->scanOverdueTasks();
 
-        return response()->json(['overdueCampaigns' => $overdueCampaigns, 'hard_deadline' => $hardDeadline, 'maintenance_shifted' => $maintenanceShifted]);
+        return response()->json(['overdueCampaigns' => $overdueCampaigns, 'hard_deadline' => $hardDeadline, 'maintenance_shifted' => $maintenanceShifted, 'secondary_warnings' => $offlinePushed]);
     }
 
     /** Dời lịch BT-HC-TI bị chiến dịch xếp đè lên ra khe trống kế tiếp trong phòng */
@@ -9195,7 +9236,8 @@ class SchedualController extends Controller
             LeadConfirmation::reset($sec->id);
         }
 
-        return $warnings;
+        // ĐGSC phòng Offline bị dời trễ → ĐGTC Offline bắt đầu trước khi ĐGSC xong thì TỰ ĐẨY LÙI (user 14/12/2026)
+        return array_merge($warnings, app(OfflineSecondaryService::class)->push(null, $rows->pluck('id')->all(), $reason));
     }
 
     /**

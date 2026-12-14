@@ -19,6 +19,7 @@ use App\Http\Controllers\Pages\Schedual\ShedualYieldController;
 use App\Http\Controllers\Pages\Schedual\YieldPolicyController;
 use App\Http\Controllers\Pages\Schedual\WipCoverageController;
 use App\Http\Controllers\Pages\Schedual\WeighingAssistController;
+use App\Http\Controllers\Pages\Schedual\OfflineSecondaryController;
 use App\Http\Middleware\AutoLockExecution;
 use App\Http\Middleware\CheckLogin;
 use App\Http\Middleware\RestrictWeighingScheduler;
@@ -102,6 +103,17 @@ Route::prefix('/Schedual')
 Route::prefix('/Schedual/weighing')
         ->controller(WeighingAssistController::class)
         ->name('pages.Schedual.weighing.')
+        ->middleware([CheckLogin::class, RestrictWeighingScheduler::class])
+        ->group(function () {
+                Route::post('status', 'status')->name('status');
+                Route::post('suggest', 'suggest')->name('suggest');
+                Route::put('apply', 'apply')->middleware(AutoLockExecution::class)->name('apply');
+        });
+
+// Sắp lịch ĐGTC Offline trên Gantt (14/12/2026): nút "📦 ĐGTC Offline" (danh sách / lọc) + "Gợi ý ĐGTC"
+Route::prefix('/Schedual/offline-sp')
+        ->controller(OfflineSecondaryController::class)
+        ->name('pages.Schedual.offlineSp.')
         ->middleware([CheckLogin::class, RestrictWeighingScheduler::class])
         ->group(function () {
                 Route::post('status', 'status')->name('status');

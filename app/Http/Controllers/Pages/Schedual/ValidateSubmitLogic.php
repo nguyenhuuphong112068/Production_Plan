@@ -30,9 +30,10 @@ trait ValidateSubmitLogic
             ->where('sp.deparment_code', $production)
             ->when($submitType === 'production', function ($query) {
                 $query->where('sp.stage_code', '!=', 8);
-                // Weighing Scheduler chỉ submit lịch cân và Sự Kiện Khác ở phòng cân
-                if (\App\Support\WeighingScheduler::active()) {
-                    \App\Support\WeighingScheduler::scope($query, 'sp');
+                // Weighing Scheduler chỉ submit lịch cân + Sự Kiện Khác ở phòng cân; Offline SP Scheduler chỉ ĐGTC Offline +
+                // Sự Kiện Khác ở khu ĐGTC
+                if (\App\Support\ScopedScheduler::active()) {
+                    \App\Support\ScopedScheduler::scope($query, 'sp');
                 }
             })
             ->when(in_array($submitType, $maintenanceTypes), function ($query) use ($submitType) {
@@ -164,7 +165,8 @@ trait ValidateSubmitLogic
         // Các lô PC+THT làm chung phòng PC: hạn biệt trữ sau PC được chấm theo quarantine_blending
         $this->loadMergedPcThtPlanMasters($planMasterIdsToProcess);
 
-        $weighingRooms = \App\Support\WeighingScheduler::active() ? \App\Support\WeighingScheduler::weighingRoomIds() : null;
+        // Người sắp lịch giới hạn phạm vi (Weighing / Offline SP Scheduler): chỉ xét lịch trong phạm vi
+        $scopedIds = \App\Support\ScopedScheduler::active() ? \App\Support\ScopedScheduler::coveredIds($plans->pluck('id')) : null;
 
         $errors = [];
         // Chỉ những màu thực sự chặn submit. Lỗi khuôn (#ffd500ff: thiếu / sai / trùng khuôn)
@@ -197,7 +199,7 @@ trait ValidateSubmitLogic
                 if ($plan->submit != 0 || $plan->start < $now) continue;
 
                 if ($submitType === 'production' && $plan->stage_code == 8) continue;
-                if ($weighingRooms !== null && !\App\Support\WeighingScheduler::covers($plan->stage_code, $plan->resourceId, $weighingRooms)) continue;
+                if ($scopedIds !== null && !isset($scopedIds[(int) $plan->id])) continue;
                 if (in_array($submitType, $maintenanceTypes)) {
                     if ($plan->stage_code != 8) continue;
 

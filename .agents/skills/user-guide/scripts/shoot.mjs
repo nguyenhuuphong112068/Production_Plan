@@ -21,6 +21,7 @@ const READ_ONLY_POST = [
     /^\/MaintenanceSchedual\/view$/,   // MaintenanceSchedualController::view - đọc lịch HC-BT, danh sách chờ
     /^\/Schedual\/wip_coverage\/(view|room_view|detail)$/, // WipCoverageController - tính tồn lý thuyết (WipCoverageService chỉ đọc)
     /^\/Schedual\/weighing\/(status|suggest)$/, // WeighingAssistController - lô cần cân / gợi ý lịch cân (chỉ đọc; apply là PUT, vẫn chặn)
+    /^\/Schedual\/offline-sp\/(status|suggest)$/, // OfflineSecondaryController - danh sách / gợi ý ĐGTC Offline (chỉ đọc; apply là PUT, vẫn chặn)
 ];
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -117,7 +118,7 @@ const result = { ok: [], missing: [] };
 for (const shot of plan) {
     blocked = [];
     await send('Network.clearBrowserCookies');
-    const minted = JSON.parse(execFileSync('php', [join(here, 'mint.php'), shot.user || 'Admin', shot.production || '']).toString());
+    const minted = JSON.parse(execFileSync('php', [join(here, 'mint.php'), shot.user || 'Admin', shot.production || '', shot.group || '']).toString());
     await send('Network.setCookie', { name: minted.name, value: minted.value, domain: new URL(baseUrl).hostname, path: '/' });
     await send('Emulation.setDeviceMetricsOverride', { width: shot.width || 1600, height: shot.height || 1800, deviceScaleFactor: 1, mobile: false });
     const loaded = once('Page.loadEventFired');

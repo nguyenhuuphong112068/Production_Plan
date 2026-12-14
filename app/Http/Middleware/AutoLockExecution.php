@@ -4,7 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Http\Controllers\Pages\AuditTrail\AuditTrialController;
 use App\Services\SchedulingLock;
-use App\Support\WeighingScheduler;
+use App\Support\ScopedScheduler;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -45,12 +45,12 @@ class AutoLockExecution
         $production = $user['production_code'] ?? null;
 
         if (!in_array($production, self::DEPARTMENTS, true)
-            || !in_array($user['userGroup'] ?? null, ['Admin', 'Schedualer', WeighingScheduler::ROLE], true)
+            || !in_array($user['userGroup'] ?? null, ['Admin', 'Schedualer', ...ScopedScheduler::ROLES], true)
             || DB::table('user_management')->where('userName', $user['userName'] ?? null)->value('deparment') !== $production) {
             return false;
         }
 
-        // Weighing Scheduler: khóa riêng chỉ chặn các phòng cân (SchedulingLock::weighKey)
+        // Weighing Scheduler: khóa riêng chỉ chặn các phòng cân (weighKey); Offline SP Scheduler: chỉ khu ĐGTC (spKey)
         $key = SchedulingLock::manualKeyForUser($production);
 
         if (SchedulingLock::manual($key)) {
@@ -60,7 +60,7 @@ class AutoLockExecution
 
         SchedulingLock::setManual($key, true, $user['fullName'] ?? null);
         AuditTrialController::log('Tự khóa thực thi sản xuất', 'scheduling_locks', 0, 'NA',
-            'Phân xưởng ' . $production . ($key !== $production ? ' · chỉ phòng cân' : '') . ' · sắp lịch thủ công (' . $source . ')');
+            'Phân xưởng ' . $production . ($key !== $production ? (ScopedScheduler::kind() === 'sp' ? ' · chỉ khu ĐGTC' : ' · chỉ phòng cân') : '') . ' · sắp lịch thủ công (' . $source . ')');
 
         return true;
     }

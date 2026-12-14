@@ -2,6 +2,17 @@
 
 Mục mới nhất ở trên cùng.
 
+## v1.14 – 14/12/2026
+
+Thư mục: `nguyen-ly/v1.14_2026-12-14/` (`.md`, `.docx`, `.pdf`)
+
+**ĐGTC Offline: nhóm quyền riêng, gợi ý lịch, tự đẩy lùi theo ĐGSC** (user 14/12/2026):
+
+- 1.4 khung **ĐGSC → ĐGTC**, ý Offline: thêm nhóm quyền **Người lập lịch ĐGTC Offline** (chỉ sắp ĐGTC Offline và sự kiện ở khu ĐGTC).
+- Thêm ý **Gợi ý lịch ĐGTC Offline**: khu liên kết trống sớm nhất sau khi ĐGSC xong, theo ca, tránh ngày nghỉ; lô cùng thành phẩm nối liền trong một khu ghép chiến dịch (lô trước VS-I, lô sau không tính chuẩn bị); lịch nháp chỉnh tay rồi lưu; xếp tay chỉ vào khu liên kết, không trước khi ĐGSC xong.
+- Thêm ý **ĐGSC Offline bị dời trễ**: ĐGTC Offline đã có lịch tự đẩy lùi tới khe trống đầu tiên sau giờ ĐGSC xong (khu đang ở hoặc khu liên kết khác), giữ thời lượng, không chồng lô khác, chỉ đẩy lùi; đánh dấu Bị đẩy lùi để xem lại.
+- Bản Word v1.13 không có chỗ nào người dùng sửa tay khác file `.md` (cùng giờ tạo).
+
 ## v1.13 – 11/12/2026
 
 Thư mục: `nguyen-ly/v1.13_2026-12-11/` (`.md`, `.docx`, `.pdf`)

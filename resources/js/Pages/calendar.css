@@ -490,6 +490,51 @@ input:checked + .slider:before {
 /* Thiếu lịch công đoạn liền trước: cùng màu khối cảnh báo (#0f766e, SchedualController::colorEvent) */
 .fc-hang-badge.fc-missing-badge { background: #0f766e; }
 
+/* ĐGTC Offline (Plugins/OfflineSp, 14/12/2026): nhãn Offline / bị tự đẩy lùi theo ĐGSC */
+.fc-hang-badge.fc-sp-badge { background: #6d28d9; }
+.fc-hang-badge.fc-sp-pushed-badge { background: #d97706; }
+
+/* Khối ĐGTC NHÁP do "Gợi ý ĐGTC" thêm lên Gantt, chưa lưu (như khối cân nháp) */
+.fc-event.fc-sp-draft {
+  outline: 2px dashed #ffffff;
+  outline-offset: -4px;
+}
+
+/* Chế độ "📦 ĐGTC Offline": lô ĐGSC Offline còn ĐGTC chưa có lịch (cam) / đã có khối nháp (tím) - huy hiệu vắt góc như ⚖ */
+.fc-event.fc-sp-need,
+.fc-event.fc-sp-drafted {
+  overflow: visible;
+}
+
+.fc-event.fc-sp-need::before,
+.fc-event.fc-sp-drafted::before {
+  content: "📦";
+  position: absolute;
+  top: -14px;
+  left: -27px;
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  font-size: 15px;
+  line-height: 1;
+  box-shadow: 0 0 4px 1px rgba(0, 0, 0, .6);
+  pointer-events: none;
+  z-index: 30;
+}
+
+.fc-event.fc-sp-need::before { background: #ea580c; }
+.fc-event.fc-sp-drafted::before { background: #7c3aed; }
+
+.fc-event.fc-sp-need .fc-hang-badges,
+.fc-event.fc-sp-drafted .fc-hang-badges {
+  left: 8px;
+}
+
 /* Cờ quốc gia trong nhãn thị trường (gói flag-icons, tỉ lệ 4:3) */
 .fc-market-badge .fc-market-flag {
   height: 9px;

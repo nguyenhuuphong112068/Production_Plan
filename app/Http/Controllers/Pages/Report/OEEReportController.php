@@ -249,7 +249,7 @@ class OEEReportController extends Controller
                 "sp.resourceId",
                 DB::raw("
                     SUM(
-                        (sp.Theoretical_yields * (CASE WHEN sp.stage_code = 7 THEN plan_master.percent_parkaging ELSE 1 END)) *
+                        (sp.Theoretical_yields * (CASE WHEN sp.stage_code IN (7, 10) THEN plan_master.percent_parkaging ELSE 1 END)) *
                         TIME_TO_SEC(
                             TIMEDIFF(
                                 LEAST(sp.end, '$endDateStr'),

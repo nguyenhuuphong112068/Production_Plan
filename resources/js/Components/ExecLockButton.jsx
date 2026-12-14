@@ -60,8 +60,10 @@ const ExecLockButton = () => {
 
   if (!execLock) return null;
 
-  const suffix = weigh ? ' cân' : '';
-  const rooms = weigh ? ' các phòng cân' : '';
+  // Offline SP Scheduler (14/12/2026): khóa chỉ áp cho các khu ĐGTC (room.stage_code 10)
+  const sp = execLock?.scope === 'sp';
+  const suffix = weigh ? ' cân' : sp ? ' ĐGTC' : '';
+  const rooms = weigh ? ' các phòng cân' : sp ? ' các khu ĐGTC' : '';
 
   return (
     <div

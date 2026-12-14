@@ -11,7 +11,7 @@ use App\Services\RealtimeRerouteSwitch;
 use App\Services\RoomOccupancyService;
 use App\Services\ScheduleRerouteService;
 use App\Services\SchedulingLock;
-use App\Support\WeighingScheduler;
+use App\Support\ScopedScheduler;
 use App\Support\MarketFlag;
 use App\Support\PackagingFlow;
 use App\Support\Stage;
@@ -356,15 +356,17 @@ class ProductionExecutionController extends Controller
         {
                 $production = session('user')['production_code'];
                 $department = DB::table('user_management')->where('userName', session('user')['userName'])->value('deparment');
-                if (!in_array(session('user')['userGroup'] ?? null, ['Admin', 'Schedualer', WeighingScheduler::ROLE], true) || $department !== $production) {
+                if (!in_array(session('user')['userGroup'] ?? null, ['Admin', 'Schedualer', ...ScopedScheduler::ROLES], true) || $department !== $production) {
                         return response()->json(['message' => '❌ Chỉ người sắp lịch của phân xưởng ' . $production . ' được khóa thực thi sản xuất'], 403);
                 }
 
-                $weigh = WeighingScheduler::active();
-                $scope = $weigh ? 'các phòng cân của ' . $production : $production;
+                $kind = ScopedScheduler::kind(); // Weighing Scheduler → phòng cân, Offline SP Scheduler → khu ĐGTC
+                $weigh = $kind !== null;
+                $part = $kind === 'sp' ? 'khu ĐGTC' : 'phòng cân';
+                $scope = $weigh ? 'các ' . $part . ' của ' . $production : $production;
                 SchedulingLock::setManual(SchedulingLock::manualKeyForUser($production), $request->boolean('locked'), session('user')['fullName']);
                 AuditTrialController::log($request->boolean('locked') ? 'Khóa thực thi sản xuất' : 'Mở khóa thực thi sản xuất',
-                        'scheduling_locks', 0, 'NA', 'Phân xưởng ' . $production . ($weigh ? ' · chỉ phòng cân' : ''));
+                        'scheduling_locks', 0, 'NA', 'Phân xưởng ' . $production . ($weigh ? ' · chỉ ' . $part : ''));
 
                 return response()->json($this->executionLockPayload($production) + [
                         'message' => $request->boolean('locked')
@@ -390,7 +392,7 @@ class ProductionExecutionController extends Controller
                 $auto = SchedulingLock::active($production);
 
                 return [
-                        'scope'       => WeighingScheduler::active() ? 'weigh' : 'all',
+                        'scope'       => ScopedScheduler::kind() ?? 'all', // weigh | sp | all
                         'locked'      => (bool) $manual,
                         'locked_by'   => $manual->manual_by ?? null,
                         'locked_at'   => $manual ? Carbon::parse($manual->manual_at)->format('H:i d/m') : null,

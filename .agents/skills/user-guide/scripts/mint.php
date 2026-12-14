@@ -3,7 +3,7 @@
  * Tạo một phiên đăng nhập (session database) cho trình duyệt headless chụp màn hình hướng dẫn,
  * KHÔNG qua form đăng nhập: không ghi Lịch Sử Đăng Nhập / Audit Trail, không chạy đồng bộ nhân sự.
  *
- *   php mint.php <userName> [production_code]
+ *   php mint.php <userName> [production_code] [userGroup]   (userGroup: chụp như nhóm quyền khác, vd Offline SP Scheduler)
  *   -> {"name": "<cookie>", "value": "<giá trị cookie đã mã hoá>", "id": "<session id>"}
  *
  * Session id được ghi thêm vào storage/app/userGuideShots/sessions.txt để cleanup.php xoá sau khi chụp.
@@ -18,6 +18,7 @@ use Illuminate\Support\Str;
 
 $userName = $argv[1] ?? 'Admin';
 $productionCode = $argv[2] ?? null;
+$groupOverride = $argv[3] ?? null;
 
 $user = DB::table('user_management')->where('userName', $userName)->first() ?? exit("Không có tài khoản $userName\n");
 $production = DB::table('production')->where('code', $productionCode ?: $user->deparment)->first();
@@ -31,7 +32,7 @@ $session->put('user', [
     'userName' => $user->userName,
     'fullName' => $user->fullName,
     'passWord' => '',
-    'userGroup' => $user->userGroup,
+    'userGroup' => $groupOverride ?: $user->userGroup,
     'department' => $user->deparment,
     'group_name' => $user->groupName,
     'production_code' => $production->code ?? 'PXV1',

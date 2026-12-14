@@ -34,6 +34,7 @@ import { wipControlSectionHtml, initWipControl, collectWipControl, hasWipLimits,
 import { useLotLinks } from '../Plugins/LotLinks'; // LotLinks (thử nghiệm)
 import { useRoomWip, isRoomWipRow, RoomWipToggle } from '../Plugins/RoomWip'; // RoomWip (thử nghiệm)
 import { useWeighAssist, WeighAssistBar, followWeighCleaning, placeWeighCleaning, weighKindClass, WEIGH_KIND_LABELS } from '../Plugins/WeighAssist'; // WeighAssist: sắp lịch cân bán tự động
+import { useOfflineSp, OfflineSpBar } from '../Plugins/OfflineSp'; // OfflineSp: sắp lịch ĐGTC Offline (14/12/2026)
 
 //import History from '../Components/History';
 //import { CheckAuthorization } from '../Components/CheckAuthorization';
@@ -48,9 +49,19 @@ const SCHEDULER_ROLES = ['Admin', 'Schedualer'];
 const WEIGH_SCHEDULER_ROLE = 'Weighing Scheduler';
 const WEIGH_ONLY_MSG = 'Nhóm quyền Weighing Scheduler chỉ được sắp lịch công đoạn cân và Sự Kiện Khác ở phòng cân';
 const isWeighStage = (code) => [1, 2].includes(Number(code));
+// Sắp lịch ĐGTC Offline (14/12/2026): chỉ ĐGTC (10) sau phòng ĐGSC Offline + Sự Kiện Khác ở khu ĐGTC -
+// khớp App\Support\OfflineSpScheduler. Lịch ĐGTC Offline mang extendedProps.offline_sp (SchedualController::getEvents),
+// dòng chờ sắp mang packaging_mode = 'offline' (attachPackagingMode).
+const SP_SCHEDULER_ROLE = 'Offline SP Scheduler';
+const SP_ONLY_MSG = 'Nhóm quyền Offline SP Scheduler chỉ được sắp lịch ĐGTC Offline và Sự Kiện Khác ở khu ĐGTC';
+const isSpRoomStage = (code) => Number(code) === 10;
+const ownRoomStageOf = (kind, code) => (kind === 'sp' ? isSpRoomStage(code) : isWeighStage(code));
+// Phạm vi theo loại người sắp lịch giới hạn (kind = 'weigh' | 'sp'); isOfflineSp: lịch / dòng là ĐGTC Offline
+const inScopeOf = (kind, stageCode, roomStage, isOfflineSp = false) => (kind === 'sp'
+  ? (Number(stageCode) === 10 && isOfflineSp) || (Number(stageCode) === 9 && isSpRoomStage(roomStage))
+  : isWeighStage(stageCode) || (Number(stageCode) === 9 && isWeighStage(roomStage)));
 // Phạm vi người sắp lịch cân: công đoạn cân, hoặc Sự Kiện Khác (9) đang nằm ở phòng cân - khớp WeighingScheduler::covers
-const inWeighScope = (stageCode, roomStage) => isWeighStage(stageCode) || (Number(stageCode) === 9 && isWeighStage(roomStage));
-const eventInWeighScope = (ev, resource = ev?.getResources?.()[0]) => inWeighScope(ev?.extendedProps?.stage_code, resource?.extendedProps?.stage_code);
+// (trong component: inWeighScope / eventInWeighScope / isOwnRoomStage / scopeMsg theo scopeKind đang đăng nhập)
 // Mã định mức (quota.process_code) của lịch tại 1 phòng: "<BTP>_<TP>_<phòng>"; riêng Cân NL khác (stage 2) có thêm
 // hậu tố "_2" vì dùng chung phòng cân với Cân NL (dữ liệu cũ thiếu hậu tố thì vẫn nhận).
 // Công đoạn tách nhiều lần (08/12/2026: Cân NL 1, PC 3, THT 4 - App\Support\WeighSplit::STAGES): lần ≥ 2 có
@@ -493,6 +504,14 @@ const ScheduleTest = () => {
   // và Sự Kiện Khác (9) ở phòng cân.
   // Server chặn lại lần nữa (RestrictWeighingScheduler + WeighingScheduler).
   const [weighOnly, setWeighOnly] = useState(false);
+  // 14/12/2026: weighOnly = người sắp lịch GIỚI HẠN PHẠM VI (Weighing Scheduler hoặc Offline SP Scheduler);
+  // scopeKind cho biết loại: 'weigh' | 'sp' | null. Server chặn lại (RestrictWeighingScheduler + ScopedScheduler).
+  const [scopeKind, setScopeKind] = useState(null);
+  const scopeMsg = scopeKind === 'sp' ? SP_ONLY_MSG : WEIGH_ONLY_MSG;
+  const isOwnRoomStage = (code) => ownRoomStageOf(scopeKind, code);
+  const inWeighScope = (stageCode, roomStage, isOfflineSp = false) => inScopeOf(scopeKind, stageCode, roomStage, isOfflineSp);
+  const eventInWeighScope = (ev, resource = ev?.getResources?.()[0]) =>
+    inWeighScope(ev?.extendedProps?.stage_code, resource?.extendedProps?.stage_code, !!ev?.extendedProps?.offline_sp);
   // Nhãn cảnh báo trên thanh lọc (Sự Kiện Đen, Lịch chưa submit, Tồn BTP, Lịch trùng khuôn, Chỗ trùng giờ):
   // chỉ hiện cho role chính Admin / Schedualer (yêu cầu user 25/11/2026)
   const [showWarnBadges, setShowWarnBadges] = useState(false);
@@ -608,15 +627,18 @@ const ScheduleTest = () => {
         }
 
 
-        setAuthorization([...SCHEDULER_ROLES, WEIGH_SCHEDULER_ROLE].includes(data.authorization) && data.production == data.department)
+        setAuthorization([...SCHEDULER_ROLES, WEIGH_SCHEDULER_ROLE, SP_SCHEDULER_ROLE].includes(data.authorization) && data.production == data.department)
 
         // Admin và BOD sắp/sửa lịch được ở mọi phân xưởng (đổi PX bằng menu chọn phân xưởng)
         if (data.authorization === 'Admin' || data.department == 'BOD') {
           setAuthorization(true);
         }
 
-        const isWeighScheduler = data.authorization === WEIGH_SCHEDULER_ROLE;
+        // Weighing Scheduler / Offline SP Scheduler: cùng các giới hạn (weighOnly), khác phạm vi (scopeKind)
+        const kind = data.authorization === WEIGH_SCHEDULER_ROLE ? 'weigh' : data.authorization === SP_SCHEDULER_ROLE ? 'sp' : null;
+        const isWeighScheduler = kind !== null;
         setWeighOnly(isWeighScheduler);
+        setScopeKind(kind);
         setShowWarnBadges(SCHEDULER_ROLES.includes(data.authorization));
         // Tịnh tiến (cascade) sẽ dời cả công đoạn sau nên tắt hẳn với người sắp lịch cân
         if (isWeighScheduler) {
@@ -1416,8 +1438,14 @@ const ScheduleTest = () => {
       });
       return false
     }
-    if (weighOnly && (selectedRows.some(row => !isWeighStage(row.stage_code) && Number(row.stage_code) !== 9) || !isWeighStage(resources.find(r => String(r.id) === String(resourceId))?.stage_code))) {
-      Swal.fire({ icon: 'warning', title: WEIGH_ONLY_MSG, text: 'Chỉ chọn lô công đoạn cân hoặc Sự Kiện Khác và thả vào phòng cân.' });
+    if (weighOnly && (selectedRows.some(row => Number(row.stage_code) !== 9
+        && !(scopeKind === 'sp' ? (Number(row.stage_code) === 10 && row.packaging_mode === 'offline') : isWeighStage(row.stage_code)))
+      || !isOwnRoomStage(resources.find(r => String(r.id) === String(resourceId))?.stage_code))) {
+      Swal.fire({
+        icon: 'warning', title: scopeMsg, text: scopeKind === 'sp'
+          ? 'Chỉ chọn lô ĐGTC có ĐGSC ở phòng Offline (nhãn Offline) hoặc Sự Kiện Khác và thả vào khu ĐGTC.'
+          : 'Chỉ chọn lô công đoạn cân hoặc Sự Kiện Khác và thả vào phòng cân.'
+      });
       return false
     }
     // Lấy định mức phòng trực tiếp từ bảng quota (dữ liệu mới nhất, không dùng biến quota đã load sẵn)
@@ -3632,7 +3660,7 @@ const ScheduleTest = () => {
       ? eventInWeighScope(ev, info.oldResource)
       : eventInWeighScope(ev)))) {
       info.revert();
-      Swal.fire({ icon: 'warning', title: WEIGH_ONLY_MSG, text: 'Bỏ chọn các lịch khác rồi kéo lại.' });
+      Swal.fire({ icon: 'warning', title: scopeMsg, text: 'Bỏ chọn các lịch khác rồi kéo lại.' });
       return false;
     }
 
@@ -3697,7 +3725,7 @@ const ScheduleTest = () => {
 
         // WeighAssist: khối cân nháp giữ thời lượng đã gợi ý / kéo dãn (định mức ở trên chỉ tính cho 1 lô,
         // khối ghép nhiều lô sẽ bị co lại); vẫn chặn phòng thiếu định mức như trên
-        if (event._def.extendedProps.is_weigh_draft && event.end) {
+        if ((event._def.extendedProps.is_weigh_draft || event._def.extendedProps.is_sp_draft) && event.end) { // + khối ĐGTC nháp (OfflineSp)
           trueDurMs = event.end.getTime() - event.start.getTime();
         }
 
@@ -4593,6 +4621,7 @@ const ScheduleTest = () => {
         }
         setPendingChanges([]);
         weighAssist.clearDrafts(); // WeighAssist: bỏ các khối cân nháp
+        offlineSp.clearDrafts(); // OfflineSp: bỏ các khối ĐGTC nháp
       }
     });
   };
@@ -4638,7 +4667,9 @@ const ScheduleTest = () => {
     const theoryHidden = JSON.parse(sessionStorage.getItem('theoryHidden'));
 
     // WeighAssist: khối cân nháp (chưa có lịch trong CSDL) ghi qua /Schedual/weighing/apply, phần còn lại như cũ
-    const { draft: weighDraftChanges, other: realChanges } = weighAssist.splitChanges(pendingChanges);
+    const { draft: weighDraftChanges, other: afterWeigh } = weighAssist.splitChanges(pendingChanges);
+    // OfflineSp: khối ĐGTC nháp ghi qua /Schedual/offline-sp/apply
+    const { draft: spDraftChanges, other: realChanges } = offlineSp.splitChanges(afterWeigh);
     let weighResult = null;
     if (weighDraftChanges.length > 0) {
       try {
@@ -4654,6 +4685,23 @@ const ScheduleTest = () => {
         console.error('Lỗi lưu lịch cân nháp:', err.response?.data || err.message);
         setSaving(false);
         Swal.fire({ icon: 'error', title: 'Không lưu được lịch cân nháp', text: err.response?.data?.message || err.message });
+        return;
+      }
+    }
+    let spResult = null;
+    if (spDraftChanges.length > 0) {
+      try {
+        Swal.update({ title: 'Đang lưu ĐGTC nháp...' });
+        spResult = await offlineSp.saveDrafts({
+          startDate: realChanges.length ? null : startDate,
+          endDate: realChanges.length ? null : endDate,
+          theory: theoryHidden,
+        });
+        setPendingChanges(prev => offlineSp.splitChanges(prev).other);
+      } catch (err) {
+        console.error('Lỗi lưu ĐGTC nháp:', err.response?.data || err.message);
+        setSaving(false);
+        Swal.fire({ icon: 'error', title: 'Không lưu được ĐGTC nháp', text: err.response?.data?.message || err.message });
         return;
       }
     }
@@ -4706,7 +4754,9 @@ const ScheduleTest = () => {
       }
 
       if (!lastData && weighResult) lastData = weighResult; // chỉ có khối cân nháp
+      if (!lastData && spResult) lastData = spResult; // chỉ có khối ĐGTC nháp
       if (weighResult?.plan) setPlan(weighResult.plan);
+      if (spResult?.plan) setPlan(spResult.plan);
 
       // Sau tất cả batch thành công
       if (lastData) {
@@ -4725,7 +4775,25 @@ const ScheduleTest = () => {
 
 
       const weighProblems = weighResult?.problems || [];
-      if (weighResult) {
+      const spProblems = spResult?.problems || [];
+      if (spResult) {
+        // OfflineSp: báo số lô ĐGTC đã ghi và khối không ghi được
+        Swal.fire({
+          icon: spProblems.length ? 'warning' : 'success',
+          title: `Đã lưu ĐGTC Offline ${spResult.saved_lots} lô`
+            + (allChanges.length ? ` và ${allChanges.length} thay đổi khác` : ''),
+          html: 'Lịch ĐGTC mới ở trạng thái <b>chưa submit</b>.'
+            + (spProblems.length
+              ? `<div style="text-align:left;margin-top:10px;color:#b45309"><b>Không ghi:</b><ul>${spProblems.map(p => `<li>${String(p).replace(/</g, '&lt;')}</li>`).join('')}</ul></div>`
+              : '')
+            + (secondaryWarnings.length
+              ? `<div style="text-align:left;margin-top:10px;color:#b45309"><ul>${secondaryWarnings.map(p => `<li>${String(p).replace(/</g, '&lt;')}</li>`).join('')}</ul></div>`
+              : ''),
+          width: spProblems.length || secondaryWarnings.length ? 760 : 520,
+          timer: spProblems.length || secondaryWarnings.length ? undefined : 2500,
+          showConfirmButton: spProblems.length > 0 || secondaryWarnings.length > 0,
+        });
+      } else if (weighResult) {
         // WeighAssist: báo số lô cân đã ghi và khối không ghi được
         Swal.fire({
           icon: weighProblems.length ? 'warning' : 'success',
@@ -4785,8 +4853,8 @@ const ScheduleTest = () => {
     const props = event.extendedProps;
 
     // WeighAssist: khối cân nháp chưa có trong CSDL, hộp thoại sửa giờ lưu ngay nên không dùng được
-    if (props.is_weigh_draft) {
-      Swal.fire({ icon: 'info', title: 'Khối cân nháp', html: 'Kéo thả / kéo dãn trên lịch để chỉnh, rồi bấm <b>💾</b> để lưu.' });
+    if (props.is_weigh_draft || props.is_sp_draft) {
+      Swal.fire({ icon: 'info', title: props.is_sp_draft ? 'Khối ĐGTC nháp' : 'Khối cân nháp', html: 'Kéo thả / kéo dãn trên lịch để chỉnh, rồi bấm <b>💾</b> để lưu.' });
       return;
     }
     const startStr = moment(event.start).format('YYYY-MM-DDTHH:mm');
@@ -6136,7 +6204,8 @@ const ScheduleTest = () => {
               // và lịch BT-HC-TI đã dời vì chiến dịch xếp đè lên
               const hardLate = data?.hard_deadline?.late ?? [];
               const maintShifted = data?.maintenance_shifted ?? [];
-              if (hardLate.length || maintShifted.length) {
+              const spPushed = data?.secondary_warnings ?? []; // ĐGTC Offline tự đẩy lùi theo ĐGSC (14/12/2026)
+              if (hardLate.length || maintShifted.length || spPushed.length) {
                 const fmt = (d) => d ? d.substring(0, 10).split('-').reverse().join('/') : '';
                 const fmtTime = (d) => d ? `${d.substring(8, 10)}/${d.substring(5, 7)} ${d.substring(11, 16)}` : '';
                 Swal.fire({
@@ -6149,6 +6218,8 @@ const ScheduleTest = () => {
                     ${maintShifted.length ? `<div style="margin-top:${hardLate.length ? 10 : 0}px"><b>Lịch BT-HC-TI bị chiến dịch xếp đè / trễ hạn BT:</b></div>
                       ${maintShifted.map(m => `<div>• ${m.room} – ${m.title} ${m.to === m.from ? `giữ ${fmtTime(m.from)}` : `${fmtTime(m.from)} → <b>${fmtTime(m.to)}</b>`}${m.to < m.from ? ' (dời sớm để kịp hạn)' : ''}
                         ${m.late ? ` <b style="color:#c0392b">– trễ hạn BT ${fmt(m.due)}, không còn khe trống kịp hạn</b>` : ''}</div>`).join('')}` : ''}
+                    ${spPushed.length ? `<div style="margin-top:${hardLate.length || maintShifted.length ? 10 : 0}px"><b>ĐGTC Offline tự đẩy lùi theo ĐGSC:</b></div>
+                      ${spPushed.map(w => `<div>• ${String(w).replace(/</g, '&lt;')}</div>`).join('')}` : ''}
                   </div>`,
                 });
                 setLoading(!loading);
@@ -6420,9 +6491,11 @@ const ScheduleTest = () => {
       });
       return; // Dừng hàm ở đây
     }
-    if (weighOnly && selectedEvents.some(ev => !inWeighScope(ev.stage_code,
-      calendarRef.current?.getApi().getEventById(ev.id)?.getResources?.()[0]?.extendedProps?.stage_code))) {
-      Swal.fire({ icon: 'warning', title: WEIGH_ONLY_MSG, text: 'Bỏ chọn các lịch khác rồi xoá lại.' });
+    if (weighOnly && selectedEvents.some(ev => {
+      const evApi = calendarRef.current?.getApi().getEventById(ev.id);
+      return !inWeighScope(ev.stage_code, evApi?.getResources?.()[0]?.extendedProps?.stage_code, !!evApi?.extendedProps?.offline_sp);
+    })) {
+      Swal.fire({ icon: 'warning', title: scopeMsg, text: 'Bỏ chọn các lịch khác rồi xoá lại.' });
       return;
     }
     e.stopPropagation();
@@ -6567,7 +6640,14 @@ const ScheduleTest = () => {
     if (weighOnly) {
       if (!Array.isArray(draggedEvent.extendedProps?.rows) && !eventInWeighScope(draggedEvent)) return false;
       const roomStage = dropInfo.resource?.extendedProps?.stage_code;
-      if (roomStage != null && !isWeighStage(roomStage)) return false;
+      if (roomStage != null && !isOwnRoomStage(roomStage)) return false;
+      // Offline SP Scheduler: ĐGTC chỉ vào khu liên kết với phòng ĐGSC, không bắt đầu trước khi ĐGSC xong
+      // (server kiểm tra lại: OfflineSecondaryService::validateMoves)
+      const sp = draggedEvent.extendedProps?.offline_sp;
+      if (scopeKind === 'sp' && sp && !draggedEvent.extendedProps?.is_clearning) {
+        if (sp.rooms?.length && dropInfo.resource && !sp.rooms.map(String).includes(String(dropInfo.resource.id))) return false;
+        if (sp.ready && dropInfo.start < new Date(String(sp.ready).replace(' ', 'T'))) return false;
+      }
     }
 
     if (userID == 1 || userID == 5) {
@@ -6809,7 +6889,7 @@ const ScheduleTest = () => {
       : '';
 
     Swal.fire({
-      title: weighOnly ? 'Bạn muốn submit lịch cân đã sắp?' : 'Bạn muốn submit toàn bộ lịch đã sắp?',
+      title: weighOnly ? (scopeKind === 'sp' ? 'Bạn muốn submit lịch ĐGTC Offline đã sắp?' : 'Bạn muốn submit lịch cân đã sắp?') : 'Bạn muốn submit toàn bộ lịch đã sắp?',
       html: (checkFailures.length
         ? `<div style="background:#fffbeb;border:1px solid #fcd34d;border-radius:6px;padding:10px 12px;color:#92400e;font-size:.9rem;text-align:left;">
              <b>⚠️ Không chạy được: ${checkFailures.join(', ')}.</b><br/>
@@ -7203,11 +7283,20 @@ const ScheduleTest = () => {
     onSelect: selectWeighEvents, pendingChanges, setPendingChanges,
     onGoto: (date) => handleViewChange(null, 'goto', date),
   });
+  // OfflineSp: nút "📦 ĐGTC Offline" (ghép cặp phòng ĐGSC Offline ↔ khu ĐGTC, danh sách, Gợi ý ĐGTC)
+  const offlineSp = useOfflineSp({
+    calendarRef, events, resources, authorization, selectedEvents,
+    onSelect: selectWeighEvents, pendingChanges, setPendingChanges,
+    onGoto: (date) => handleViewChange(null, 'goto', date),
+    onlineRoomSet, roomLinks,
+    autoOn: scopeKind === 'sp', // Offline SP Scheduler: mở sẵn chế độ ghép cặp
+  });
 
   const calendarEvents = useMemo(() => {
     const base = [
       ...events,                     // event sản xuất
       ...weighAssist.draftEvents,    // WeighAssist: khối cân nháp chưa lưu
+      ...offlineSp.draftEvents,      // OfflineSp: khối ĐGTC nháp chưa lưu
       ...buildOffDayEvents(offDays), // background ngày nghỉ
       ...runningEvents,              // phòng đang bận (Nhận phòng → hiện tại)
     ];
@@ -7215,7 +7304,7 @@ const ScheduleTest = () => {
       return [...base, ...personnelEvents];
     }
     return base;
-  }, [events, weighAssist.draftEvents, offDays, personnelEvents, runningEvents, showPersonnel]);
+  }, [events, weighAssist.draftEvents, offlineSp.draftEvents, offDays, personnelEvents, runningEvents, showPersonnel]);
 
   const displayResources = useMemo(() => {
     let baseRes = resources || [];
@@ -7231,8 +7320,9 @@ const ScheduleTest = () => {
     }
     baseRes = lotLinks.filterResources(baseRes); // LotLinks (thử nghiệm): Ctrl + double-click ẩn phòng không liên quan
     baseRes = weighAssist.filterResources(baseRes, beforeUserFilter); // WeighAssist: chỉ phòng cân + phòng có lô cần cân
+    baseRes = offlineSp.filterResources(baseRes, beforeUserFilter); // OfflineSp: phòng ĐGSC Offline xếp cặp với khu ĐGTC
     return roomWip.resources(baseRes); // RoomWip (thử nghiệm): thêm dòng con Tồn chờ vào
-  }, [resources, showPersonnel, selectedStagesFilter, selectedRoomsFilter, roomWip.resources, lotLinks.filterResources, weighAssist.filterResources]);
+  }, [resources, showPersonnel, selectedStagesFilter, selectedRoomsFilter, roomWip.resources, lotLinks.filterResources, weighAssist.filterResources, offlineSp.filterResources]);
 
   const handleConfirmClearningValidation = (e) => {
     const ids = selectedEvents.map(row =>
@@ -7516,7 +7606,8 @@ const ScheduleTest = () => {
     stageMap,
     heightResource,
     authorization,
-    weighOnly, // Weighing Scheduler: nút công cụ + nút sửa nhanh
+    weighOnly, // Weighing Scheduler / Offline SP Scheduler: nút công cụ + nút sửa nhanh
+    scopeKind,
     showRenderBadge,
     showPersonnel,
     isCleaningHidden,
@@ -7528,6 +7619,7 @@ const ScheduleTest = () => {
     overlapIds,
     roomWip.highlight, // RoomWip (thử nghiệm)
     weighAssist.on, weighAssist.targets, // WeighAssist
+    offlineSp.on, offlineSp.lots, offlineSp.draftCount, // OfflineSp
   ];
 
   return (
@@ -7671,7 +7763,9 @@ const ScheduleTest = () => {
             </div>
           )}
           {/* WeighAssist: cụm Sắp lịch cân bán tự động - để cuối hàng (sát mép phải) để không bị xô khi các nhãn cảnh báo hiện / ẩn */}
-          <WeighAssistBar wa={weighAssist} />
+          {scopeKind !== 'sp' && <WeighAssistBar wa={weighAssist} />}
+          {/* OfflineSp: chỉ hiện ở phân xưởng có phòng ĐGSC Offline (người sắp lịch cân không cần) */}
+          {scopeKind !== 'weigh' && <OfflineSpBar sp={offlineSp} />}
         </div>
       </div>
 
@@ -7714,6 +7808,7 @@ const ScheduleTest = () => {
 
             classes.push(...roomWip.classesFor(arg.event)); // RoomWip (thử nghiệm): sáng lô nguồn / tiêu thụ
             classes.push(...weighAssist.classesFor(arg.event)); // WeighAssist: ẩn lô không cần chuẩn bị cân, huy hiệu ⚖
+            classes.push(...offlineSp.classesFor(arg.event)); // OfflineSp: khối ĐGTC nháp, huy hiệu 📦 lô ĐGSC chưa xếp ĐGTC
             const weighKind = weighKindClass(arg.event); // nhãn loại cân phía trên thanh lịch: NL PC / Nang rỗng / NL BP
             if (weighKind) classes.push('fc-weigh-kind', weighKind);
 
@@ -8289,6 +8384,17 @@ const ScheduleTest = () => {
                 tag.className = 'fc-hang-badge fc-missing-badge';
                 tag.textContent = '🧩 thiếu ' + missing.join(', ');
                 tag.title = 'Thiếu lịch ' + missing.join(', ') + ' (công đoạn trước của lô chưa được xếp lịch)';
+                hang.push(tag);
+              }
+              // ĐGTC Offline (14/12/2026, extendedProps.offline_sp - SchedualController::getEvents): nhãn Offline, và
+              // "⚠ Bị đẩy lùi" khi ĐGSC dời trễ làm ĐGTC tự đẩy lùi (stage_plan.secondary_pushed_at) - người sắp lịch xem lại
+              const osp = xp.offline_sp;
+              if (osp && !xp.is_clearning) {
+                const tag = document.createElement('span');
+                tag.className = 'fc-hang-badge ' + (osp.pushed_at ? 'fc-sp-pushed-badge' : 'fc-sp-badge');
+                tag.textContent = osp.pushed_at ? '⚠ Bị đẩy lùi' : '📦 Offline';
+                tag.title = `ĐGTC Offline: ĐGSC ${osp.primary_room_code || ''} xong lúc ${osp.ready ? moment(osp.ready).format('HH:mm DD/MM') : '?'}`
+                  + (osp.pushed_at ? `\nTự đẩy lùi lúc ${moment(osp.pushed_at).format('HH:mm DD/MM')} vì ĐGSC dời trễ - kéo thả / sửa để xác nhận lại.` : '');
                 hang.push(tag);
               }
               if (hang.length) {

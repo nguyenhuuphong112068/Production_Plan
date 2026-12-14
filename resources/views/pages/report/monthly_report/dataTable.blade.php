@@ -43,14 +43,7 @@
             //$update_daily_report = user_has_permission(session('user')['userId'], 'update_daily_report', 'boolean');
             $auth_update = user_has_permission(session('user')['userId'], 'quota_production_update', 'disabled');
 
-            $stage_name = [
-                1 => 'Cân Nguyên Liệu',
-                3 => 'Pha Chế',
-                4 => 'Trộn Hoàn Tất',
-                5 => 'Định Hình',
-                6 => 'Bao Phim',
-                7 => 'ĐGSC - ĐGTC',
-            ];
+            $stage_name = \App\Http\Controllers\Pages\Report\DailyReportController::STAGE_NAME; // dùng chung Báo cáo ngày: 7 ĐGSC, 10 ĐGTC
         @endphp ---
         <!-- /.card-Body -->
         <div class="card-body mt-4">
