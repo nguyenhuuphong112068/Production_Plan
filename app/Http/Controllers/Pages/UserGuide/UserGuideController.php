@@ -46,7 +46,7 @@ class UserGuideController extends Controller
             'title' => 'Định Mức',
             'icon' => 'fas fa-chart-line',
             'summary' => 'Định mức phòng và thời gian sản xuất, định mức khuôn ép vỉ và khuôn Định hình, danh sách nhân viên (tổ, phòng công tác, bậc kỹ năng) và sản phẩm nhân viên được phép làm.',
-            'updated_at' => '2026-12-12',
+            'updated_at' => '2026-12-14',
         ],
         'keHoach' => [
             'title' => 'Kế Hoạch',
@@ -58,7 +58,7 @@ class UserGuideController extends Controller
             'title' => 'Lịch Sản Xuất',
             'icon' => 'fas fa-industry',
             'summary' => 'Lịch Sản Xuất Chart (Gantt, màu cảnh báo), Sắp lịch thủ công (danh sách KHSX, thả lô vào phòng, chỉnh lịch kéo thả, sắp lịch cân bán tự động, ghép lô cân chung), Sắp lịch tự động và nguyên lý hoạt động, Kiểm soát tồn BTP; Thực thi sản xuất (Nhận / Trả phòng, tịnh tuyến lịch), xác nhận hoàn thành, phòng biệt trữ, lịch tuần, danh sách lịch, tiến trình, đề nghị thay đổi KH, lịch sử thay đổi, thẩm định vệ sinh, nhận bao bì, sản lượng.',
-            'updated_at' => '2026-12-12',
+            'updated_at' => '2026-12-14',
         ],
         'lichHcBt' => [
             'title' => 'Lịch HC-BT',
@@ -76,7 +76,7 @@ class UserGuideController extends Controller
             'title' => 'Báo Cáo',
             'icon' => 'fas fa-crosshairs',
             'summary' => 'Báo cáo ngày sản xuất (sản lượng lý thuyết - thực tế, giải trình, tồn công đoạn trước), báo cáo tuần, tháng, OEE và cách tính OEE, Loading, TEEP.',
-            'updated_at' => '2026-11-06',
+            'updated_at' => '2026-12-14',
         ],
         'tonBtp' => [
             'title' => 'Tồn BTP',
@@ -88,19 +88,19 @@ class UserGuideController extends Controller
             'title' => 'Lịch Sử',
             'icon' => 'fas fa-history',
             'summary' => 'Tra cứu lịch sử sản xuất và lịch sử hiệu chuẩn - bảo trì đã hoàn thành, trả lô về trạng thái chưa hoàn thành.',
-            'updated_at' => '2026-11-06',
+            'updated_at' => '2026-12-14',
         ],
         'userPolicy' => [
             'title' => 'User Policy',
             'icon' => 'fas fa-user',
             'summary' => 'Tài khoản người dùng (thêm, quyền riêng, vô hiệu), nhóm phân quyền và ma trận quyền, các nhóm quyền đặc biệt không được đổi tên.',
-            'updated_at' => '2026-11-30',
+            'updated_at' => '2026-12-14',
         ],
         'phanQuyen' => [
             'title' => 'Bảo Mật & Phân Quyền',
             'icon' => 'fas fa-shield-alt',
             'summary' => 'Cách phần mềm tính quyền, nhóm quyền chính và các nhóm quyền / phòng ban đặc biệt, cấp quyền cho người dùng, ma trận nhóm quyền × quyền theo từng nhóm menu, tuân thủ 21 CFR Part 11, quyền không còn dùng.',
-            'updated_at' => '2026-12-12',
+            'updated_at' => '2026-12-14',
         ],
         'dangNhap' => [
             'title' => 'Lịch Sử Đăng Nhập',

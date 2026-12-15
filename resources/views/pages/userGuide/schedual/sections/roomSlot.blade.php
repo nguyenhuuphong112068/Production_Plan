@@ -69,8 +69,12 @@
         ĐGTC vẫn xếp cùng giờ và phần mềm báo trùng lịch để bạn xử lý. Dời riêng ĐGTC thì ĐGSC không đổi (xem
         <a href="#chinh-lich-tay">Chỉnh lịch trên Gantt</a>).</li>
     <li><b>Offline</b>: ĐGSC chạy xong mới chuyển hàng ra khu ĐGTC. ĐGTC bắt đầu sớm nhất <b>khi ĐGSC kết thúc</b>.
-        <b>Sắp lịch tự động không xếp ĐGTC Offline</b>, xếp tay ĐGSC cũng không kéo ĐGTC theo: người lập lịch tự thả ĐGTC
-        Offline từ danh sách KHSX (công đoạn <i>10. Đóng Gói Thứ Cấp</i>).</li>
+        <b>Sắp lịch tự động không xếp ĐGTC Offline</b>, xếp tay ĐGSC cũng không kéo ĐGTC theo cùng giờ: người lập lịch (nhóm
+        quyền <b>Offline SP Scheduler</b>, hoặc Admin / Schedualer) xếp ĐGTC bằng <a href="#dgtc-offline">Gợi ý ĐGTC</a> hoặc thả
+        từ danh sách KHSX (công đoạn <i>10. Đóng Gói Thứ Cấp</i>), chỉ vào khu liên kết, không trước khi ĐGSC xong.</li>
+    <li><b>ĐGSC Offline bị dời trễ</b> (xếp tay hoặc sắp lịch tự động): ĐGTC Offline đã có lịch mà bắt đầu trước khi ĐGSC xong
+        thì <b>tự đẩy lùi</b> tới giờ trống đầu tiên sau lúc ĐGSC xong (khu đang ở hoặc khu liên kết khác), giữ thời lượng, không
+        chồng lô khác, chỉ dời trễ; lịch được đánh dấu <b>⚠ Bị đẩy lùi</b> để người lập lịch xem lại.</li>
     <li>Giữa ĐGSC và ĐGTC không áp thời gian chờ. Sản phẩm chỉ làm ĐGTC xếp như công đoạn thường (sau công đoạn trước, cộng
         thời gian chờ Đóng gói).</li>
     <li>Thả tay ĐGTC sớm hơn mốc trên thì lô bị kéo về đúng mốc. Lịch tô màu <b>Sai Trình Tự Công Đoạn</b> khi ĐGTC Online bắt

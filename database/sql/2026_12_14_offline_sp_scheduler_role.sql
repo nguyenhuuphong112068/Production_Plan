@@ -15,12 +15,16 @@
 -- tự xoá khi người dùng dời / gợi ý lại ĐGTC đó).
 --
 -- Chạy lại nhiều lần không sao. Chọn đúng CSDL trước khi chạy (phpMyAdmin: bấm tên CSDL bên trái).
+--
+-- LƯU Ý phpMyAdmin: KHÔNG thêm câu "SELECT ... FROM information_schema.xxx" đứng riêng (nhất là câu cuối file).
+-- phpMyAdmin đọc câu CUỐI trước khi chạy; nếu câu đó SELECT từ information_schema thì nó chạy CẢ FILE
+-- trong CSDL information_schema -> #1044 Access denied / #1109 Unknown table. Đọc information_schema
+-- trong "SET @x = (SELECT ...)" thì không sao; kiểm tra cột dùng SHOW COLUMNS.
 -- =====================================================================================
 
 -- 1. Cột đánh dấu ĐGTC Offline bị tự đẩy lùi
-SET @pms_db = DATABASE();
 SET @has_col = (SELECT COUNT(*) FROM information_schema.COLUMNS
-                 WHERE TABLE_SCHEMA = @pms_db AND TABLE_NAME = 'stage_plan' AND COLUMN_NAME = 'secondary_pushed_at');
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'stage_plan' AND COLUMN_NAME = 'secondary_pushed_at');
 SET @sql = IF(@has_col = 0,
     'ALTER TABLE `stage_plan` ADD COLUMN `secondary_pushed_at` DATETIME NULL DEFAULT NULL COMMENT ''ĐGTC Offline bị tự đẩy lùi theo ĐGSC (chờ xem lại)''',
     'SELECT ''secondary_pushed_at đã có''');
@@ -44,10 +48,9 @@ SELECT `r`.`id`, `p`.`id`
  WHERE `r`.`name` = 'Offline SP Scheduler'
    AND NOT EXISTS (SELECT 1 FROM `role_permission` `x` WHERE `x`.`role_id` = `r`.`id` AND `x`.`permission_id` = `p`.`id`);
 
--- KIỂM TRA
+-- KIỂM TRA: 1 dòng cột secondary_pushed_at + 1 dòng nhóm quyền (so_quyen = 9)
+SHOW COLUMNS FROM `stage_plan` LIKE 'secondary_pushed_at';
 SELECT `r`.`id`, `r`.`name`, COUNT(`rp`.`permission_id`) AS `so_quyen`
   FROM `roles` `r` LEFT JOIN `role_permission` `rp` ON `rp`.`role_id` = `r`.`id`
  WHERE `r`.`name` = 'Offline SP Scheduler'
  GROUP BY `r`.`id`, `r`.`name`;
-SELECT COUNT(*) AS `co_cot_secondary_pushed_at` FROM information_schema.COLUMNS
- WHERE TABLE_SCHEMA = @pms_db AND TABLE_NAME = 'stage_plan' AND COLUMN_NAME = 'secondary_pushed_at';

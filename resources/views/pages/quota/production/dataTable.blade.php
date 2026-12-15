@@ -406,6 +406,15 @@
         });
     });
 
+    // ĐGSC ở phòng Online: định mức ĐGTC ở khu liên kết được cập nhật/tạo theo (server trả số dòng)
+    function secondarySyncText(sync) {
+        if (!sync) return '';
+        const parts = [];
+        if (sync.updated) parts.push('cập nhật ' + sync.updated);
+        if (sync.created) parts.push('tạo mới ' + sync.created);
+        return parts.length ? ' (ĐGTC: ' + parts.join(', ') + ')' : '';
+    }
+
     $(document).on('change', '.step-checkbox', function() {
 
         let id = $(this).data('id');
@@ -444,7 +453,7 @@
                         })
                         .fire({
                             icon: 'success',
-                            title: 'Cập nhật thành công'
+                            title: 'Cập nhật thành công' + secondarySyncText(res.secondary)
                         });
                 }
             },
@@ -559,7 +568,7 @@
                         })
                         .fire({
                             icon: 'success',
-                            title: 'Cập nhật thành công'
+                            title: 'Cập nhật thành công' + secondarySyncText(res.secondary)
                         });
                 }
             },

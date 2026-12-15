@@ -5,7 +5,8 @@
 | HƯỚNG DẪN SỬ DỤNG - USER POLICY
 |--------------------------------------------------------------------------
 | Nhóm menu User Policy (routes/UserRoute.php), quyền layout_User.
-| Tên nhóm quyền Admin / Schedualer / Executor bị so sánh cứng trong code: đổi tên là mất chức năng.
+| Tên nhóm quyền Admin / Schedualer / Weighing Scheduler / Offline SP Scheduler / Leader / Executor bị so sánh cứng
+| trong code: đổi tên là mất chức năng.
 */
 
 $uc = 'app/Http/Controllers/Pages/User/';

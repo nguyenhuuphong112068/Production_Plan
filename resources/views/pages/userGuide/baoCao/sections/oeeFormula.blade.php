@@ -15,5 +15,6 @@
         </tbody>
     </table>
 </div>
-<p class="mt-2">Ô Ca và Số ngày sửa được trên bảng; sai định dạng báo "Lỗi định dạng!". Bảng chia nhóm theo công đoạn, bấm dấu
-    <b>+ / -</b> để mở / thu nhóm.</p>
+<p class="mt-2">Ô Ca và Số ngày sửa được trên bảng; sai định dạng báo "Lỗi định dạng!". Bảng chia nhóm theo công đoạn (Cân Nguyên Liệu,
+    Pha Chế, Trộn Hoàn Tất, Định Hình, Bao Phim, <b>ĐGSC</b>, <b>ĐGTC</b>), bấm dấu <b>+ / -</b> để mở / thu nhóm. Nhóm <b>ĐGTC</b>
+    gồm các khu ĐGTC; ở Báo Cáo Tuần / Tháng nhóm này chỉ hiện khi khu ĐGTC có công suất trong kỳ, Báo Cáo OEE luôn hiện.</p>

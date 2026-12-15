@@ -470,55 +470,52 @@ function OfflineSpList({ sp }) {
   );
 }
 
-/** Cụm nút trên thanh trên cùng của Gantt (chỉ hiện khi phân xưởng có phòng ĐGSC Offline) */
+/** Cụm nút trên thanh trên cùng của Gantt (chỉ hiện khi phân xưởng có phòng ĐGSC Offline; CSS .tool-group trong Pages/calendar.css).
+ *  14/12/2026: gọn hơn; Gợi ý chỉ hiện khi đã chọn lô (trước đây hiện mờ). */
 export function OfflineSpBar({ sp }) {
   if (!sp.available) return null;
   const { on, counts } = sp;
   const n = sp.selectionCount;
-  const step = (enabled) => 'flex align-items-center gap-2 px-3 py-1 border-round-2xl border-1 transition-colors '
-    + (enabled ? 'bg-purple-100 text-purple-800 border-purple-300 hover:bg-purple-200 cursor-pointer' : 'bg-gray-50 text-gray-400 border-gray-200 cursor-not-allowed');
+  const canSuggest = sp.authorization && n > 0;
 
   return (
     <>
-      <div className="flex align-items-center gap-2 px-2 py-1 border-round-2xl border-1 border-purple-200 bg-purple-50 shadow-1"
-        style={{ whiteSpace: 'nowrap', userSelect: 'none' }}>
-        <span className="text-xs font-bold text-purple-800 px-1"
+      <div className="tool-group tool-group--sp">
+        <span className="tool-group__title"
           title="Sắp lịch ĐGTC Offline: 1. xem phòng ĐGSC Offline cạnh khu ĐGTC, 2. chọn lô ĐGSC (hoặc tick trong danh sách), 3. gợi ý, chỉnh tay rồi bấm 💾">
           📦 ĐGTC Offline
         </span>
         <div
-          className={`flex align-items-center gap-2 px-3 py-1 border-round-2xl border-1 cursor-pointer transition-colors ${on
-            ? 'bg-orange-100 text-orange-800 border-orange-300 hover:bg-orange-200'
-            : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-100'}`}
+          className={`tool-group__btn${on ? ' is-on' : ''}`}
           onClick={sp.toggle}
           title={on
             ? `Đang chỉ hiện phòng ĐGSC Offline và khu ĐGTC liên kết (xếp cặp)${counts ? `: ${counts.need} lô chưa xếp ĐGTC (📦 cam trên lô ĐGSC)` : ''}. Bấm để hiện lại toàn bộ.`
             : 'Chỉ hiện phòng ĐGSC Offline, mỗi phòng nằm ngay trên các khu ĐGTC liên kết'}
         >
           <i className={`pi ${on ? 'pi-eye' : 'pi-eye-slash'}`}></i>
-          <span className="font-bold text-sm">Ghép cặp{on && counts ? ` (${counts.need})` : ''}</span>
+          Ghép cặp
+          {on && counts && <span className="tool-group__count">{counts.need}</span>}
           {on && counts?.need > 0 && sp.authorization && (
-            <i className="pi pi-check-square ml-1 hover:text-orange-600" title="Chọn hết lô ĐGSC đang hiện còn ĐGTC chưa xếp"
+            <i className="pi pi-check-square tool-group__icon-btn" title="Chọn hết lô ĐGSC đang hiện còn ĐGTC chưa xếp"
               onClick={(e) => { e.stopPropagation(); sp.selectNeed(); }}></i>
           )}
         </div>
-        <div className="flex align-items-center gap-2 px-3 py-1 border-round-2xl border-1 cursor-pointer bg-white text-gray-700 border-gray-300 hover:bg-gray-100"
+        <div className="tool-group__btn"
           onClick={() => sp.setShowList(true)} title="Danh sách lô ĐGTC Offline chưa hoàn thành, theo giờ ĐGSC kết thúc">
           <i className="pi pi-list"></i>
-          <span className="font-bold text-sm">Danh sách</span>
+          Danh sách
           {counts?.pushed > 0 && (
-            <span title="ĐGTC bị tự đẩy lùi / bắt đầu trước ĐGSC - cần xem lại"
-              style={{ background: '#d97706', color: '#fff', borderRadius: 8, padding: '0 6px', fontSize: 11 }}>⚠ {counts.pushed}</span>
+            <span className="tool-group__count tool-group__count--warn"
+              title="ĐGTC bị tự đẩy lùi / bắt đầu trước ĐGSC - cần xem lại">⚠ {counts.pushed}</span>
           )}
         </div>
-        {sp.authorization && (
-          <div className={step(n > 0)} onClick={() => n > 0 && sp.suggest()}
-            title={n > 0
-              ? 'Xếp ĐGTC của các lô đang chọn vào khu liên kết trống sớm nhất sau khi ĐGSC xong (theo ca, tránh ngày nghỉ, '
-                + 'lô cùng thành phẩm liền nhau ghép chiến dịch): hiện khối nháp trên lịch, chỉnh tay rồi bấm 💾. Chọn khối nháp rồi bấm = gợi ý lại.'
-              : 'Chọn trên lịch lô ĐGSC ở phòng Offline (hoặc khối ĐGTC nháp) rồi bấm'}>
+        {canSuggest && (
+          <div className="tool-group__btn tool-group__btn--purple" onClick={() => sp.suggest()}
+            title={'Xếp ĐGTC của các lô đang chọn vào khu liên kết trống sớm nhất sau khi ĐGSC xong (theo ca, tránh ngày nghỉ, '
+              + 'lô cùng thành phẩm liền nhau ghép chiến dịch): hiện khối nháp trên lịch, chỉnh tay rồi bấm 💾. Chọn khối nháp rồi bấm = gợi ý lại.'}>
             <i className="pi pi-sparkles"></i>
-            <span className="font-bold text-sm">Gợi ý ĐGTC{n > 0 ? ` (${n})` : ''}</span>
+            Gợi ý ĐGTC
+            <span className="tool-group__count">{n}</span>
           </div>
         )}
       </div>

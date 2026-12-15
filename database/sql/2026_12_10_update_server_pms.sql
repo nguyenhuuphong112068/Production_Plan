@@ -20,8 +20,6 @@
 -- =====================================================================================
 
 SET NAMES utf8mb4;
--- Nhớ tên DB đang cập nhật (phpMyAdmin có thể tự đổi DB đang dùng khi gặp câu đọc information_schema)
-SET @pms_db = DATABASE();
 
 -- Thủ tục phụ: thêm cột nếu chưa có
 DROP PROCEDURE IF EXISTS pms_add_col;
@@ -88,8 +86,9 @@ SELECT `r`.`id`, `p`.`id`
 
 -- =====================================================================================
 -- KIỂM TRA: phải ra 1 dòng quyền gắn nhóm Schedualer + 10 dòng cột.
--- Câu đọc information_schema để CUỐI CÙNG: phpMyAdmin chạy xong câu đó sẽ tự chuyển DB đang dùng
--- sang information_schema, câu nào sau nó sẽ báo #1109 Unknown table.
+-- Đọc information_schema phải BỌC trong bảng con "(...) AS k": câu SELECT ... FROM information_schema.xxx
+-- đứng riêng làm phpMyAdmin đổi DB đang dùng sang information_schema (câu CUỐI file thì đổi cho CẢ FILE
+-- khi file dưới 50 câu) -> #1044 Access denied / #1109 Unknown table.
 -- =====================================================================================
 SELECT `r`.`name` AS `nhom_quyen`, `p`.`name` AS `quyen`
   FROM `role_permission` `rp`
@@ -97,11 +96,13 @@ SELECT `r`.`name` AS `nhom_quyen`, `p`.`name` AS `quyen`
   JOIN `permissions` `p` ON `p`.`id` = `rp`.`permission_id`
  WHERE `p`.`name` = 'category_intermediate_approve';
 
-SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT
-  FROM information_schema.COLUMNS
- WHERE TABLE_SCHEMA = @pms_db
-   AND ((TABLE_NAME IN ('intermediate_category', 'intermediate_category_history')
-         AND COLUMN_NAME IN ('prepared_by_id', 'approved', 'approved_by', 'approved_at'))
-     OR (TABLE_NAME = 'wip_control_settings' AND COLUMN_NAME = 'date_rules')
-     OR (TABLE_NAME = 'room' AND COLUMN_NAME = 'receive_with_primary'))
- ORDER BY TABLE_NAME, ORDINAL_POSITION;
+SELECT `k`.* FROM (
+    SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, ORDINAL_POSITION
+      FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE()
+       AND ((TABLE_NAME IN ('intermediate_category', 'intermediate_category_history')
+             AND COLUMN_NAME IN ('prepared_by_id', 'approved', 'approved_by', 'approved_at'))
+         OR (TABLE_NAME = 'wip_control_settings' AND COLUMN_NAME = 'date_rules')
+         OR (TABLE_NAME = 'room' AND COLUMN_NAME = 'receive_with_primary'))
+) AS `k`
+ ORDER BY `k`.`TABLE_NAME`, `k`.`ORDINAL_POSITION`;

@@ -5,10 +5,18 @@
 </p>
 <div class="ug-callout">
     <i class="fas fa-info-circle"></i>
-    <div><b>Định mức ĐGTC</b> lập riêng cho từng khu ĐGTC, độc lập với ĐGSC. Khi thêm định mức ĐGSC cho một phòng đã liên kết
-        khu ĐGTC (nút 🔗 ở Dữ Liệu Gốc › Phòng Sản Xuất), phần mềm tự tạo định mức ĐGTC ở khu đó với cùng thời gian (nếu khu đó
-        chưa có định mức cho mã này). Sau đó sửa định mức ĐGTC riêng; sửa ĐGSC không làm thay đổi ĐGTC. Mã chỉ làm ĐGTC thì thêm
-        định mức thẳng ở công đoạn ĐGTC.</div>
+    <div><b>Định mức ĐGTC</b> lập riêng cho từng khu ĐGTC. Định mức ĐGSC của phòng đã liên kết khu ĐGTC (nút 🔗 ở Dữ Liệu Gốc ›
+        Phòng Sản Xuất) kéo theo định mức ĐGTC ở các khu đó, tuỳ hình thức chuyển của phòng:
+        <ul class="mb-1">
+            <li><b>Phòng Online</b>: mỗi lần thêm hoặc sửa định mức ĐGSC (nút Sửa, sửa nhanh ô thời gian / số lô chiến dịch / hệ số
+                chiến dịch, tick Khử ẩm EV), định mức ĐGTC của mã đó ở các khu liên kết được <b>tạo mới hoặc cập nhật y hệt</b>
+                (ghi chú không chép; lịch sử định mức ĐGTC lưu bản cũ). Thông báo sau khi lưu có thêm
+                <i>Đã cập nhật n, tạo mới m định mức ĐGTC theo ĐGSC Online</i> (sửa nhanh: <i>(ĐGTC: cập nhật n, tạo mới m)</i>).</li>
+            <li><b>Phòng Offline</b>: chỉ khi thêm định mức ĐGSC, phần mềm tạo định mức ĐGTC ở khu liên kết với cùng thời gian (nếu
+                khu đó chưa có định mức cho mã này). Sau đó hai định mức độc lập: sửa ĐGSC không làm thay đổi ĐGTC.</li>
+        </ul>
+        Sửa định mức ĐGTC riêng thì ĐGSC không đổi (với phòng Online, lần sửa ĐGSC sau sẽ ghi đè lại ĐGTC). Mã chỉ làm ĐGTC thì
+        thêm định mức thẳng ở công đoạn ĐGTC.</div>
 </div>
 @include('pages.userGuide.shared.shot', ['src' => 'img/userGuide/dinhMuc/dinh-muc-san-xuat.png', 'caption' => 'Màn hình Định Mức › Sản Xuất'])
 

@@ -24,6 +24,12 @@
                     <i>trễ hạn BT, không còn khe trống kịp hạn</i> cần người lập lịch xếp lại tay.</td>
             </tr>
             <tr>
+                <td>Hộp cảnh báo <i>ĐGTC Online</i> có dòng <i>ĐGTC tự đẩy lùi</i></td>
+                <td>ĐGSC phòng Offline vừa được xếp trễ hơn ĐGTC đã có lịch, nên ĐGTC tự đẩy lùi ra sau lúc ĐGSC xong. Mỗi dòng: lô,
+                    giờ và khu mới, giờ ĐGSC xong. Lịch đó mang nhãn <b>⚠ Bị đẩy lùi</b>, người lập lịch ĐGTC xem lại (xem
+                    <a href="#dgtc-offline">Sắp lịch ĐGTC Offline</a>).</td>
+            </tr>
+            <tr>
                 <td>Kết quả kiểm soát tồn BTP</td>
                 <td>Khi có nhập Max: xem <a href="#ket-qua-ton-btp">Ràng buộc, kết quả &amp; giới hạn</a>.</td>
             </tr>

@@ -71,7 +71,8 @@
     <span class="ug-swatch" style="background:#dc2626"></span> đỏ <b>Thu hồi dư phẩm</b> treo phía trên bên trái thanh lịch ở
     <b>mọi công đoạn</b> (cân, pha chế, ... đóng gói; cả thanh đang chạy / chờ xác nhận; không gắn cho thanh vệ sinh).
     Các nhãn treo xếp nối nhau theo thứ tự: loại NL của lịch cân · thị trường · Thu hồi dư phẩm · <b>🧩 thiếu ...</b> (khối thiếu
-    lịch công đoạn liền trước, nhãn xanh đậm <span class="ug-swatch" style="background:#0f766e"></span>).
+    lịch công đoạn liền trước, nhãn xanh đậm <span class="ug-swatch" style="background:#0f766e"></span>) · <b>📦 Offline</b> /
+    <b>⚠ Bị đẩy lùi</b> (lịch ĐGTC Offline, xem <a href="#dgtc-offline">Sắp lịch ĐGTC Offline</a>).
 </p>
 
 <h3>Submit lịch</h3>

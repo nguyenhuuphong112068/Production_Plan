@@ -5,7 +5,9 @@
 </p>
 <p>
     Tài khoản nhóm quyền chính <b>Weighing Scheduler</b> chỉ kéo / sửa / xoá được <b>lịch cân</b> và <b>Sự Kiện Khác ở
-    phòng cân</b>, chỉ thả vào phòng cân; chọn lẫn lịch khác rồi kéo hoặc xoá thì phần mềm báo và giữ nguyên (xem <a href="#phan-quyen">Quyền Truy Cập</a>).
+    phòng cân</b>, chỉ thả vào phòng cân; nhóm quyền chính <b>Offline SP Scheduler</b> chỉ với <b>lịch ĐGTC Offline</b> và
+    <b>Sự Kiện Khác ở khu ĐGTC</b>, chỉ thả ĐGTC vào khu liên kết với phòng ĐGSC và không sớm hơn lúc ĐGSC xong. Chọn lẫn
+    lịch khác rồi kéo hoặc xoá thì phần mềm báo và giữ nguyên (xem <a href="#phan-quyen">Quyền Truy Cập</a>).
 </p>
 
 <h3>Chọn lô</h3>
@@ -31,7 +33,10 @@
     <li><b>ĐGSC ở phòng Online:</b> kéo thả hoặc kéo dãn ĐGSC (kể cả các lô ĐGSC bị đẩy theo) thì <b>ĐGTC cùng lô dời theo cùng
         giờ ngay trên Gantt</b>, vào khu liên kết với phòng, vệ sinh theo định mức của khu ĐGTC. Phần ĐGTC đi theo tính vào số
         <b>thay đổi chưa lưu</b>; Hủy thay đổi hoặc <span class="ug-key">Ctrl</span> + <span class="ug-key">Z</span> trả cả ĐGTC về.
-        Bấm 💾 thì phần mềm đặt lại ĐGTC theo ĐGSC. Kéo riêng ĐGTC thì ĐGSC không đổi (phòng Offline: ĐGTC không đi theo ĐGSC).</li>
+        Bấm 💾 thì phần mềm đặt lại ĐGTC theo ĐGSC. Kéo riêng ĐGTC thì ĐGSC không đổi.</li>
+    <li><b>ĐGSC ở phòng Offline:</b> ĐGTC không đi cùng giờ. Nhưng dời ĐGSC <b>trễ</b> tới mức ĐGTC đã có lịch bắt đầu trước khi
+        ĐGSC xong thì bấm 💾 xong, ĐGTC <b>tự đẩy lùi</b> ra sau lúc ĐGSC xong, mang nhãn <b>⚠ Bị đẩy lùi</b>; hộp thông báo
+        sau khi lưu liệt kê các ĐGTC bị đẩy (xem <a href="#dgtc-offline">Sắp lịch ĐGTC Offline</a>).</li>
     <li><b>Lô phía sau bị đè:</b> khi tắt <span class="ug-emoji">🔀</span>, các lô phía sau trong cùng phòng bị chồng lấn
         được đẩy trễ ra vừa đủ, gặp khoảng trống thì dừng. Bật <span class="ug-emoji">🔀</span> trước khi kéo thì các lô
         phía sau và các công đoạn sau của lô dời theo cả chuỗi; lô thuộc chiến dịch có thể dời cả chiến dịch.</li>
@@ -104,6 +109,7 @@
         thao tác. Phần mềm tự khoá <b>không hiện hộp thông báo</b>: bạn chỉ thấy nút ở thanh trên cùng chuyển sang đỏ
         <b>Đang khóa TTSX</b>. Sắp lịch xong nhớ bấm nút <b>Đang khóa TTSX</b> (cạnh ô lọc phòng), hoặc
         <span class="ug-key">Ctrl</span> + <span class="ug-key">L</span>, để mở khoá. Nhóm quyền
-        <b>Weighing Scheduler</b> chỉ khoá <b>các phòng cân</b> của phân xưởng (nút hiện <b>Khóa TTSX cân</b>).
+        <b>Weighing Scheduler</b> chỉ khoá <b>các phòng cân</b> của phân xưởng (nút hiện <b>Khóa TTSX cân</b>); nhóm quyền
+        <b>Offline SP Scheduler</b> chỉ khoá <b>các khu ĐGTC</b> (nút hiện <b>Khóa TTSX ĐGTC</b>).
     </div>
 </div>

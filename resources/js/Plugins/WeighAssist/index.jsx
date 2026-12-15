@@ -493,73 +493,61 @@ function extraHtml(res) {
   </div>`;
 }
 
-/** 2 nút trên thanh trên cùng của Gantt */
+/** Cụm nút trên thanh trên cùng của Gantt (CSS .tool-group trong Pages/calendar.css).
+ *  14/12/2026: gọn hơn; Gợi ý lịch cân / Ghép cân chung chỉ hiện khi đã chọn đủ lô (trước đây hiện mờ). */
 export function WeighAssistBar({ wa }) {
   const { on, counts } = wa;
   const n = wa.eligibleCount;
-  const canSuggest = n > 0;
-  const canMerge = n > 1;
-
-  // Nút trong cụm: luôn hiện (không nhảy chỗ), mờ đi khi chưa dùng được và rê chuột để biết vì sao
-  const ON = {
-    green: 'bg-green-100 text-green-800 border-green-300 hover:bg-green-200 cursor-pointer',
-    cyan: 'bg-cyan-100 text-cyan-800 border-cyan-300 hover:bg-cyan-200 cursor-pointer',
-  };
-  const step = (enabled, color) => 'flex align-items-center gap-2 px-3 py-1 border-round-2xl border-1 transition-colors '
-    + (enabled ? ON[color] : 'bg-gray-50 text-gray-400 border-gray-200 cursor-not-allowed');
+  const canSuggest = wa.authorization && n > 0;
+  const canMerge = wa.authorization && n > 1;
 
   return (
-    <div
-      className="flex align-items-center gap-2 px-2 py-1 border-round-2xl border-1 border-blue-200 bg-blue-50 shadow-1"
-      style={{ whiteSpace: 'nowrap', userSelect: 'none' }}
-    >
-      <span className="text-xs font-bold text-blue-800 px-1" title="Sắp lịch cân bán tự động: 1. lọc lô cần cân, 2. chọn lô trên lịch, 3. gợi ý hoặc ghép cân chung, chỉnh tay rồi bấm 💾">
+    <div className="tool-group">
+      <span className="tool-group__title"
+        title="Sắp lịch cân bán tự động: 1. lọc lô cần cân, 2. chọn lô trên lịch, 3. gợi ý hoặc ghép cân chung, chỉnh tay rồi bấm 💾">
         ⚖ Sắp lịch cân
       </span>
       <div
-        className={`flex align-items-center gap-2 px-3 py-1 border-round-2xl border-1 cursor-pointer transition-colors ${on
-          ? 'bg-orange-100 text-orange-800 border-orange-300 hover:bg-orange-200'
-          : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-100'}`}
+        className={`tool-group__btn${on ? ' is-on' : ''}`}
         onClick={wa.toggle}
         title={on
           ? `Đang chỉ hiện lô cần chuẩn bị cân${counts ? ` trong khung đang xem: ${counts.need} lô chưa có lịch cân (⚖ cam), ${counts.planned} lô đã có lịch cân (⚖ xanh)` : ''}. Bấm để hiện lại toàn bộ lịch.`
           : 'Chỉ hiện các lô PC/THT/ĐH/BP còn công đoạn cân chưa xong và lịch cân chưa cân xong'}
       >
         <i className={`pi ${on ? 'pi-eye' : 'pi-eye-slash'}`}></i>
-        <span className="font-bold text-sm">Lô cần cân{on && counts ? ` (${counts.need})` : ''}</span>
+        Lô cần cân
+        {on && counts && <span className="tool-group__count">{counts.need}</span>}
         {on && counts?.need > 0 && wa.authorization && (
           <i
-            className="pi pi-check-square ml-1 hover:text-orange-600"
+            className="pi pi-check-square tool-group__icon-btn"
             title="Chọn hết các lô chưa có lịch cân đang hiện trên lịch"
             onClick={(e) => { e.stopPropagation(); wa.selectNeed(); }}
           ></i>
         )}
       </div>
-      {wa.authorization && (
-        <>
-          <div
-            className={step(canSuggest, 'green')}
-            onClick={() => canSuggest && wa.suggest(false)}
-            title={canSuggest
-              ? 'Xếp công đoạn cân của các lô đang chọn vào phòng cân trống sớm nhất (tránh ngày nghỉ, không sớm hơn '
-                + `${MAX_DAYS_BEFORE} ngày trước ngày bắt đầu công đoạn sau): hiện khối cân nháp trên lịch, chỉnh tay rồi bấm 💾 để lưu. `
-                + 'Chọn khối nháp rồi bấm = gợi ý lại (tách khối ghép thành từng lô).'
-              : 'Chọn trên lịch các lô PC / THT / ĐH / BP cần cân (hoặc khối cân nháp) rồi bấm'}
-          >
-            <i className="pi pi-sparkles"></i>
-            <span className="font-bold text-sm">Gợi ý lịch cân{canSuggest ? ` (${n})` : ''}</span>
-          </div>
-          <div
-            className={step(canMerge, 'cyan')}
-            onClick={() => canMerge && wa.suggest(true)}
-            title={canMerge
-              ? 'Ghép các lô đang chọn (kể cả lô trong khối cân nháp đang chọn) cùng BTP + cùng loại cân thành MỘT khối cân chung, xếp vào phòng cân trống sớm nhất'
-              : 'Chọn từ 2 lô cùng BTP trở lên rồi bấm để ghép thành một khối cân chung'}
-          >
-            <i className="pi pi-link"></i>
-            <span className="font-bold text-sm">Ghép cân chung{canMerge ? ` (${n})` : ''}</span>
-          </div>
-        </>
+      {canSuggest && (
+        <div
+          className="tool-group__btn tool-group__btn--green"
+          onClick={() => wa.suggest(false)}
+          title={'Xếp công đoạn cân của các lô đang chọn vào phòng cân trống sớm nhất (tránh ngày nghỉ, không sớm hơn '
+            + `${MAX_DAYS_BEFORE} ngày trước ngày bắt đầu công đoạn sau): hiện khối cân nháp trên lịch, chỉnh tay rồi bấm 💾 để lưu. `
+            + 'Chọn khối nháp rồi bấm = gợi ý lại (tách khối ghép thành từng lô).'}
+        >
+          <i className="pi pi-sparkles"></i>
+          Gợi ý lịch cân
+          <span className="tool-group__count">{n}</span>
+        </div>
+      )}
+      {canMerge && (
+        <div
+          className="tool-group__btn tool-group__btn--cyan"
+          onClick={() => wa.suggest(true)}
+          title="Ghép các lô đang chọn (kể cả lô trong khối cân nháp đang chọn) cùng BTP + cùng loại cân thành MỘT khối cân chung, xếp vào phòng cân trống sớm nhất"
+        >
+          <i className="pi pi-link"></i>
+          Ghép cân chung
+          <span className="tool-group__count">{n}</span>
+        </div>
       )}
     </div>
   );

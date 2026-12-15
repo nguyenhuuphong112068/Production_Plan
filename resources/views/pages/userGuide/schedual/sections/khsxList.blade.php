@@ -12,7 +12,7 @@
 <p>
     Ở công đoạn <b>10. Đóng Gói Thứ Cấp</b>, lô ĐGTC có nhãn hình thức theo phòng ĐGSC:
     <span class="badge badge-success">Online</span> (chạy cùng giờ ĐGSC),
-    <span class="badge badge-secondary">Offline</span> (người lập lịch sắp riêng) hoặc
+    <span class="badge badge-secondary">Offline</span> (người lập lịch sắp riêng, xem <a href="#dgtc-offline">Sắp lịch ĐGTC Offline</a>) hoặc
     <span class="badge badge-warning">Online / Offline</span> (ĐGSC chưa xếp lịch, các phòng định mức có cả hai hình thức). ĐGSC đã
     có phòng thì nhãn ghi thêm mã phòng (vd <i>Offline · S63</i>). Rê chuột lên nhãn để xem giải thích. Lô Online thường không cần
     thả tay: thả / kéo ĐGSC thì ĐGTC tự đi theo (xem <a href="#sap-lich-thu-cong">Thả lô vào phòng</a>).
@@ -66,7 +66,7 @@
             <tr><td>🚿</td><td>Bật / tắt <b>lô thẩm định vệ sinh</b> cho các lô đang chọn.</td></tr>
             <tr><td><i class="fas fa-calendar-times"></i></td><td>Bật / tắt <b>Không sắp lịch tự động</b>: lô vẫn nằm trên danh sách, sắp lịch tự động bỏ qua, chỉ xếp được bằng tay.</td></tr>
             <tr><td>Line / Stage</td><td>Công đoạn 3-7: chuyển sang xem theo <b>Line</b> (từng phòng). Chọn phòng ở ô giữa: danh sách hiện các lô chỉ chạy được ở phòng đó hoặc đã chỉ định phòng đó, với <b>thứ tự riêng của Line</b>. Thứ tự này dùng khi sắp lịch tự động <i>Theo Line</i>. Bấm lại để về xem theo công đoạn.</td></tr>
-            <tr><td><i class="fas fa-plus"></i>, <i class="fas fa-trash"></i></td><td>Chỉ ở <b>9. Sự kiện khác</b>: tạo sự kiện ngoài sản xuất (tên sự kiện bắt buộc; số lô bỏ trống là NA, số lượng, ghi chú) để thả vào phòng như một lô; xoá các sự kiện đang chọn. Nhóm quyền <b>Weighing Scheduler</b> chỉ xoá được sự kiện do chính mình tạo.</td></tr>
+            <tr><td><i class="fas fa-plus"></i>, <i class="fas fa-trash"></i></td><td>Chỉ ở <b>9. Sự kiện khác</b>: tạo sự kiện ngoài sản xuất (tên sự kiện bắt buộc; số lô bỏ trống là NA, số lượng, ghi chú) để thả vào phòng như một lô; xoá các sự kiện đang chọn. Nhóm quyền <b>Weighing Scheduler</b> và <b>Offline SP Scheduler</b> chỉ xoá được sự kiện do chính mình tạo.</td></tr>
         </tbody>
     </table>
 </div>

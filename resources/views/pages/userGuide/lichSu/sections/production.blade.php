@@ -1,5 +1,6 @@
 <p>
-    Tra cứu các lô <b>đã hoàn thành</b>. Chọn khoảng ngày (<b>From / To</b>) và <b>Công đoạn</b>. Bảng: Mã / Tên sản phẩm (kèm mã thị trường), Số lô
+    Tra cứu các lô <b>đã hoàn thành</b>. Chọn khoảng ngày (<b>From / To</b>) và <b>Công đoạn</b> (Cân NL, Cân NL Khác - PXTN là Xử lý Bao Bì, Pha Chế, Trộn Hoàn Tất, Định Hình, Bao Phim,
+    <b>Đóng Gói Sơ Cấp</b>, <b>Đóng Gói Thứ Cấp</b>). Bảng: Mã / Tên sản phẩm (kèm mã thị trường), Số lô
     (ưu tiên số lô thực tế, tô xanh), Cỡ lô, Lô thẩm định / thu hồi (badge <b>Thẩm định</b> / <b>Thu hồi dư phẩm</b>), Phòng, Thời gian sản xuất, Thời gian vệ sinh, Sản lượng TT, Phòng BT (biệt trữ), Ghi chú.
 </p>
 <p>Các mốc thời gian hiển thị bằng nhãn màu giống trang <b>Xác Nhận Hoàn Thành</b> (chỉ xem, không sửa):</p>

@@ -189,15 +189,18 @@ SELECT s.deparment_code, s.code AS dgsc, t.code AS dgtc
 FROM room_links l JOIN room s ON s.id = l.source_room_id JOIN room t ON t.id = l.target_room_id
 WHERE s.stage_code = 7 ORDER BY s.deparment_code, s.code;
 
--- Câu này phải để CUỐI: phpMyAdmin chạy xong SELECT trên information_schema sẽ chuyển DB đang dùng
--- sang information_schema, các câu sau sẽ báo #1109 Unknown table.
-SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, COLUMN_DEFAULT
-FROM information_schema.COLUMNS
-WHERE TABLE_SCHEMA = 'pms_IQOQPQ' AND (
-       (TABLE_NAME IN ('intermediate_category', 'intermediate_category_history')
-        AND COLUMN_NAME IN ('weight_1_names', 'prepering_names', 'prepering_parallel', 'blending_names',
-                            'blending_parallel', 'prepared_by_id', 'approved', 'approved_by', 'approved_at'))
-    OR (TABLE_NAME IN ('quota', 'stage_plan') AND COLUMN_NAME IN ('weigh_index', 'weigh_name'))
-    OR (TABLE_NAME = 'room' AND COLUMN_NAME = 'secondary_online')
-    OR (TABLE_NAME = 'wip_control_settings' AND COLUMN_NAME = 'date_rules'))
-ORDER BY TABLE_NAME, ORDINAL_POSITION;   -- mong đợi 24 dòng
+-- Đọc information_schema phải BỌC trong bảng con "(...) AS k": câu SELECT ... FROM information_schema.xxx
+-- đứng riêng làm phpMyAdmin đổi DB đang dùng sang information_schema (câu CUỐI file thì đổi cho CẢ FILE
+-- khi file dưới 50 câu) -> #1044 Access denied / #1109 Unknown table.
+SELECT `k`.* FROM (
+    SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, COLUMN_DEFAULT, ORDINAL_POSITION
+    FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = 'pms_IQOQPQ' AND (
+           (TABLE_NAME IN ('intermediate_category', 'intermediate_category_history')
+            AND COLUMN_NAME IN ('weight_1_names', 'prepering_names', 'prepering_parallel', 'blending_names',
+                                'blending_parallel', 'prepared_by_id', 'approved', 'approved_by', 'approved_at'))
+        OR (TABLE_NAME IN ('quota', 'stage_plan') AND COLUMN_NAME IN ('weigh_index', 'weigh_name'))
+        OR (TABLE_NAME = 'room' AND COLUMN_NAME = 'secondary_online')
+        OR (TABLE_NAME = 'wip_control_settings' AND COLUMN_NAME = 'date_rules'))
+) AS `k`
+ORDER BY `k`.`TABLE_NAME`, `k`.`ORDINAL_POSITION`;   -- mong đợi 24 dòng

@@ -44,9 +44,10 @@
 <h3>Nút "⚖ Lô cần cân": chỉ hiện lô cần chuẩn bị cân</h3>
 @include('pages.userGuide.shared.shot', ['src' => 'img/userGuide/schedual/sap-lich-can.png', 'caption' => 'Đang bật ⚖ Lô cần cân: chỉ còn phòng cân và các phòng có lô cần chuẩn bị cân'])
 <ul>
-    <li>Ba nút sắp lịch cân nằm chung một cụm <b>⚖ Sắp lịch cân</b> ở cuối thanh trên cùng (sát mép phải), theo thứ tự
-        thao tác: <b>Lô cần cân</b> → <b>Gợi ý lịch cân</b> → <b>Ghép cân chung</b>. Cụm luôn đứng yên một chỗ; nút chưa
-        dùng được thì mờ đi, rê chuột lên để biết cần làm gì trước. Bấm <b>Lô cần cân</b> để bật, bấm lần nữa để hiện lại toàn bộ lịch.</li>
+    <li>Các nút sắp lịch cân nằm chung một cụm <b>⚖ Sắp lịch cân</b> ở cuối thanh trên cùng, theo thứ tự thao tác:
+        <b>Lô cần cân</b> → <b>Gợi ý lịch cân</b> → <b>Ghép cân chung</b>. Lúc chưa chọn lô, cụm chỉ có nút <b>Lô cần cân</b>;
+        <b>Gợi ý lịch cân</b> hiện khi đã chọn lô, <b>Ghép cân chung</b> hiện khi chọn từ 2 lô. Rê chuột lên tên cụm hoặc
+        từng nút để xem chú thích. Bấm <b>Lô cần cân</b> để bật, bấm lần nữa để hiện lại toàn bộ lịch.</li>
     <li>Khi bật: các <b>phòng cân luôn hiện</b> (cả khi bộ lọc công đoạn đang bỏ nhóm Cân), các phòng sản xuất khác chỉ còn
         phòng có lô cần chuẩn bị cân trong khung đang xem. Lô không cần chuẩn bị cân và lịch cân đã cân xong bị ẩn; lịch
         BT-HC-TI trên phòng cân vẫn hiện để thấy vì sao phòng không trống.</li>
@@ -54,7 +55,7 @@
         <span class="ug-swatch" style="background:#ea580c"></span> <b>cam</b> = chưa có lịch cân,
         <span class="ug-swatch" style="background:#16a34a"></span> <b>xanh</b> = đã có lịch cân nhưng chưa cân xong,
         <span class="ug-swatch" style="background:#0ea5e9"></span> <b>xanh dương</b> = đã có khối cân nháp (gợi ý chưa lưu), cùng màu khối nháp.</li>
-    <li>Số trong ngoặc trên nút = số lô <b>chưa có lịch cân</b> trong khung đang xem (rê chuột lên nút để xem cả số lô đã có lịch cân).</li>
+    <li>Ô tròn trên nút (khi bật) = số lô <b>chưa có lịch cân</b> trong khung đang xem (rê chuột lên nút để xem cả số lô đã có lịch cân).</li>
     <li>Biểu tượng <i class="far fa-check-square"></i> trong nút: chọn nhanh mọi lô chưa có lịch cân đang hiện trên lịch.</li>
 </ul>
 
@@ -63,7 +64,7 @@
     <li>Chọn các lô <b>PC / THT</b> (cần Cân NL) hoặc <b>ĐH / BP</b> (cần Cân NL khác) trên lịch: bấm từng lô, hoặc bấm
         <i class="far fa-check-square"></i> trong nút <b>⚖ Lô cần cân</b>. Chọn lẫn cả hai loại được; lịch cân, bảo trì
         và lô không có công đoạn cân liên kết trong vùng chọn được bỏ qua.</li>
-    <li>Bấm <b>Gợi ý lịch cân (n)</b>, n = số lô công đoạn sau đang chọn. Nút mờ đi khi chưa chọn lô.</li>
+    <li>Bấm <b>Gợi ý lịch cân</b>; ô tròn trên nút là số lô công đoạn sau đang chọn. Nút chỉ hiện khi đã chọn lô.</li>
     <li>Phần mềm đặt các <b>khối cân nháp</b> lên lịch, ở phòng cân và giờ gợi ý: màu
         <span class="ug-swatch" style="background:#0ea5e9"></span> <b>xanh dương</b>, tên có dấu ✎, viền trắng nét đứt, kèm
         lịch vệ sinh ngay sau. Lô cùng chiến dịch cân chung thành một khối. Khối <b>màu đen</b>: phòng cân không kịp cân xong
@@ -87,7 +88,7 @@
 <h3>Nút "Ghép cân chung": tự chọn các lô cân cùng chiến dịch</h3>
 <ol class="ug-steps">
     <li>Chọn từ 2 lô trở lên: lô PC / THT / ĐH / BP chưa có lịch cân, và / hoặc các <b>khối cân nháp</b> ✎ đã có trên lịch.
-        Nút <b>Ghép cân chung (n)</b> (cạnh nút Gợi ý lịch cân) chỉ bấm được khi đang chọn từ 2 lô.</li>
+        Nút <b>Ghép cân chung</b> (cạnh nút Gợi ý lịch cân) chỉ hiện khi đang chọn từ 2 lô.</li>
     <li>Bấm <b>Ghép cân chung</b>: mọi lô đang chọn <b>cùng BTP và cùng loại cân</b> được cân chung <b>một khối</b>, đặt ở
         phòng cân trống sớm nhất, bất kể mã chiến dịch có sẵn. Lô khác BTP / loại cân không ghép được với nhau: mỗi nhóm
         thành một khối riêng (thông báo ghi rõ). Khối nháp đang chọn được thay bằng khối ghép.</li>

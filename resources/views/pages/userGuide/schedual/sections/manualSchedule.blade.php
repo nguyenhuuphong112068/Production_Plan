@@ -39,7 +39,8 @@
     <li><b>ĐGSC ở phòng Online:</b> thả ĐGSC thì ĐGTC của lô <b>tự xếp cùng giờ</b> (cùng giờ bắt đầu và kết thúc) vào khu ĐGTC
         liên kết với phòng (khu lô đang ở, rồi khu còn trống). Mọi khu liên kết đều bận, hoặc phòng chưa liên kết khu nào, thì
         hiện hộp cảnh báo <b>ĐGTC Online</b> nêu lô và lý do để bạn xử lý. Phòng <b>Offline</b>: ĐGTC không đi theo, phải thả riêng
-        ở công đoạn <i>10. Đóng Gói Thứ Cấp</i>.</li>
+        ở công đoạn <i>10. Đóng Gói Thứ Cấp</i> hoặc dùng <a href="#dgtc-offline">Gợi ý ĐGTC</a>; thả lại ĐGSC trễ hơn ĐGTC đã có
+        lịch thì ĐGTC tự đẩy lùi ra sau lúc ĐGSC xong.</li>
     <li><b>Cân NL nhiều lần:</b> thả lần sau vào <b>cùng phòng</b> với lần trước của lô thì lần sau được kéo về <b>liền sau</b> lần
         trước, lịch vệ sinh giữa hai lần thành VS-I.</li>
     <li><b>Pha Chế:</b> các lô thả cùng một lần được gán <b>chung một mã chiến dịch</b> cho mọi công đoạn.</li>
@@ -77,7 +78,7 @@
 <div class="ug-callout">
     <i class="fas fa-calendar-plus"></i>
     <div><b>Sự kiện khác</b> (công đoạn 9): tạo ở danh sách KHSX bằng nút <i class="fas fa-plus"></i>, rồi thả vào phòng bất
-        kỳ như một lô (nhóm quyền <b>Weighing Scheduler</b>: chỉ phòng cân). Sự kiện không cần định mức; kéo dãn thanh trên Gantt
+        kỳ như một lô (nhóm quyền <b>Weighing Scheduler</b>: chỉ phòng cân; <b>Offline SP Scheduler</b>: chỉ khu ĐGTC). Sự kiện không cần định mức; kéo dãn thanh trên Gantt
         để đổi thời lượng. Tên trên Gantt là <b>tên sự kiện - số lô</b>; xoá lịch thì sự kiện về danh sách KHSX và giữ nguyên tên.
         Sự kiện đã xếp vào phòng thì tổ sản xuất <b>Nhận / Trả phòng</b> được ở chế độ <b>Sự kiện khác</b>
         (xem <a href="#thuc-thi-san-xuat">Thực Thi Sản Xuất</a>). Công tắc <b>Có vệ sinh lại không</b> lúc tạo quyết định sau sự kiện có

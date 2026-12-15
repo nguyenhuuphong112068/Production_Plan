@@ -7637,8 +7637,9 @@ const ScheduleTest = () => {
       `}</style>
 
       {/* Visual Indicator for Selected Events and Pending Changes */}
-      <div ref={topBarRef} className="flex gap-4 mb-2 align-items-center justify-content-between" style={{ minHeight: '20px', flexWrap: 'wrap', rowGap: '4px' }}>
-        <div style={{ zIndex: 10, marginLeft: '20px', display: 'flex', gap: '10px' }}>
+      {/* Hàng lọc + nhãn cảnh báo: CSS .schedule-topbar (calendar.css) làm gọn để lọc và nhãn nằm chung 1 hàng (14/12/2026) */}
+      <div ref={topBarRef} className="schedule-topbar flex gap-3 mb-1 align-items-center justify-content-between" style={{ minHeight: '20px', flexWrap: 'wrap', rowGap: '4px' }}>
+        <div style={{ zIndex: 10, marginLeft: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
           <MultiSelect
             value={selectedStagesFilter || stageFilterOptions.map(o => o.value)}
             options={stageFilterOptions}
@@ -7646,8 +7647,9 @@ const ScheduleTest = () => {
             optionLabel="label"
             placeholder="Lọc công đoạn"
             display="chip"
-            maxSelectedLabels={2}
-            className="w-full md:w-16rem"
+            maxSelectedLabels={1}
+            selectedItemsLabel="{0} công đoạn"
+            className="w-full md:w-9rem"
             filter
           />
           <MultiSelect
@@ -7657,14 +7659,15 @@ const ScheduleTest = () => {
             optionLabel="label"
             placeholder="Lọc phòng sản xuất"
             display="chip"
-            maxSelectedLabels={2}
-            className="w-full md:w-20rem"
+            maxSelectedLabels={1}
+            selectedItemsLabel="{0} phòng"
+            className="w-full md:w-9rem"
             filter
           />
           {/* Khóa / Mở khóa TTSX (Ctrl + L) */}
           {authorization && <ExecLockButton />}
         </div>
-        <div className="flex align-items-center justify-content-end" style={{ flexWrap: 'wrap', columnGap: '1rem', rowGap: '4px', marginLeft: 'auto' }}>
+        <div className="flex align-items-center justify-content-end" style={{ flexWrap: 'wrap', columnGap: '6px', rowGap: '4px', marginLeft: 'auto' }}>
           {showWarnBadges && blackViolationCount > 0 && (
             <div
               className="flex align-items-center gap-2 bg-purple-100 text-purple-800 px-3 py-1 border-round-2xl shadow-1 border-1 border-purple-200 cursor-pointer"

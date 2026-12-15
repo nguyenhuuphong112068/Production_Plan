@@ -53,11 +53,13 @@
 </div>
 
 <p>
-    Thanh trên cùng (phía trên thanh công cụ) có các nút trạng thái như <b>Lô đang chọn</b>, <b>Lịch chưa submit</b>,
-    <b>Tồn BTP</b>, <b>Chỗ trùng giờ</b>... Các nhãn <b>Sự Kiện Đen</b>, <b>Lịch chưa submit</b>, <b>Tồn BTP</b>,
-    <b>Lịch trùng khuôn</b>, <b>Chỗ trùng giờ</b> chỉ hiện với người dùng có nhóm quyền chính <b>Admin</b> hoặc
-    <b>Schedualer</b>. Nút <b>⚖ Lô cần cân</b> và <b>Gợi ý lịch cân</b> dùng để
-    <a href="#sap-lich-can">sắp lịch cân bán tự động</a>.
+    Thanh trên cùng (phía trên thanh công cụ) gồm hai ô lọc <b>công đoạn</b> và <b>phòng</b> (chọn nhiều mục thì ô ghi số mục,
+    vd <i>6 công đoạn</i>, <i>84 phòng</i>; chọn một mục thì hiện tên mục đó), nút <b>Khóa TTSX</b>, rồi các nhãn trạng thái
+    như <b>Lô đang chọn</b>, <b>Lịch chưa submit</b>, <b>Tồn BTP</b>, <b>Chỗ trùng giờ</b>... nằm nối nhau (màn hình hẹp thì xuống hàng). Các nhãn
+    <b>Sự Kiện Đen</b>, <b>Lịch chưa submit</b>, <b>Tồn BTP</b>, <b>Lịch trùng khuôn</b>, <b>Chỗ trùng giờ</b> chỉ hiện với
+    người dùng có nhóm quyền chính <b>Admin</b> hoặc <b>Schedualer</b>. Cuối hàng là cụm <b>⚖ Sắp lịch cân</b> để
+    <a href="#sap-lich-can">sắp lịch cân bán tự động</a> và cụm <b>📦 ĐGTC Offline</b> để <a href="#dgtc-offline">sắp lịch
+    ĐGTC Offline</a> (chỉ hiện ở phân xưởng có phòng ĐGSC Offline).
 </p>
 
 <h3>Nút Khóa TTSX (phím tắt <span class="ug-key">Ctrl</span> + <span class="ug-key">L</span>)</h3>
@@ -70,7 +72,8 @@
     <li><i class="fas fa-lock"></i> <b>Đang khóa TTSX</b> (đỏ): đang khoá. Bấm nút là <b>mở khoá ngay</b>. Rê chuột lên nút
         để xem ai khoá, khoá lúc nào và giờ tự mở.</li>
     <li>Bấm nút hay <span class="ug-key">Ctrl</span> + <span class="ug-key">L</span> đều như nhau; kết quả báo ở góc trên bên phải.</li>
-    <li>Nhóm quyền <b>Weighing Scheduler</b> thấy nút <b>Khóa TTSX cân</b>, chỉ khoá các phòng cân.</li>
+    <li>Nhóm quyền <b>Weighing Scheduler</b> thấy nút <b>Khóa TTSX cân</b>, chỉ khoá các phòng cân. Nhóm quyền
+        <b>Offline SP Scheduler</b> thấy nút <b>Khóa TTSX ĐGTC</b>, chỉ khoá các khu ĐGTC.</li>
     <li>Phím tắt dùng được cả khi đang mở danh sách KHSX hoặc đang gõ trong ô tìm; không có tác dụng khi đang mở một hộp thoại.
         Con trỏ đang ở thanh địa chỉ của trình duyệt thì bấm vào trang trước rồi mới dùng phím tắt.</li>
 </ul>

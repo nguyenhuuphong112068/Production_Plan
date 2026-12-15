@@ -63,8 +63,8 @@
             </tr>
             <tr>
                 <td>Khu ĐGTC nhận hàng từ mỗi phòng ĐGSC, và hình thức chuyển <b>Online</b> / <b>Offline</b> (Dữ Liệu Gốc › Phòng Sản Xuất, nút 🔗)</td>
-                <td>ĐGTC chỉ xếp vào khu đã liên kết. Online: ĐGTC chạy cùng giờ ĐGSC. Offline: người lập lịch sắp riêng, sắp lịch tự
-                    động không xếp ĐGTC Offline.</td>
+                <td>ĐGTC chỉ xếp vào khu đã liên kết. Online: ĐGTC chạy cùng giờ ĐGSC. Offline: người lập lịch sắp riêng (<a href="#dgtc-offline">Gợi ý ĐGTC</a>), sắp lịch tự
+                    động không xếp ĐGTC Offline nhưng ĐGSC xếp trễ thì ĐGTC đã có lịch tự đẩy lùi.</td>
             </tr>
         </tbody>
     </table>

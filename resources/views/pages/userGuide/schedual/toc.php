@@ -24,13 +24,14 @@ $khsx = ['resources/js/Components/ModalSidebar.jsx'];
 $core = ['app/Http/Controllers/Pages/Schedual/SchedualController.php', 'app/Services/MaintenanceShiftService.php'];
 $wip = ['app/Plugins/WipControl', 'resources/js/Plugins/WipControl/index.js'];
 $weigh = ['resources/js/Plugins/WeighAssist/index.jsx', 'app/Services/WeighingAssistService.php', 'app/Http/Controllers/Pages/Schedual/WeighingAssistController.php'];
+$offlineSp = ['resources/js/Plugins/OfflineSp/index.jsx', 'app/Services/OfflineSecondaryService.php', 'app/Http/Controllers/Pages/Schedual/OfflineSecondaryController.php'];
 
 return [
     'Bắt đầu' => [
         ['id' => 'tong-quan', 'file' => 'overview', 'title' => 'Tổng Quan & Thuật Ngữ', 'icon' => 'fas fa-compass',
             'keywords' => 'cong doan pha che tron hoan tat dinh hinh bao phim dong goi btp chien dich viet tat quy trinh'],
         ['id' => 'phan-quyen', 'sources' => array_merge($gantt, ['app/Support/GuidePermissions.php']), 'file' => 'permissions', 'title' => 'Quyền Truy Cập', 'icon' => 'fas fa-user-shield',
-            'keywords' => 'admin schedualer bod phan xuong khoa ttsx weighing scheduler nguoi lap lich can trung tam can'],
+            'keywords' => 'admin schedualer bod phan xuong khoa ttsx weighing scheduler nguoi lap lich can trung tam can offline sp scheduler nguoi lap lich dgtc offline'],
     ],
     'Lịch Sản Xuất Chart' => [
         ['id' => 'man-hinh-gantt', 'sources' => $gantt, 'file' => 'gantt', 'title' => 'Màn Hình Lịch Sản Xuất Chart', 'icon' => 'fas fa-stream',
@@ -54,6 +55,9 @@ return [
         ['id' => 'sap-lich-can', 'sources' => array_merge($gantt, $weigh), 'file' => 'weighAssist', 'title' => 'Sắp Lịch Cân Bán Tự Động', 'icon' => 'fas fa-balance-scale',
             'path' => 'Lịch Sản Xuất › Lịch Sản Xuất Chart › ⚖ Lô cần cân / Gợi ý lịch cân', 'chips' => [$edit],
             'keywords' => 'can nguyen lieu can nl khac lo can can goi y lich can phong can som nhat ngay nghi chien dich can chung loc lo can chuan bi'],
+        ['id' => 'dgtc-offline', 'sources' => array_merge($gantt, $offlineSp), 'file' => 'offlineSp', 'title' => 'Sắp Lịch ĐGTC Offline', 'icon' => 'fas fa-box',
+            'path' => 'Lịch Sản Xuất › Lịch Sản Xuất Chart › 📦 ĐGTC Offline', 'chips' => [['Admin / Schedualer / Offline SP Scheduler', 'is-warn']],
+            'keywords' => 'dgtc offline dong goi thu cap dgsc offline ghep cap khu dgtc lien ket goi y dgtc khoi nhap tim bi day lui tu day lui offline sp scheduler'],
     ],
     'Sắp Lịch Tự Động' => [
         ['id' => 'hop-thoai-sap-lich', 'sources' => $gantt, 'file' => 'autoDialog', 'title' => 'Hộp Thoại Sắp Lịch Tự Động', 'icon' => 'fas fa-robot',

@@ -331,10 +331,18 @@ class ProductionQuotaController extends Controller
 
                 DB::table('quota')->insert($dataToInsert);
 
-                // Định mức ĐGSC mới → tự tạo định mức ĐGTC (độc lập) ở các khu ĐGTC liên kết với phòng đó (nếu chưa có)
+                // Định mức ĐGSC mới → định mức ĐGTC ở các khu liên kết (room_links):
+                //  - phòng Online: tạo mới hoặc cập nhật theo ĐGSC (user 14/12/2026)
+                //  - phòng Offline: chỉ tạo nếu chưa có, sau đó độc lập
+                $sync = [];
                 if ((int) $request->stage_code === Stage::PRIMARY_PACKAGING) {
                         $newIds = DB::table('quota')->whereIn('process_code', array_column($dataToInsert, 'process_code'))->pluck('id')->all();
-                        app(SecondaryPackagingQuotaService::class)->cloneFromPrimary(session('user')['production_code'], $newIds);
+                        $service = app(SecondaryPackagingQuotaService::class);
+                        [$onlineIds, $offlineIds] = $service->splitOnline($newIds);
+                        $sync = $service->syncOnlineFromPrimary($onlineIds, session('user')['fullName']);
+                        if ($offlineIds) {
+                                $service->cloneFromPrimary(session('user')['production_code'], $offlineIds);
+                        }
                 }
                 if (!isset($request->quotaView)) {
                         $SchedualController = new SchedualController();
@@ -344,7 +352,7 @@ class ProductionQuotaController extends Controller
                 }
 
 
-                return redirect()->back()->with('success', 'Đã thêm thành công!');
+                return redirect()->back()->with('success', 'Đã thêm thành công!' . $this->secondarySyncMessage($sync));
         }
 
         public function update(Request $request)
@@ -392,7 +400,13 @@ class ProductionQuotaController extends Controller
                         'prepared_by' => session('user')['fullName'],
                         'updated_at' => now(),
                 ]);
-                return redirect()->back()->with('success', 'Cập nhật thành công!');
+
+                // ĐGSC ở phòng Online → định mức ĐGTC ở khu liên kết đi theo
+                $sync = app(SecondaryPackagingQuotaService::class)
+                        ->syncOnlineFromPrimary([(int) $request->id], session('user')['fullName']);
+                $message = 'Cập nhật thành công!' . $this->secondarySyncMessage($sync);
+
+                return redirect()->back()->with('success', $message);
         }
 
         public function deActive(Request $request)
@@ -448,7 +462,10 @@ class ProductionQuotaController extends Controller
                                 $query->update(['keep_dry' => $request->checked == "false" ? 0 : 1]);
                         });
 
-                return response()->json(['success' => true]);
+                $sync = app(SecondaryPackagingQuotaService::class)
+                        ->syncOnlineFromPrimary([(int) $request->id], session('user')['fullName'], ['keep_dry']);
+
+                return response()->json(['success' => true, 'secondary' => $sync]);
         }
 
         public function updateTime(Request $request)
@@ -463,7 +480,11 @@ class ProductionQuotaController extends Controller
                                 'updated_at' => now(),
                         ]);
 
-                return response()->json(['success' => true]);
+                // Sửa nhanh một ô của ĐGSC Online → chỉ ô đó được chép sang ĐGTC (ghi chú không chép)
+                $sync = app(SecondaryPackagingQuotaService::class)
+                        ->syncOnlineFromPrimary([(int) $request->id], session('user')['fullName'], [$request->name]);
+
+                return response()->json(['success' => true, 'secondary' => $sync]);
         }
 
         public function history(Request $request)
@@ -483,29 +504,24 @@ class ProductionQuotaController extends Controller
                 ]);
         }
 
+        /** Phần thông báo thêm sau khi đồng bộ ĐGTC theo ĐGSC Online */
+        private function secondarySyncMessage(array $sync): string
+        {
+                $parts = [];
+                if ($sync['updated'] ?? 0) {
+                        $parts[] = 'cập nhật ' . $sync['updated'];
+                }
+                if ($sync['created'] ?? 0) {
+                        $parts[] = 'tạo mới ' . $sync['created'];
+                }
+                return $parts ? ' Đã ' . implode(', ', $parts) . ' định mức ĐGTC theo ĐGSC Online.' : '';
+        }
+
         private function logQuotaHistory($quota_id)
         {
                 $quota = DB::table('quota')->where('id', $quota_id)->first();
                 if ($quota) {
-                        DB::table('quota_history')->insert([
-                                'quota_id' => $quota->id,
-                                'process_code' => $quota->process_code . '_' . time() . '_' . rand(100, 999),
-                                'intermediate_code' => $quota->intermediate_code ?? '',
-                                'finished_product_code' => $quota->finished_product_code ?? '',
-                                'room_id' => $quota->room_id ?? 0,
-                                'p_time' => $quota->p_time ?? '0',
-                                'm_time' => $quota->m_time ?? '0',
-                                'C1_time' => $quota->C1_time ?? '0',
-                                'C2_time' => $quota->C2_time ?? '0',
-                                'stage_code' => $quota->stage_code ?? 0,
-                                'maxofbatch_campaign' => $quota->maxofbatch_campaign ?? 0,
-                                'note' => $quota->note ?? '',
-                                'deparment_code' => $quota->deparment_code ?? '',
-                                'active' => $quota->active ?? 1,
-                                'prepared_by' => session('user')['fullName'] ?? '',
-                                'created_at' => now(),
-                                'updated_at' => now(),
-                        ]);
+                        app(SecondaryPackagingQuotaService::class)->logHistory($quota, session('user')['fullName'] ?? '');
                 }
         }
 }
