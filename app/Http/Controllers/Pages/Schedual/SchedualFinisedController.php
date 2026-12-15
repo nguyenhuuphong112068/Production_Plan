@@ -644,18 +644,24 @@ class SchedualFinisedController extends Controller
                                 );
                         }
 
-                        if ($request->actual_batch) {
+                        // Cân NL: ✓ lần đầu chốt số lô thực tế + đánh dấu đã cân. Số lô KHÔNG sửa ở trang này (15/12/2026):
+                        // lấy số lô hiện có trong CSDL, bỏ qua actual_batch gửi lên
+                        if ((int) $stage_code === 1 && $current && !$current->finished) {
 
-                                $plan_master_id = DB::table('stage_plan')
-                                        ->where('id', $request->id)
-                                        ->value('plan_master_id');
+                                $plan_master_id = $current->plan_master_id;
 
-                                DB::table('plan_master')
-                                        ->where('main_parkaging_id', $plan_master_id)
-                                        ->update([
-                                                'actual_batch' => $request->actual_batch,
-                                                'weighed'      => 1
-                                        ]);
+                                $batch = DB::table('plan_master')
+                                        ->where('id', $plan_master_id)
+                                        ->value(DB::raw('COALESCE(actual_batch, batch)'));
+
+                                if ($batch) {
+                                        DB::table('plan_master')
+                                                ->where('main_parkaging_id', $plan_master_id)
+                                                ->update([
+                                                        'actual_batch' => $batch,
+                                                        'weighed'      => 1
+                                                ]);
+                                }
                         }
 
                         /* ĐGTC theo ĐGSC (11/12/2026, công tắc "ĐGTC theo ĐGSC Online" ở trang Thực Thi Sản Xuất BẬT, phòng ĐGSC

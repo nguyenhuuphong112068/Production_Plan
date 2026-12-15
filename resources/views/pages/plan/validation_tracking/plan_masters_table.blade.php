@@ -29,7 +29,8 @@
                                 'Đã THT' => 'background-color: #90caf9; color: #0d47a1;',
                                 'Đã định hình' => 'background-color: #64b5f6; color: #0d47a1;',
                                 'Đã Bao phim' => 'background-color: #42a5f5; color: #ffffff;',
-                                'Hoàn Tất ĐG' => 'background-color: #1e88e5; color: #ffffff;',
+                                'Đã ĐGSC' => 'background-color: #1e88e5; color: #ffffff;',
+                                'Đã ĐGTC' => 'background-color: #1565c0; color: #ffffff;',
                                 'Hoàn Tất' => 'background-color: #1565c0; color: #ffffff;',
                                 'Hủy' => 'background-color: red; color: white;',
                             ];

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages\Plan;
 
 use App\Http\Controllers\Controller;
+use App\Support\BatchStatus;
 use Illuminate\Http\Request;
 use App\Models\ValidationTracking;
 use App\Models\ValidationTrackingIntermediateCategory;
@@ -275,16 +276,7 @@ class ValidationTrackingController extends Controller
                 'finished_product_category.deparment_code',
                 'market.name as market_name',
                 'specification.name as specification',
-                DB::raw("CASE
-                        WHEN plan_master.cancel = 1 THEN 'Hủy'
-                        WHEN stage_plan.finished = 1 AND sp_max.max_stage_code = sp_possible.max_possible_stage_code THEN 'Hoàn Tất'
-                        WHEN stage_plan.finished = 1 AND sp_max.max_stage_code = 1 THEN 'Đã Cân'
-                        WHEN stage_plan.finished = 1 AND sp_max.max_stage_code = 3 THEN 'Đã Pha chế'
-                        WHEN stage_plan.finished = 1 AND sp_max.max_stage_code = 4 THEN 'Đã THT'
-                        WHEN stage_plan.finished = 1 AND sp_max.max_stage_code = 5 THEN 'Đã định hình'
-                        WHEN stage_plan.finished = 1 AND sp_max.max_stage_code = 6 THEN 'Đã Bao phim'
-                        WHEN stage_plan.finished = 1 AND sp_max.max_stage_code = 7 THEN 'Hoàn Tất ĐG'
-                        ELSE 'Chưa làm' END AS status")
+                DB::raw(BatchStatus::sqlCase('stage_plan.finished', 'sp_max.max_stage_code', 'sp_possible.max_possible_stage_code', 'plan_master.cancel') . ' AS status')
             )
             ->whereIn('plan_master.id', $planMasterIds)
             ->leftJoin('finished_product_category', 'plan_master.product_caterogy_id', '=', 'finished_product_category.id')

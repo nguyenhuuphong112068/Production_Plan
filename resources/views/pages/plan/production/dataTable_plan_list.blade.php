@@ -131,7 +131,7 @@
                             <th rowspan="2">Tình Trạng</th>
                             <th rowspan="2">Sản Lượng Lý Thuyết (ĐV)</th>
 
-                            <th colspan="9" style="text-align:center;">
+                            <th colspan="10" style="text-align:center;">
                                 Tình Trạng Sản Xuất
                             </th>
 
@@ -150,7 +150,8 @@
                             <th>Đã THT</th>
                             <th>Đã ĐH</th>
                             <th>Đã BP</th>
-                            <th>Đã ĐG</th>
+                            <th>Đã ĐGSC</th>
+                            <th>Đã ĐGTC</th>
                             <th>Hủy Kế Hoạch</th>
                         </tr>
                     </thead>
@@ -225,8 +226,12 @@
                                         {{ ($data->status_counts['Đã Bao phim'] ?? 0) == 0 ? 'disabled' : '' }}>{{ $data->status_counts['Đã Bao phim'] ?? 0 }}</button>
                                 </td>
                                 <td><button class="btn-status-count btn-show-status-batches"
-                                        data-plan-list-id="{{ $data->id }}" data-status="Hoàn Tất ĐG"
-                                        {{ ($data->status_counts['Hoàn Tất ĐG'] ?? 0) == 0 ? 'disabled' : '' }}>{{ $data->status_counts['Hoàn Tất ĐG'] ?? 0 }}</button>
+                                        data-plan-list-id="{{ $data->id }}" data-status="Đã ĐGSC"
+                                        {{ ($data->status_counts['Đã ĐGSC'] ?? 0) == 0 ? 'disabled' : '' }}>{{ $data->status_counts['Đã ĐGSC'] ?? 0 }}</button>
+                                </td>
+                                <td><button class="btn-status-count btn-show-status-batches"
+                                        data-plan-list-id="{{ $data->id }}" data-status="Đã ĐGTC"
+                                        {{ ($data->status_counts['Đã ĐGTC'] ?? 0) == 0 ? 'disabled' : '' }}>{{ $data->status_counts['Đã ĐGTC'] ?? 0 }}</button>
                                 </td>
                                 <td><button class="btn-status-count btn-show-status-batches"
                                         data-plan-list-id="{{ $data->id }}" data-status="Hủy"
@@ -296,7 +301,7 @@
                                 <th rowspan="2">STT</th>
                                 <th rowspan="2">Tháng</th>
                                 <th rowspan="2">Sản Lượng Lý Thuyết (ĐV)</th>
-                                <th colspan="9" style="text-align:center;">Tình Trạng Sản Xuất</th>
+                                <th colspan="10" style="text-align:center;">Tình Trạng Sản Xuất</th>
                                 <th rowspan="2">Chi Tiết</th>
                                 <th rowspan="2">Lịch Chưa Sắp</th>
                             </tr>
@@ -308,7 +313,8 @@
                                 <th>Đã THT</th>
                                 <th>Đã ĐH</th>
                                 <th>Đã BP</th>
-                                <th>Đã ĐG</th>
+                                <th>Đã ĐGSC</th>
+                                <th>Đã ĐGTC</th>
                                 <th>Hủy Kế Hoạch</th>
                             </tr>
                         </thead>
@@ -352,8 +358,13 @@
                                     </td>
                                     <td><button class="btn-status-count btn-show-status-batches"
                                             data-filter-type="expected" data-month="{{ $month_data->month }}"
-                                            data-status="Hoàn Tất ĐG"
-                                            {{ ($month_data->status_counts['Hoàn Tất ĐG'] ?? 0) == 0 ? 'disabled' : '' }}>{{ $month_data->status_counts['Hoàn Tất ĐG'] ?? 0 }}</button>
+                                            data-status="Đã ĐGSC"
+                                            {{ ($month_data->status_counts['Đã ĐGSC'] ?? 0) == 0 ? 'disabled' : '' }}>{{ $month_data->status_counts['Đã ĐGSC'] ?? 0 }}</button>
+                                    </td>
+                                    <td><button class="btn-status-count btn-show-status-batches"
+                                            data-filter-type="expected" data-month="{{ $month_data->month }}"
+                                            data-status="Đã ĐGTC"
+                                            {{ ($month_data->status_counts['Đã ĐGTC'] ?? 0) == 0 ? 'disabled' : '' }}>{{ $month_data->status_counts['Đã ĐGTC'] ?? 0 }}</button>
                                     </td>
                                     <td><button class="btn-status-count btn-show-status-batches"
                                             data-filter-type="expected" data-month="{{ $month_data->month }}"
@@ -405,7 +416,7 @@
                             <tr>
                                 <th rowspan="2">STT</th>
                                 <th rowspan="2">Tháng</th>
-                                <th colspan="5" style="text-align:center;">Tình Trạng Sản Xuất</th>
+                                <th colspan="6" style="text-align:center;">Tình Trạng Sản Xuất</th>
                                 {{-- <th rowspan="2">Tổng TG SX</th>
                                 <th rowspan="2">Tổng TG VS</th> --}}
                                 <th rowspan="2">Ngày Nghỉ</th>
@@ -416,7 +427,8 @@
                                 <th>THT</th>
                                 <th>Định Hình</th>
                                 <th>Bao Phim</th>
-                                <th>Đóng Gói</th>
+                                <th>ĐGSC</th>
+                                <th>ĐGTC</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -550,30 +562,32 @@
                                             </div>
                                         @endif
                                     </td>
+                                    @foreach (['Đã ĐGSC', 'Đã ĐGTC'] as $packStatus)
                                     <td><button class="btn-status-count btn-show-actual-status-batches"
                                             data-filter-type="actual" data-month="{{ $month_data->month }}"
-                                            data-status="Hoàn Tất ĐG"
-                                            {{ ($month_data->status_counts['Hoàn Tất ĐG'] ?? 0) == 0 ? 'disabled' : '' }}>{{ $month_data->status_counts['Hoàn Tất ĐG'] ?? 0 }}</button>
-                                        @if (($month_data->status_counts['Hoàn Tất ĐG'] ?? 0) > 0)
+                                            data-status="{{ $packStatus }}"
+                                            {{ ($month_data->status_counts[$packStatus] ?? 0) == 0 ? 'disabled' : '' }}>{{ $month_data->status_counts[$packStatus] ?? 0 }}</button>
+                                        @if (($month_data->status_counts[$packStatus] ?? 0) > 0)
                                             <div class="mt-2">
                                                 <span class="badge badge-success px-2 py-1"
                                                     style="font-size: 14px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
-                                                    {{ number_format($month_data->status_yields['Hoàn Tất ĐG'] ?? 0) }}
+                                                    {{ number_format($month_data->status_yields[$packStatus] ?? 0) }}
                                                     <span style="font-size: 11px; font-weight: normal;">ĐV</span>
                                                 </span>
                                             </div>
                                             <div class="mt-1 text-muted" style="font-size: 13px; line-height: 1.4;">
                                                 <div><i class="fas fa-industry text-primary"></i> <span
                                                         class="font-weight-bold">SX:</span>
-                                                    {{ formatMins($month_data->status_production_minutes['Hoàn Tất ĐG'] ?? 0) }}
+                                                    {{ formatMins($month_data->status_production_minutes[$packStatus] ?? 0) }}
                                                 </div>
                                                 <div><i class="fas fa-broom text-warning"></i> <span
                                                         class="font-weight-bold">VS:</span>
-                                                    {{ formatMins($month_data->status_cleaning_minutes['Hoàn Tất ĐG'] ?? 0) }}
+                                                    {{ formatMins($month_data->status_cleaning_minutes[$packStatus] ?? 0) }}
                                                 </div>
                                             </div>
                                         @endif
                                     </td>
+                                    @endforeach
                                     @php
                                         $daysInMonth = \Carbon\Carbon::createFromFormat('m-Y', $month_data->month)
                                             ->daysInMonth;
@@ -610,7 +624,8 @@
                                 <option value="Đã THT">Trộn Hoàn Tất</option>
                                 <option value="Đã định hình">Định Hình</option>
                                 <option value="Đã Bao phim">Bao Phim</option>
-                                <option value="Hoàn Tất ĐG">Đóng Gói</option>
+                                <option value="Đã ĐGSC">Đóng Gói Sơ Cấp</option>
+                                <option value="Đã ĐGTC">Đóng Gói Thứ Cấp</option>
                             </select>
                         </div>
                     </div>

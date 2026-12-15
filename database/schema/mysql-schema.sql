@@ -1346,6 +1346,7 @@ CREATE TABLE `plan_master_history` (
   `version` tinyint(4) NOT NULL,
   `level` tinyint(4) DEFAULT NULL,
   `batch` varchar(100) NOT NULL,
+  `actual_batch` varchar(100) DEFAULT NULL,
   `expected_date` date NOT NULL,
   `is_val` tinyint(1) NOT NULL DEFAULT 0,
   `is_validation_tracking` tinyint(1) NOT NULL DEFAULT 0,

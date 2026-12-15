@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages\Plan;
 
+use App\Support\BatchStatus;
 use App\Support\IntermediateApproval;
 use App\Http\Controllers\Controller;
 use App\Models\PublicationTrackingDetail;
@@ -149,19 +150,7 @@ class ProductionPlanController extends Controller
                                 'fc.batch_qty',
                                 DB::raw("DATE_FORMAT(pm.expected_date, '%m-%Y') as expected_month"),
                                 DB::raw("DATE_FORMAT(sp.actual_start, '%m-%Y') as actual_month"),
-                                DB::raw("
-                                CASE
-                                WHEN pm.cancel = 1 THEN 'Hủy'
-                                WHEN sp.finished = 1 AND sp_max.max_stage_code < 7 AND sp_max.max_stage_code = sp_possible.max_possible_stage_code THEN 'Hoàn Tất'
-                                WHEN sp.finished = 1 AND sp_max.max_stage_code = 1 THEN 'Đã Cân'
-                                WHEN sp.finished = 1 AND sp_max.max_stage_code = 3 THEN 'Đã Pha chế'
-                                WHEN sp.finished = 1 AND sp_max.max_stage_code = 4 THEN 'Đã THT'
-                                WHEN sp.finished = 1 AND sp_max.max_stage_code = 5 THEN 'Đã định hình'
-                                WHEN sp.finished = 1 AND sp_max.max_stage_code = 6 THEN 'Đã Bao phim'
-                                WHEN sp.finished = 1 AND sp_max.max_stage_code = 7 THEN 'Hoàn Tất ĐG'
-                                ELSE 'Chưa làm'
-                                END AS status
-                        ")
+                                DB::raw(BatchStatus::sqlCase('sp.finished', 'sp_max.max_stage_code', 'sp_possible.max_possible_stage_code', 'pm.cancel') . ' AS status')
                         )
                         ->get();
 
@@ -185,7 +174,7 @@ class ProductionPlanController extends Controller
                                                 ->where('status', 'Chưa làm')
                                                 ->sum('batch_qty'),
                                         'batch_qty_not_finished' => $rows
-                                                ->whereNotIn('status', ['Hoàn Tất ĐG', 'Hủy'])
+                                                ->whereNotIn('status', BatchStatus::CLOSED)
                                                 ->sum('batch_qty'),
                                 ];
                         });
@@ -214,7 +203,7 @@ class ProductionPlanController extends Controller
                                                 ->where('status', 'Chưa làm')
                                                 ->sum('batch_qty'),
                                         'batch_qty_not_finished' => $rows
-                                                ->whereNotIn('status', ['Hoàn Tất ĐG', 'Hủy'])
+                                                ->whereNotIn('status', BatchStatus::CLOSED)
                                                 ->sum('batch_qty'),
                                 ];
                         })
@@ -277,13 +266,7 @@ class ProductionPlanController extends Controller
                                 $total_cleaning_minutes = 0;
 
                                 foreach ($rows as $row) {
-                                        $status = '';
-                                        if ($row->stage_code == 1) $status = 'Đã Cân';
-                                        elseif ($row->stage_code == 3) $status = 'Đã Pha chế';
-                                        elseif ($row->stage_code == 4) $status = 'Đã THT';
-                                        elseif ($row->stage_code == 5) $status = 'Đã định hình';
-                                        elseif ($row->stage_code == 6) $status = 'Đã Bao phim';
-                                        elseif ($row->stage_code == 7) $status = 'Hoàn Tất ĐG';
+                                        $status = BatchStatus::BY_STAGE[(int) $row->stage_code] ?? '';
 
                                         if ($status) {
                                                 $status_counts[$status] = ($status_counts[$status] ?? 0) + 1;
@@ -377,6 +360,7 @@ class ProductionPlanController extends Controller
                                 'Đã THT' => 0,
                                 'Đã định hình' => 0,
                                 'Đã Bao phim' => 0,
+                                BatchStatus::PRIMARY_PACKED => 0,
                         ],
                         'batch_qty_pending' => 0,
                         'product_names' => '',
@@ -388,7 +372,7 @@ class ProductionPlanController extends Controller
                 foreach ($datas as $item) {
                         //dd ($item);
                         $notFinished = collect($item->status_counts)
-                                ->except(['Hoàn Tất ĐG', 'Hoàn Tất', 'Hủy'])
+                                ->except(BatchStatus::CLOSED)
                                 ->sum();
 
                         if ($notFinished > 0) {
@@ -398,7 +382,7 @@ class ProductionPlanController extends Controller
                                 // cộng từng trạng thái
                                 foreach ($item->status_counts as $status => $count) {
 
-                                        if (!in_array($status, ['Hoàn Tất ĐG', 'Hoàn Tất', 'Hủy'])) {
+                                        if (!in_array($status, BatchStatus::CLOSED)) {
 
                                                 if (!isset($pending_plan->status_counts[$status])) {
                                                         $pending_plan->status_counts[$status] = 0;
@@ -501,16 +485,7 @@ class ProductionPlanController extends Controller
                                 'finished_product_category.unit_batch_qty',
                                 'finished_product_category.deparment_code',
                                 'source_material.name as source_material_name',
-                                DB::raw("CASE
-                                        WHEN plan_master.cancel = 1 THEN 'Hủy'
-                                        WHEN stage_plan.finished = 1 AND sp_max.max_stage_code = sp_possible.max_possible_stage_code THEN 'Hoàn Tất'
-                                        WHEN stage_plan.finished = 1 AND sp_max.max_stage_code = 1 THEN 'Đã Cân'
-                                        WHEN stage_plan.finished = 1 AND sp_max.max_stage_code = 3 THEN 'Đã Pha chế'
-                                        WHEN stage_plan.finished = 1 AND sp_max.max_stage_code = 4 THEN 'Đã THT'
-                                        WHEN stage_plan.finished = 1 AND sp_max.max_stage_code = 5 THEN 'Đã định hình'
-                                        WHEN stage_plan.finished = 1 AND sp_max.max_stage_code = 6 THEN 'Đã Bao phim'
-                                        WHEN stage_plan.finished = 1 AND sp_max.max_stage_code = 7 THEN 'Hoàn Tất ĐG'
-                                        ELSE 'Chưa làm' END AS status")
+                                DB::raw(BatchStatus::sqlCase('stage_plan.finished', 'sp_max.max_stage_code', 'sp_possible.max_possible_stage_code', 'plan_master.cancel') . ' AS status')
                         )
                         ->where('plan_master.active', 1)
                         ->where('pl.type', 1)
@@ -657,19 +632,7 @@ class ProductionPlanController extends Controller
                                 'finished_product_category.deparment_code',
                                 'source_material.name as source_material_name',
 
-                                DB::raw("
-                                CASE
-                                        WHEN plan_master.cancel = 1 THEN 'Hủy'
-                                        WHEN stage_plan.finished = 1 AND sp_max.max_stage_code = sp_possible.max_possible_stage_code THEN 'Hoàn Tất'
-                                        WHEN stage_plan.finished = 1 AND sp_max.max_stage_code = 1 THEN 'Đã Cân'
-                                        WHEN stage_plan.finished = 1 AND sp_max.max_stage_code = 3 THEN 'Đã Pha chế'
-                                        WHEN stage_plan.finished = 1 AND sp_max.max_stage_code = 4 THEN 'Đã THT'
-                                        WHEN stage_plan.finished = 1 AND sp_max.max_stage_code = 5 THEN 'Đã định hình'
-                                        WHEN stage_plan.finished = 1 AND sp_max.max_stage_code = 6 THEN 'Đã Bao phim'
-                                        WHEN stage_plan.finished = 1 AND sp_max.max_stage_code = 7 THEN 'Hoàn Tất ĐG'
-                                        ELSE 'Chưa làm'
-                                        END AS status
-                                ")
+                                DB::raw(BatchStatus::sqlCase('stage_plan.finished', 'sp_max.max_stage_code', 'sp_possible.max_possible_stage_code', 'plan_master.cancel') . ' AS status')
                         )
                         ->whereIn('plan_master.plan_list_id', DB::table('plan_list')->where('deparment_code', session('user')['production_code'])->pluck('id'))
                         ->where('plan_master.plan_list_id', ">", 23)
@@ -1269,6 +1232,7 @@ class ProductionPlanController extends Controller
 
                         'level' => $request->level,
                         'batch' => $request->batch,
+                        'actual_batch' => $plan->actual_batch,
                         'expected_date' => $request->expected_date,
                         'is_val' => $request->is_val == null ? 0 : 1,
                         'is_validation_tracking' => $hasActive ? 1 : 0,
@@ -1459,6 +1423,7 @@ class ProductionPlanController extends Controller
 
                                                 'level' => $updatedPlan->level,
                                                 'batch' => $updatedPlan->batch,
+                                                'actual_batch' => $updatedPlan->actual_batch,
                                                 'expected_date' => $updatedPlan->expected_date,
                                                 'is_val' => $updatedPlan->is_val,
                                                 'is_validation_tracking' => $hasActive ? 1 : 0,
@@ -1521,6 +1486,7 @@ class ProductionPlanController extends Controller
                                                         'version' => $newVersion,
                                                         'level' => $op->level,
                                                         'batch' => $currentBatch,
+                                                        'actual_batch' => $op->actual_batch,
                                                         'expected_date' => $op->expected_date,
                                                         'is_val' => $op->is_val,
                                                         'is_validation_tracking' => $hasActive ? 1 : 0,
@@ -1582,6 +1548,7 @@ class ProductionPlanController extends Controller
                                                                         'version' => $newVersion,
                                                                         'level' => $sp->level,
                                                                         'batch' => $parentPlan->batch,
+                                                                        'actual_batch' => $sp->actual_batch,
                                                                         'expected_date' => $sp->expected_date,
                                                                         'is_val' => $sp->is_val,
                                                                         'is_validation_tracking' => $hasActive ? 1 : 0,
@@ -1933,6 +1900,7 @@ class ProductionPlanController extends Controller
                         "plan_list_id" => $mainPlanMaster->plan_list_id,
                         "product_caterogy_id" => $mainPlanMaster->product_caterogy_id,
                         "batch" => $mainPlanMaster->batch,
+                        "actual_batch" => $mainPlanMaster->actual_batch,
                         "expected_date" => $request->expected_date,
                         "level" => $request->level,
                         "is_val" => $mainPlanMaster->is_val,
@@ -2484,6 +2452,14 @@ class ProductionPlanController extends Controller
                 }
 
 
+                // Số lô / số lô thực tế: lấy giá trị cũ từ CSDL để ghi lịch sử (trang Phản hồi KHSX không gửi oldValue)
+                $batchFieldChanged = null;
+                if (in_array($request->name, ['batch', 'actual_batch'], true)) {
+                        $oldBatchVal = DB::table('plan_master')->where('id', $request->id)->value($request->name);
+                        $batchFieldChanged = trim((string) $oldBatchVal) !== trim((string) $request->updateValue);
+                        $request->merge(['oldValue' => $oldBatchVal]);
+                }
+
                 if ($request->name == 'actual_batch') {
                         $newBatchVal = $request->updateValue;
                         DB::table('plan_master')
@@ -2575,7 +2551,11 @@ class ProductionPlanController extends Controller
                 }
 
                 // --- Bắt đầu phần lưu History ---
-                if ($request->name != "selected" && $request->name != "selected_all" && $request->source != 'dataTable_feedback') {
+                // Số lô thực tế: ghi lịch sử ở cả trang Kế hoạch tháng lẫn Phản hồi KHSX (15/12/2026); số lô không đổi thì không ghi
+                $logHistory = $request->name != "selected" && $request->name != "selected_all"
+                        && ($request->source != 'dataTable_feedback' || $request->name == 'actual_batch')
+                        && $batchFieldChanged !== false;
+                if ($logHistory) {
                         $affectedIds = [];
                         if ($idOrPlanListId == 'id') {
                                 $affectedIds[] = $request->id;
@@ -2602,6 +2582,7 @@ class ProductionPlanController extends Controller
                                                 'version' => $newVersion,
                                                 'level' => $p->level,
                                                 'batch' => $p->batch,
+                                                'actual_batch' => $p->actual_batch,
                                                 'expected_date' => $p->expected_date,
                                                 'is_val' => $p->is_val,
                                                 'is_validation_tracking' => $hasActive ? 1 : 0,
@@ -2619,7 +2600,9 @@ class ProductionPlanController extends Controller
                                                 'only_parkaging' => $p->only_parkaging,
                                                 'number_parkaging' => $p->number_parkaging,
                                                 'note' => $p->note,
-                                                'reason' => "Cập nhật nhanh: " . $request->name . " (" . ($request->oldValue ?? 'Trống') . " -> " . ($request->updateValue ?? 'Trống') . ")",
+                                                'reason' => mb_substr("Cập nhật nhanh: " . (['batch' => 'Số lô', 'actual_batch' => 'Số lô thực tế'][$request->name] ?? $request->name)
+                                                        . " (" . ($request->oldValue ?? 'Trống') . " -> " . ($request->updateValue ?? 'Trống') . ")"
+                                                        . ($request->source == 'dataTable_feedback' ? ' - Phản hồi KHSX' : ''), 0, 255),
                                                 'deparment_code' => $p->deparment_code,
                                                 'prepared_by' => $user,
                                                 'created_at' => $now,
@@ -2974,6 +2957,7 @@ class ProductionPlanController extends Controller
 
                         'level' => $plan->level,
                         'batch' => $plan->batch,
+                        'actual_batch' => $plan->actual_batch,
                         'expected_date' => $request->new_expected_date,
                         'is_val' => $plan->is_val,
                         'is_validation_tracking' => $plan->is_validation_tracking,
@@ -3054,6 +3038,7 @@ class ProductionPlanController extends Controller
 
                         'level' => $plan->level,
                         'batch' => $plan->batch,
+                        'actual_batch' => $plan->actual_batch,
                         'expected_date' => $plan->expected_date,
                         'is_val' => $plan->is_val,
                         'is_validation_tracking' => $plan->is_validation_tracking,
@@ -3578,6 +3563,16 @@ class ProductionPlanController extends Controller
                         )
                         ->groupBy('plan_master_id');
 
+                $maxPossibleStage = DB::table('stage_plan')
+                        ->whereIn('stage_plan.plan_master_id', $request->plan_master_ids)
+                        ->where('active', 1)
+                        ->where('stage_code', "!=", 8)
+                        ->select(
+                                'plan_master_id',
+                                DB::raw('MAX(stage_code) as max_possible_stage_code')
+                        )
+                        ->groupBy('plan_master_id');
+
 
                 $datas = DB::table('plan_master')
                         ->join('plan_list as pl', 'plan_master.plan_list_id', '=', 'pl.id')
@@ -3596,18 +3591,7 @@ class ProductionPlanController extends Controller
                                 'finished_product_category.deparment_code',
                                 'source_material.name as source_material_name',
 
-                                DB::raw("
-                                CASE
-                                        WHEN plan_master.cancel = 1 THEN 'Hủy'
-                                        WHEN stage_plan.finished = 1 AND sp_max.max_stage_code = 1 THEN 'Đã Cân'
-                                        WHEN stage_plan.finished = 1 AND sp_max.max_stage_code = 3 THEN 'Đã Pha chế'
-                                        WHEN stage_plan.finished = 1 AND sp_max.max_stage_code = 4 THEN 'Đã THT'
-                                        WHEN stage_plan.finished = 1 AND sp_max.max_stage_code = 5 THEN 'Đã định hình'
-                                        WHEN stage_plan.finished = 1 AND sp_max.max_stage_code = 6 THEN 'Đã Bao phim'
-                                        WHEN stage_plan.finished = 1 AND sp_max.max_stage_code = 7 THEN 'Hoàn Tất ĐG'
-                                        ELSE 'Chưa làm'
-                                        END AS status
-                                ")
+                                DB::raw(BatchStatus::sqlCase('stage_plan.finished', 'sp_max.max_stage_code', 'sp_possible.max_possible_stage_code', 'plan_master.cancel') . ' AS status')
                         )
                         ->whereIn('plan_master.id', $request->plan_master_ids)
                         ->where('plan_master.active', 1)
@@ -3622,6 +3606,9 @@ class ProductionPlanController extends Controller
                         ->leftJoin('specification', 'finished_product_category.specification_id', '=', 'specification.id')
                         ->leftJoinSub($maxStageFinished, 'sp_max', function ($join) {
                                 $join->on('plan_master.id', '=', 'sp_max.plan_master_id');
+                        })
+                        ->leftJoinSub($maxPossibleStage, 'sp_possible', function ($join) {
+                                $join->on('plan_master.id', '=', 'sp_possible.plan_master_id');
                         })
                         ->leftJoin('stage_plan', function ($join) {
                                 $join->on('plan_master.id', '=', 'stage_plan.plan_master_id')
@@ -4002,14 +3989,7 @@ class ProductionPlanController extends Controller
 
                 $target_stage_code = null;
                 if ($filter_type === 'actual') {
-                        $stage_code_map = [
-                                'Đã Cân' => 1,
-                                'Đã Pha chế' => 3,
-                                'Đã THT' => 4,
-                                'Đã định hình' => 5,
-                                'Đã Bao phim' => 6,
-                                'Hoàn Tất ĐG' => 7,
-                        ];
+                        $stage_code_map = array_flip(BatchStatus::BY_STAGE);
                         $target_stage_code = $stage_code_map[$status_filter] ?? null;
                 }
 
@@ -4071,16 +4051,7 @@ class ProductionPlanController extends Controller
                                 DB::raw("COALESCE(pm.actual_batch, pm.batch) AS so_lo"),
                                 DB::raw("COALESCE(ys.total_yield, 0) as san_luong"),
                                 'sp_max.max_stage_code',
-                                DB::raw("CASE
-                                WHEN sp.finished = 1 AND sp_max.max_stage_code = 1 THEN 'Đã Cân'
-                                WHEN sp.finished = 1 AND sp_max.max_stage_code = 3 THEN 'Đã Pha chế'
-                                WHEN sp.finished = 1 AND sp_max.max_stage_code = 4 THEN 'Đã THT'
-                                WHEN sp.finished = 1 AND sp_max.max_stage_code = 5 THEN 'Đã định hình'
-                                WHEN sp.finished = 1 AND sp_max.max_stage_code = 6 THEN 'Đã Bao phim'
-                                WHEN sp.finished = 1 AND sp_max.max_stage_code = 7 THEN 'Hoàn Tất ĐG'
-                                ELSE 'Chưa làm'
-                                END AS current_status
-                        ")
+                                DB::raw(BatchStatus::sqlCase('sp.finished', 'sp_max.max_stage_code', 'sp_possible.max_possible_stage_code', 'pm.cancel') . ' AS current_status')
                         )
                         ->when($filter_type === 'actual' && $target_stage_code, function ($q) {
                                 $q->addSelect(
@@ -4131,7 +4102,7 @@ class ProductionPlanController extends Controller
                                 $batch->thoi_gian_ve_sinh_thuc_te = $formatMins($batch->cleaning_minutes ?? 0);
                         }
 
-                        if (in_array($batch->current_status, ['Hoàn Tất ĐG', 'Hoàn Tất', 'Hủy'])) {
+                        if (in_array($batch->current_status, BatchStatus::CLOSED)) {
                                 continue;
                         }
 
@@ -4161,8 +4132,9 @@ class ProductionPlanController extends Controller
                                                         4 => "Trộn Hoàn Tất",
                                                         5 => "Định Hình",
                                                         6 => "Bao Phim",
-                                                        7 => "ĐGSC - ĐGTC",
-                                                        8 => "N/A"
+                                                        7 => "Đóng Gói Sơ Cấp",
+                                                        8 => "N/A",
+                                                        10 => "Đóng Gói Thứ Cấp",
                                                 ];
                                                 $batch->cong_doan_tiep_theo = $stageNames[$next_stage->stage_code] ?? $next_stage->stage_code;
                                                 $batch->thoi_gian_bat_dau = $next_stage->start ? \Carbon\Carbon::parse($next_stage->start)->format('d/m/Y H:i') : 'Chưa bắt đầu';
@@ -4227,10 +4199,7 @@ class ProductionPlanController extends Controller
                                 ->where('pm.plan_list_id', '>', 23)
                                 ->where('pm.cancel', 0)
                                 ->where('pm.deparment_code', $departmentCode)
-                                ->whereRaw("NOT (
-                    (IFNULL(sp.finished, 0) = 1 AND IFNULL(sp_max.max_stage_code, 0) < 7 AND IFNULL(sp_max.max_stage_code, 0) = IFNULL(sp_possible.max_possible_stage_code, -1)) 
-                    OR (IFNULL(sp.finished, 0) = 1 AND IFNULL(sp_max.max_stage_code, 0) = 7)
-                )");
+                                ->whereRaw("NOT " . BatchStatus::sqlClosed('sp.finished', 'sp_max.max_stage_code', 'sp_possible.max_possible_stage_code'));
 
                         $planMasterIds = (clone $planMasterQuery)->pluck('pm.id')->toArray();
 
@@ -4498,10 +4467,7 @@ class ProductionPlanController extends Controller
                                 ->where('pm.plan_list_id', '!=', 0)
                                 ->where('pm.plan_list_id', '>', 23)
                                 ->where('pm.deparment_code', $departmentCode)
-                                ->whereRaw("NOT (
-                    (IFNULL(sp.finished, 0) = 1 AND IFNULL(sp_max.max_stage_code, 0) < 7 AND IFNULL(sp_max.max_stage_code, 0) = IFNULL(sp_possible.max_possible_stage_code, -1))
-                    OR (IFNULL(sp.finished, 0) = 1 AND IFNULL(sp_max.max_stage_code, 0) = 7)
-                )");
+                                ->whereRaw("NOT " . BatchStatus::sqlClosed('sp.finished', 'sp_max.max_stage_code', 'sp_possible.max_possible_stage_code'));
                 } else {
                         $planQuery->where('pm.plan_list_id', $id);
                 }

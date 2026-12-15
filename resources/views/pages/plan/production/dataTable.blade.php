@@ -233,7 +233,9 @@
                                 <option value="Đã THT">Đã THT</option>
                                 <option value="Đã định hình">Đã định hình</option>
                                 <option value="Đã Bao phim">Đã Bao phim</option>
-                                <option value="Hoàn Tất ĐG">Hoàn Tất ĐG</option>
+                                <option value="Đã ĐGSC">Đã ĐGSC</option>
+                                <option value="Đã ĐGTC">Đã ĐGTC</option>
+                                <option value="Hoàn Tất">Hoàn Tất (BTP)</option>
                             </select>
 
                         </th>
@@ -336,7 +338,8 @@
                                             'Đã THT' => 'background-color: #90caf9; color: #0d47a1;',
                                             'Đã định hình' => 'background-color: #64b5f6; color: white;',
                                             'Đã Bao phim' => 'background-color: #1e88e5; color: white;',
-                                            'Hoàn Tất ĐG' => 'background-color: #0d47a1; color: white;',
+                                            'Đã ĐGSC' => 'background-color: #1565c0; color: white;',
+                                            'Đã ĐGTC' => 'background-color: #0d47a1; color: white;',
                                             'Hoàn Tất' => 'background-color: #0d47a1; color: white;', // xanh đậm nhất
                                             'Hủy' => 'background-color: red; color: white;',
                                         ];

@@ -403,12 +403,13 @@
 
 
                             <td>
-                                {{-- Số lô thực tế nhập tới khi bấm ✓ lần đầu (không xét actual_start: lô trên trang đều đã Nhận phòng) --}}
+                                {{-- Cân NL chưa hoàn thành: số lô (đỏ) được chốt làm số lô thực tế khi bấm ✓ lần đầu.
+                                     Không cho sửa ở trang này (15/12/2026): server lấy số lô từ CSDL, không nhận giá trị gửi lên --}}
                                 @if (!$data->finished && $stageCode == 1)
-                                    <input style="color: red" type="text"
-                                        class="time actual_batch {{ $data->need_confirm ? 'font-weight-bold' : '' }}"
-                                        id = "actual_batch" name="actual_batch" value = "{{ $data->batch }}"
-                                        {{ $locked }}>
+                                    <div style="color: red"
+                                        class = "text-center {{ $data->need_confirm ? 'font-weight-bold' : '' }}">
+                                        {{ $data->batch }}
+                                    </div>
                                 @else
                                     @if ($data->actual_batch)
                                         <div style="color: blue"
