@@ -136,6 +136,15 @@ Route::prefix('/materData')
         // Màn hình "Cập nhật ngày nghỉ" (/offdays) đã bỏ 06/11/2026: off_days nay
         // đồng bộ tự động từ API eO2 bằng lệnh `offdays:sync`.
 
+        // Ngày nghỉ công ty nhưng phân xưởng đi làm (off_days_exception, 15/12/2026)
+        Route::prefix('/offDaysException')
+        ->name('offDaysException.')
+        ->controller(\App\Http\Controllers\Pages\MaterData\OffDaysExceptionController::class)
+        ->group(function(){
+            Route::get('','index')->name('list');
+            Route::post('toggle','toggle')->name('toggle');
+        });
+
         Route::prefix('/stageGroup')
         ->name('stageGroup.')
         ->controller(StageGroupController::class)

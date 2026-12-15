@@ -493,6 +493,8 @@ input:checked + .slider:before {
 /* ĐGTC Offline (Plugins/OfflineSp, 14/12/2026): nhãn Offline / bị tự đẩy lùi theo ĐGSC */
 .fc-hang-badge.fc-sp-badge { background: #6d28d9; }
 .fc-hang-badge.fc-sp-pushed-badge { background: #d97706; }
+/* Thiếu định mức ĐGTC (15/12/2026): ĐGTC đang ở khu chưa có định mức / lô ĐGSC có ĐGTC không khu nào xếp được */
+.fc-hang-badge.fc-sp-noquota-badge { background: #dc2626; }
 
 /* Khối ĐGTC NHÁP do "Gợi ý ĐGTC" thêm lên Gantt, chưa lưu (như khối cân nháp) */
 .fc-event.fc-sp-draft {
@@ -502,11 +504,13 @@ input:checked + .slider:before {
 
 /* Chế độ "📦 ĐGTC Offline": lô ĐGSC Offline còn ĐGTC chưa có lịch (cam) / đã có khối nháp (tím) - huy hiệu vắt góc như ⚖ */
 .fc-event.fc-sp-need,
+.fc-event.fc-sp-noquota,
 .fc-event.fc-sp-drafted {
   overflow: visible;
 }
 
 .fc-event.fc-sp-need::before,
+.fc-event.fc-sp-noquota::before,
 .fc-event.fc-sp-drafted::before {
   content: "📦";
   position: absolute;
@@ -528,9 +532,11 @@ input:checked + .slider:before {
 }
 
 .fc-event.fc-sp-need::before { background: #ea580c; }
+.fc-event.fc-sp-noquota::before { background: #dc2626; }
 .fc-event.fc-sp-drafted::before { background: #7c3aed; }
 
 .fc-event.fc-sp-need .fc-hang-badges,
+.fc-event.fc-sp-noquota .fc-hang-badges,
 .fc-event.fc-sp-drafted .fc-hang-badges {
   left: 8px;
 }
@@ -972,6 +978,7 @@ body.gantt-fullscreen .schedule-page {
   text-align: center;
 }
 .tool-group__count--warn { background: #d97706; color: #fff; }
+.tool-group__count--danger { background: #dc2626; color: #fff; } /* OfflineSp: lô thiếu định mức ĐGTC */
 /* Ô "chọn hết" trong nút lọc */
 .tool-group__icon-btn { margin-left: 2px; }
 .tool-group__icon-btn:hover { color: #ea580c; }
@@ -1048,3 +1055,44 @@ body.gantt-fullscreen .schedule-page {
   padding: 0 8px;
   font-size: 12px;
 }
+
+/* Ngày nghỉ công ty mà phân xưởng đi làm (off_days_exception, 15/12/2026) */
+.fc-ngay-lam-bu {
+    background-color: #c3ecc8 !important;
+    opacity: 0.55;
+}
+.fc-slot-lam-bu {
+    background-color: #c3ecc8 !important;
+}
+.fc-slot-lam-bu .fc-timeline-slot-cushion {
+    color: #1e7e34;
+    font-weight: 700;
+}
+
+/* Hộp thoại Sắp Lịch Tự Động: ô "Ngày không sắp lịch" + chế độ "<PX> đi làm (lưu)" */
+.asm-offdays { display: flex; flex-direction: column; gap: 6px; }
+.asm-offmode { display: flex; gap: 6px; }
+.asm-offmode button {
+    flex: 1; border: 1px solid #d0d5dc; background: #f7f8fa; color: #333;
+    border-radius: 6px; padding: 5px 6px; font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.asm-offmode button.active { border-color: #3085d6; background: #e8f1fc; color: #1f5fa8; }
+.asm-offmode button.active.work { border-color: #28a745; background: #e6f6ea; color: #1e7e34; }
+.asm-cal-work { outline: 2px solid #28a745; border-radius: 6px; }
+.asm-day-off, .asm-day-work { position: relative; display: inline-flex; align-items: center; justify-content: center; }
+.asm-day-off::after {
+    content: ''; position: absolute; bottom: -7px; left: 50%; transform: translateX(-50%);
+    width: 5px; height: 5px; border-radius: 50%; background: #dc3545;
+}
+.asm-day-work {
+    width: 2rem; height: 2rem; border-radius: 50%;
+    background: #c3ecc8; color: #1e7e34; font-weight: 700; box-shadow: 0 0 0 2px #28a745 inset;
+}
+.asm-legend { display: flex; gap: 14px; font-size: 11px; color: #555; }
+.asm-legend .asm-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+.asm-legend .asm-dot.off { background: #dc3545; }
+.asm-legend .asm-dot.work { background: #28a745; }
+.asm-offmsg { font-size: 12px; padding: 4px 8px; border-radius: 4px; }
+.asm-offmsg.ok { background: #e6f6ea; color: #1e7e34; }
+.asm-offmsg.warn { background: #fff3cd; color: #856404; }
+.asm-offmsg.err { background: #f8d7da; color: #842029; }

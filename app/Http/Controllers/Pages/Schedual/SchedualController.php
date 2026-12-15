@@ -8,6 +8,7 @@ use App\Services\ScheduleRerouteService;
 use App\Services\SchedulingLock;
 use App\Support\LeadConfirmation;
 use App\Support\MarketFlag;
+use App\Support\OffDays;
 use App\Support\PackagingFlow;
 use App\Support\Stage;
 use App\Support\StagePlanHistory;
@@ -637,7 +638,7 @@ class SchedualController extends Controller
                     ->on('sp_last.stage_code', '=', 'sp_max.max_finished_stage');
             })
             ->leftJoin('blister_mold', 'sp.blister_mold_id', '=', 'blister_mold.id')
-            // Thị trường của thành phẩm: badge trên khối Đóng gói (CĐ 7)
+            // Thị trường của thành phẩm: badge trên khối Đóng gói (ĐGSC 7, ĐGTC 10)
             ->leftJoin('market', 'finished_product_category.market_id', '=', 'market.id')
 
             ->where('sp.active', 1)
@@ -915,9 +916,9 @@ class SchedualController extends Controller
                         'source_warning' => $source_warning,
                         'source_reminder' => $source_reminder,
                         'blister_mold_code' => $plan->blister_mold_code ?? $mold_code,
-                        'market_code' => $plan->stage_code == 7 ? $plan->market_code : null,
-                        'market_name' => $plan->stage_code == 7 ? $plan->market_name : null,
-                        'market_flags' => $plan->stage_code == 7 ? MarketFlag::urls($plan->market_code) : [],
+                        'market_code' => Stage::isPackaging($plan->stage_code) ? $plan->market_code : null,
+                        'market_name' => Stage::isPackaging($plan->stage_code) ? $plan->market_name : null,
+                        'market_flags' => Stage::isPackaging($plan->stage_code) ? MarketFlag::urls($plan->market_code) : [],
                     ]);
                 }
 
@@ -1038,9 +1039,9 @@ class SchedualController extends Controller
                             'expected_date' => $plan->expected_date ? Carbon::parse($plan->expected_date)->format('Y-m-d') : null,
                             'mold_warning' => $mold_warning,
                             'blister_mold_code' => $plan->blister_mold_code ?? $mold_code,
-                            'market_code' => $plan->stage_code == 7 ? $plan->market_code : null,
-                            'market_name' => $plan->stage_code == 7 ? $plan->market_name : null,
-                            'market_flags' => $plan->stage_code == 7 ? MarketFlag::urls($plan->market_code) : [],
+                            'market_code' => Stage::isPackaging($plan->stage_code) ? $plan->market_code : null,
+                            'market_name' => Stage::isPackaging($plan->stage_code) ? $plan->market_name : null,
+                            'market_flags' => Stage::isPackaging($plan->stage_code) ? MarketFlag::urls($plan->market_code) : [],
                         ]);
 
                         // Đã xác nhận sản xuất (✓) nhưng chưa xác nhận vệ sinh: hiện vệ sinh theo kế hoạch
@@ -1416,14 +1417,20 @@ class SchedualController extends Controller
         $offlineInfo = app(OfflineSecondaryService::class)->eventInfo(
             $event_plans->where('stage_code', Stage::SECONDARY_PACKAGING)->pluck('id')->map(fn($id) => (int) $id)->all()
         );
-        if ($offlineInfo) {
-            $events = $events->map(function ($event) use ($offlineInfo) {
+        // + lô ĐGSC Offline có ĐGTC chưa xếp được vì thiếu định mức ĐGTC (15/12/2026, nhãn "📦 ĐGTC thiếu định mức")
+        $spNoQuota = app(OfflineSecondaryService::class)->primaryNoQuota(
+            $event_plans->where('stage_code', Stage::PRIMARY_PACKAGING)->pluck('id')->map(fn($id) => (int) $id)->all()
+        );
+        if ($offlineInfo || $spNoQuota) {
+            $events = $events->map(function ($event) use ($offlineInfo, $spNoQuota) {
                 $planId = (int) (is_object($event) ? ($event->plan_id ?? 0) : ($event['plan_id'] ?? 0));
-                if (isset($offlineInfo[$planId])) {
-                    if (is_object($event)) {
-                        $event->offline_sp = $offlineInfo[$planId];
-                    } else {
-                        $event['offline_sp'] = $offlineInfo[$planId];
+                foreach (['offline_sp' => $offlineInfo, 'sp_no_quota' => $spNoQuota] as $key => $map) {
+                    if (isset($map[$planId])) {
+                        if (is_object($event)) {
+                            $event->{$key} = $map[$planId];
+                        } else {
+                            $event[$key] = $map[$planId];
+                        }
                     }
                 }
                 return $event;
@@ -2704,9 +2711,9 @@ class SchedualController extends Controller
                     // Nhãn loại cân (weighKindClass) cho thanh phòng cân: NL PC / Nang rỗng / NL BP
                     'run_stage_code' => $first->stage_code,
                     'nextcessor_code' => $first->nextcessor_code,
-                    // Badge thị trường trên thanh Đóng gói (CĐ 7)
-                    'market_code' => $first->stage_code == 7 ? ($runPlans->pluck('market')->filter()->unique()->implode(', ') ?: null) : null,
-                    'market_flags' => $first->stage_code == 7 ? MarketFlag::urls($runPlans->pluck('market')->filter()->unique()->implode(', ')) : [],
+                    // Badge thị trường trên thanh Đóng gói (ĐGSC 7, ĐGTC 10)
+                    'market_code' => Stage::isPackaging($first->stage_code) ? ($runPlans->pluck('market')->filter()->unique()->implode(', ') ?: null) : null,
+                    'market_flags' => Stage::isPackaging($first->stage_code) ? MarketFlag::urls($runPlans->pluck('market')->filter()->unique()->implode(', ')) : [],
                     // Badge "Thu hồi" (lô thu hồi dư phẩm), không gắn cho thanh vệ sinh sau BT
                     'is_return_lot' => !$cleaningAfter && $runPlans->contains(fn($p) => !empty($p->excess_pro_return_lot)),
                     'received_at' => $received->format('H:i d/m'),
@@ -2741,8 +2748,8 @@ class SchedualController extends Controller
                     'is_released' => true,
                     'run_stage_code' => $first->stage_code,
                     'nextcessor_code' => $first->nextcessor_code,
-                    'market_code' => $first->stage_code == 7 ? ($group->pluck('market')->filter()->unique()->implode(', ') ?: null) : null,
-                    'market_flags' => $first->stage_code == 7 ? MarketFlag::urls($group->pluck('market')->filter()->unique()->implode(', ')) : [],
+                    'market_code' => Stage::isPackaging($first->stage_code) ? ($group->pluck('market')->filter()->unique()->implode(', ') ?: null) : null,
+                    'market_flags' => Stage::isPackaging($first->stage_code) ? MarketFlag::urls($group->pluck('market')->filter()->unique()->implode(', ')) : [],
                     'is_return_lot' => $group->contains(fn($p) => !empty($p->excess_pro_return_lot)),
                     'received_at' => Carbon::parse($first->actual_start)->format('H:i d/m'),
                     'released_at' => Carbon::parse($first->released_at)->format('H:i d/m'),
@@ -2786,7 +2793,14 @@ class SchedualController extends Controller
                 'currentPassword' => session('user')['passWord'] ?? '',
                 'Lines' => $Lines ?? [],
                 'allLines' => $allLines ?? [],
-                'off_days' => DB::table('off_days')->where('off_date', '>=', now())->get()->pluck('off_date') ?? [],
+                // Ngày nghỉ công ty trừ ngày phân xưởng này đi làm (off_days_exception, 15/12/2026)
+                'off_days' => OffDays::query($production)->where('off_date', '>=', now())->pluck('off_date'),
+                // Lịch nghỉ chung + các ngày phân xưởng này đi làm: hộp thoại Sắp Lịch Tự Động đánh dấu / sửa,
+                // Gantt tô nền "PX đi làm" (15/12/2026)
+                'company_off_days' => DB::table('off_days')->where('off_date', '>=', now())->pluck('off_date'),
+                'off_day_exceptions' => OffDays::exceptions($production, now()->toDateString()),
+                'can_edit_off_day_exception' => OffDays::hasExceptionTable()
+                    && user_has_permission(session('user')['userId'], 'materData_offDaysException', 'boolean'),
                 'bkc_code' => $bkc_code ?? [],
                 'UesrID' => $UesrID,
                 // Hiện menu "Lịch sử tịnh tuyến" (tính năng thử nghiệm)
@@ -3904,6 +3918,11 @@ class SchedualController extends Controller
             if (OfflineSpScheduler::active() && ($spError = app(OfflineSecondaryService::class)->validateMoves($changes))) {
                 DB::rollBack();
                 return ScopedScheduler::deny($spError);
+            }
+            // Mọi nhóm quyền (15/12/2026): ĐGTC Offline không được đổi sang khu chưa có định mức ĐGTC của thành phẩm
+            if ($quotaError = app(OfflineSecondaryService::class)->validateQuota($changes)) {
+                DB::rollBack();
+                return response()->json(['message' => $quotaError, 'error' => $quotaError], 422);
             }
 
             $sharedStart = null;
@@ -11517,7 +11536,9 @@ class SchedualController extends Controller
         while ($remain > 0) {
 
             // ===== chủ nhật =====
-            if (! $workSunday && $current->isSunday()) {
+            // Chủ nhật phân xưởng của phòng được đánh dấu đi làm (off_days_exception) thì tính là ngày làm
+            if (! $workSunday && $current->isSunday()
+                && ! isset(OffDays::exceptionDates($room->deparment_code ?? null)[$current->toDateString()])) {
 
                 $current = $current->addDay()->setTime($shifts[0]['start'] % 24, 0, 0);
 

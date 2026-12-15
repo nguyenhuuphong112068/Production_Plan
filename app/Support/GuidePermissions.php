@@ -68,6 +68,7 @@ class GuidePermissions
             ['Phòng Sản Xuất', 'Vô hiệu / kích hoạt', ['perm' => 'materData_room_deActive']],
             ['Phòng Sản Xuất', 'Liên kết ĐGSC → ĐGTC (nút 🔗)', ['perm' => 'materData_room_update']],
             ['Liên Kết Phòng', 'Tạo / điều chỉnh liên kết', ['perm' => 'materData_room_links']],
+            ['Ngày Làm Việc Ngoại Lệ', 'Tick / bỏ tick phân xưởng đi làm ngày nghỉ công ty', ['perm' => 'materData_offDaysException']],
             ['Dạng Bào Chế', 'Thêm mới', ['perm' => 'materData_Dosage_store']],
             ['Dạng Bào Chế', 'Cập nhật', ['perm' => 'materData_Dosage_update']],
             ['Đơn Vị Tính', 'Thêm mới', ['perm' => 'materData_unit_store']],

@@ -12,10 +12,11 @@
                 chiến dịch, tick Khử ẩm EV), định mức ĐGTC của mã đó ở các khu liên kết được <b>tạo mới hoặc cập nhật y hệt</b>
                 (ghi chú không chép; lịch sử định mức ĐGTC lưu bản cũ). Thông báo sau khi lưu có thêm
                 <i>Đã cập nhật n, tạo mới m định mức ĐGTC theo ĐGSC Online</i> (sửa nhanh: <i>(ĐGTC: cập nhật n, tạo mới m)</i>).</li>
-            <li><b>Phòng Offline</b>: chỉ khi thêm định mức ĐGSC, phần mềm tạo định mức ĐGTC ở khu liên kết với cùng thời gian (nếu
-                khu đó chưa có định mức cho mã này). Sau đó hai định mức độc lập: sửa ĐGSC không làm thay đổi ĐGTC.</li>
+            <li><b>Phòng Offline</b>: định mức ĐGSC <b>không ảnh hưởng</b> ĐGTC (thêm hay sửa đều không tạo, không đổi định mức
+                ĐGTC) – định mức ĐGTC của khu liên kết thêm riêng ở công đoạn ĐGTC.</li>
         </ul>
-        Sửa định mức ĐGTC riêng thì ĐGSC không đổi (với phòng Online, lần sửa ĐGSC sau sẽ ghi đè lại ĐGTC). Mã chỉ làm ĐGTC thì
+        Một khu ĐGTC nhận từ nhiều phòng ĐGSC thì chỉ các phòng Online cập nhật định mức của khu; nhiều phòng Online cùng mã thì lần
+        sửa sau cùng được giữ. Sửa định mức ĐGTC riêng thì ĐGSC không đổi (với phòng Online, lần sửa ĐGSC sau sẽ ghi đè lại ĐGTC). Mã chỉ làm ĐGTC thì
         thêm định mức thẳng ở công đoạn ĐGTC.</div>
 </div>
 @include('pages.userGuide.shared.shot', ['src' => 'img/userGuide/dinhMuc/dinh-muc-san-xuat.png', 'caption' => 'Màn hình Định Mức › Sản Xuất'])

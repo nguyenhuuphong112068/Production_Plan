@@ -2,6 +2,26 @@
 
 Mục mới nhất ở trên cùng.
 
+## v1.16 – 15/12/2026
+
+Thư mục: `nguyen-ly/v1.16_2026-12-15/` (`.md`, `.docx`, `.pdf`)
+
+**Ngày nghỉ theo phân xưởng** (user 15/12/2026):
+
+- 1.1 Dữ liệu đầu vào, dòng **Ngày không sắp lịch**: lịch nghỉ công ty trừ những ngày phân xưởng được đánh dấu đi làm (đánh dấu ở Dữ Liệu Gốc › Ngày Làm Việc Ngoại Lệ hoặc ngay trong hộp thoại Sắp Lịch Tự Động); với phân xưởng đó ngày này (kể cả Chủ nhật) được xếp lịch như ngày thường, phân xưởng khác vẫn nghỉ.
+- 1.4 bước 3 **Tránh ngày nghỉ**: ngày nghỉ xét theo phân xưởng.
+- Bản Word v1.15 không có chỗ nào người dùng sửa tay khác file `.md` (cùng giờ tạo).
+
+## v1.15 – 15/12/2026
+
+Thư mục: `nguyen-ly/v1.15_2026-12-15/` (`.md`, `.docx`, `.pdf`)
+
+**ĐGTC Offline: chỉ xếp vào khu có định mức ĐGTC** (user 15/12/2026):
+
+- 1.4 khung **ĐGSC → ĐGTC**: thêm ý **Thiếu định mức ĐGTC** – ĐGTC Offline chỉ xếp vào khu đã có định mức ĐGTC của thành phẩm; khu liên kết thiếu định mức không gợi ý, không cho lưu (cả kéo thả); lô không còn khu nào xếp được báo Thiếu định mức trên lịch, kèm khu còn thiếu.
+- Ý **ĐGSC Offline bị dời trễ**: tự đẩy lùi chỉ sang khu có định mức ĐGTC của thành phẩm; không khu nào có thì đẩy lùi tại khu đang xếp và cảnh báo.
+- Bản Word v1.14 không có chỗ nào người dùng sửa tay khác file `.md` (cùng giờ tạo).
+
 ## v1.14 – 14/12/2026
 
 Thư mục: `nguyen-ly/v1.14_2026-12-14/` (`.md`, `.docx`, `.pdf`)

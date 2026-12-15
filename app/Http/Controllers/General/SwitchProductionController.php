@@ -13,21 +13,23 @@ class SwitchProductionController extends Controller
 
 
         $production = DB::table('production')->where('code', $request->production_code ?? "PXV1")->first();
+        if (! $production) {
+            return redirect()->back()->with('error', 'Không tìm thấy phân xưởng ' . $request->production_code);
+        }
+
         $user = $request->session()->get('user', []);
 
+        // Session đăng nhập qua luồng Đổi mật khẩu từng thiếu group_name -> lấy lại từ CSDL
+        if (! array_key_exists('group_name', $user) && ! empty($user['userId'])) {
+            $user['group_name'] = DB::table('user_management')->where('id', $user['userId'])->value('groupName');
+        }
 
-        $request->session()->put('user', [
-            'userId'          => $user['userId'] ?? null,
-            'userName'        => $user['userName'] ?? null,
-            'fullName'        => $user['fullName'] ?? null,
-            'userGroup'       => $user['userGroup'] ?? null,
-            'department'      => $user['department'] ?? null,
-            'passWord'        => $user['passWord'] ?? null,
-            'group_name'      => $user['group_name'],
-            //'group_code'      => $user['group_code'],
+        // Giữ nguyên mọi khoá khác của session, chỉ đổi phân xưởng
+        $request->session()->put('user', array_merge($user, [
+            'group_name'      => $user['group_name'] ?? null,
             'production_code' => $production->code,
             'production_name' => $production->name,
-        ]);
+        ]));
 
         session()->put(['title' => 'KẾ HOẠCH SẢN XUẤT']);
         // Nếu có redirect URL thì quay lại đó

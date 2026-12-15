@@ -3,6 +3,7 @@
 namespace App\Services\Concerns;
 
 use App\Services\RoomOccupancyService;
+use App\Support\OffDays;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -33,10 +34,13 @@ trait FindsRoomSlots
             ->first(['id', 'code', 'name', 'sheet_regular', 'sheet_1', 'sheet_2', 'sheet_3']);
     }
 
-    /** Ngày nghỉ (off_days, đồng bộ eO2 + mọi Chủ nhật) thành khoảng 06:00 → 06:00 hôm sau, gộp ngày liền nhau */
-    private function loadOffRanges(): void
+    /**
+     * Ngày nghỉ (off_days, đồng bộ eO2 + mọi Chủ nhật) thành khoảng 06:00 → 06:00 hôm sau, gộp ngày liền nhau.
+     * Bỏ các ngày phân xưởng $production đi làm (off_days_exception, 15/12/2026).
+     */
+    private function loadOffRanges(?string $production = null): void
     {
-        $dates = DB::table('off_days')
+        $dates = OffDays::query($production)
             ->where('off_date', '>=', Carbon::today()->subDay()->toDateString())
             ->orderBy('off_date')
             ->pluck('off_date');

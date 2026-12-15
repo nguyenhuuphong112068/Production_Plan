@@ -179,9 +179,31 @@ class ProductionQuotaController extends Controller
                                 ->orderBy('quota.id', 'desc');
 
                         $datas = $query->get();
+
+                        // ĐGTC theo ĐGSC Online (user 15/12/2026): khoá dòng, mặc định ẩn (ô tick show_online để hiện)
+                        if ((int) $stage_code === Stage::SECONDARY_PACKAGING) {
+                                $onlineMap = app(SecondaryPackagingQuotaService::class)->onlineFedMap($production);
+                                foreach ($datas as $d) {
+                                        $d->online_from = $d->id
+                                                ? ($onlineMap[$d->intermediate_code . '|' . $d->finished_product_code . '|' . $d->room_id] ?? null)
+                                                : null;
+                                }
+                                // Khu theo Online của từng sản phẩm → modal Thêm khoá các khu này
+                                foreach ($onlineMap as $key => $sources) {
+                                        [$ic, $fc, $rid] = explode('|', $key);
+                                        $onlineRoomsByProduct[$ic . '|' . $fc][$rid] = $sources;
+                                }
+                                $onlineCount = $datas->whereNotNull('online_from')->count();
+                                if (! $request->boolean('show_online')) {
+                                        $datas = $datas->whereNull('online_from')->values();
+                                }
+                        }
                 } else {
                         $datas = collect(); // an toàn nếu stage_code ngoài dự kiến
                 }
+
+                $onlineCount = $onlineCount ?? 0;
+                $onlineRoomsByProduct = $onlineRoomsByProduct ?? [];
 
                 $historyCounts = DB::table('quota_history')
                         ->select('quota_id', DB::raw('count(*) as total'))
@@ -195,7 +217,10 @@ class ProductionQuotaController extends Controller
                         'datas' => $datas,
                         'stage_code' => $stage_code,
                         'room' => $room,
-                        'historyCounts' => $historyCounts
+                        'historyCounts' => $historyCounts,
+                        'onlineCount' => $onlineCount,
+                        'showOnline' => $request->boolean('show_online'),
+                        'onlineRoomsByProduct' => $onlineRoomsByProduct,
                 ]);
         }
 
@@ -271,6 +296,26 @@ class ProductionQuotaController extends Controller
                         return redirect()->back()->withErrors($validator, 'create_finished_Errors')->withInput();
                 }
 
+                // ĐGTC: khu nhận định mức theo ĐGSC Online thì không thêm tay (thêm / sửa ở ĐGSC) – user 15/12/2026
+                if ((int) $request->stage_code === Stage::SECONDARY_PACKAGING) {
+                        $onlineMap = app(SecondaryPackagingQuotaService::class)
+                                ->onlineFedMap(null, (string) $request->intermediate_code, (string) $request->finished_product_code);
+                        $blocked = [];
+                        foreach ($selectedRooms as $rid) {
+                                $src = $onlineMap[$request->intermediate_code . '|' . $request->finished_product_code . '|' . $rid] ?? null;
+                                if ($src) {
+                                        $blocked[] = DB::table('room')->where('id', $rid)->value('code') . ' (theo ' . $src . ')';
+                                }
+                        }
+                        if ($blocked) {
+                                $msg = 'Khu ' . implode(', ', $blocked) . ' nhận định mức theo ĐGSC Online – thêm / sửa định mức ở công đoạn ĐGSC.';
+                                if ($request->expectsJson() || $request->ajax()) {
+                                        return response()->json(['errors' => ['create_finished_Errors' => ['room_id' => [$msg]]], 'message' => $msg], 422);
+                                }
+                                return redirect()->back()->with('error', $msg)->withInput();
+                        }
+                }
+
                 if ($request->stage_code <= 6) {
                         $process_code = $request->intermediate_code . "_NA";
                         $finished_product_code = "NA";
@@ -331,18 +376,12 @@ class ProductionQuotaController extends Controller
 
                 DB::table('quota')->insert($dataToInsert);
 
-                // Định mức ĐGSC mới → định mức ĐGTC ở các khu liên kết (room_links):
-                //  - phòng Online: tạo mới hoặc cập nhật theo ĐGSC (user 14/12/2026)
-                //  - phòng Offline: chỉ tạo nếu chưa có, sau đó độc lập
+                // Định mức ĐGSC mới → định mức ĐGTC ở các khu liên kết (room_links): CHỈ phòng ĐGSC Online
+                // (tạo mới hoặc cập nhật theo); phòng Offline không ảnh hưởng ĐGTC (user 15/12/2026)
                 $sync = [];
                 if ((int) $request->stage_code === Stage::PRIMARY_PACKAGING) {
                         $newIds = DB::table('quota')->whereIn('process_code', array_column($dataToInsert, 'process_code'))->pluck('id')->all();
-                        $service = app(SecondaryPackagingQuotaService::class);
-                        [$onlineIds, $offlineIds] = $service->splitOnline($newIds);
-                        $sync = $service->syncOnlineFromPrimary($onlineIds, session('user')['fullName']);
-                        if ($offlineIds) {
-                                $service->cloneFromPrimary(session('user')['production_code'], $offlineIds);
-                        }
+                        $sync = app(SecondaryPackagingQuotaService::class)->syncOnlineFromPrimary($newIds, session('user')['fullName']);
                 }
                 if (!isset($request->quotaView)) {
                         $SchedualController = new SchedualController();
@@ -387,6 +426,10 @@ class ProductionQuotaController extends Controller
                         return redirect()->back()->withErrors($validator, 'updateErrors')->withInput();
                 }
 
+                if ($src = app(SecondaryPackagingQuotaService::class)->onlineSourceOf($request->id)) {
+                        return redirect()->back()->with('error', $this->onlineLockedMessage($src));
+                }
+
                 $this->logQuotaHistory($request->id);
 
                 DB::table('quota')->where('id', $request->id)->update([
@@ -424,6 +467,10 @@ class ProductionQuotaController extends Controller
                         $quota_count = DB::table('quota')->where('intermediate_code', $quota->intermediate_code)->where('stage_code', $quota->stage_code)->where('weigh_index', $quota->weigh_index ?? 1)->where('active', 1)->count();
                 }
 
+                if ($src = app(SecondaryPackagingQuotaService::class)->onlineSourceOf($quota->id)) {
+                        return response()->json(['success' => false, 'message' => $this->onlineLockedMessage($src)]);
+                }
+
                 $currentActive = (int) $quota->active;
                 $newActive = $currentActive ? 0 : 1;
 
@@ -450,6 +497,10 @@ class ProductionQuotaController extends Controller
         }
         public function tank_keepDry(Request $request)
         {
+                if ($src = app(SecondaryPackagingQuotaService::class)->onlineSourceOf($request->id)) {
+                        return response()->json(['success' => false, 'message' => $this->onlineLockedMessage($src)], 403);
+                }
+
                 $this->logQuotaHistory($request->id);
 
                 DB::table('quota')
@@ -470,6 +521,10 @@ class ProductionQuotaController extends Controller
 
         public function updateTime(Request $request)
         {
+                if ($src = app(SecondaryPackagingQuotaService::class)->onlineSourceOf($request->id)) {
+                        return response()->json(['success' => false, 'message' => $this->onlineLockedMessage($src)], 403);
+                }
+
                 $this->logQuotaHistory($request->id);
 
                 DB::table('quota')
@@ -502,6 +557,12 @@ class ProductionQuotaController extends Controller
                         'current' => $current,
                         'history' => $histories
                 ]);
+        }
+
+        /** ĐGTC theo ĐGSC Online: không sửa / vô hiệu riêng */
+        private function onlineLockedMessage(string $sources): string
+        {
+                return 'Định mức ĐGTC này theo ĐGSC Online (' . $sources . ') – sửa ở công đoạn ĐGSC, ĐGTC sẽ cập nhật theo.';
         }
 
         /** Phần thông báo thêm sau khi đồng bộ ĐGTC theo ĐGSC Online */

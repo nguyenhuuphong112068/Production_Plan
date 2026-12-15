@@ -6,14 +6,17 @@
  * lõi sắp lịch tự động không xếp → người sắp lịch xếp tay theo lịch ĐGSC.
  *
  *  - Nút [Ghép cặp]: chỉ hiện phòng ĐGSC Offline và khu ĐGTC liên kết (room_links), mỗi nhóm = các phòng ĐGSC dùng chung
- *    khu ĐGTC + các khu đó (vd S63, S64, S65 → SP2-KV15, SP2-KV16). Lô ĐGSC còn ĐGTC chưa có lịch mang huy hiệu 📦 cam (đã có khối nháp: tím).
- *    Biểu tượng ☑ trong nút: chọn hết lô ĐGSC đó.
- *  - Nút [☰ Danh sách]: bảng các lô ĐGTC Offline chưa hoàn thành, sắp theo giờ ĐGSC kết thúc, kèm trạng thái ĐGSC
- *    (đã xếp / đang chạy / đã xong) và ĐGTC (chưa xếp / đã xếp / ⚠ bị đẩy lùi); tick lô rồi Gợi ý, bấm dòng để tới ngày đó.
- *  - Nút [Gợi ý ĐGTC]: lô đang chọn (ĐGSC Offline trên lịch, hoặc tick trong danh sách, hoặc khối nháp để gợi ý lại) →
+ *    khu ĐGTC + các khu đó (vd S63, S64, S65 → SP2-KV15, SP2-KV16); phòng chưa liên kết khu nào thì ẩn. Lô ĐGSC còn ĐGTC
+ *    chưa có lịch mang huy hiệu 📦 cam (đã có khối nháp: tím).
+ *    Biểu tượng ☑ trong nút: chọn hết lô ĐGSC đó. Khi bật, nút còn đếm ⚠ lô bị tự đẩy lùi và ⛔ lô thiếu định mức.
+ *    (Nút "☰ Danh sách" + bảng lô ĐGTC Offline đã bỏ theo yêu cầu user 15/12/2026.)
+ *  - Nút [Gợi ý ĐGTC]: lô đang chọn (ĐGSC ở phòng Offline / ĐGTC Offline trên lịch, hoặc khối nháp để gợi ý lại) →
  *    backend xếp vào khu liên kết trống sớm nhất sau khi ĐGSC xong (ca phòng, ngày nghỉ, ghép chiến dịch cùng TP liền
  *    nhau). Kết quả là KHỐI ĐGTC NHÁP trên Gantt (nằm trong "Thay đổi chưa lưu"), kéo chỉnh rồi bấm 💾 mới ghi.
  * Lịch ĐGTC Offline bị TỰ ĐẨY LÙI vì ĐGSC dời trễ mang nhãn "⚠ Bị đẩy lùi" (FullCalender eventDidMount).
+ * Thiếu định mức ĐGTC (15/12/2026): lô không khu nào xếp được (state no_quota) → huy hiệu 📦 ĐỎ ở Ghép cặp (không vào ☑),
+ * số đếm ⛔ trên nút Ghép cặp; lô không gợi ý vì thiếu định mức luôn hiện sẵn ở kết quả Gợi ý.
+ * Nhãn treo "📦 ĐGTC thiếu định mức" / "⛔ Khu thiếu định mức" do FullCalender vẽ (sp_no_quota / offline_sp.no_quota).
  * Backend: App\Services\OfflineSecondaryService, route /Schedual/offline-sp/{status,suggest,apply}.
  *
  * FullCalender.jsx dùng giống WeighAssist:
@@ -25,9 +28,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import Swal from 'sweetalert2';
-import { Dialog } from 'primereact/dialog';
-import { DataTable } from 'primereact/datatable';
-import { Column } from 'primereact/column';
 
 const DRAFT_COLOR = '#7c3aed';  // khối ĐGTC nháp
 const CLEAN_COLOR = '#a1a2a2ff';
@@ -41,15 +41,6 @@ const durText = (m) => (m >= 1440 ? `${Math.floor(m / 1440)} ngày ${Math.floor(
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const planId = (id) => String(id).split('-')[0];
 const parseJson = (data) => (typeof data === 'string' ? JSON.parse(data.replace(/^<!--.*?-->/, '').trim()) : data);
-
-const STATE_LABEL = {
-  need: ['Chưa xếp', '#ea580c'],
-  planned: ['Đã xếp', '#16a34a'],
-  pushed: ['⚠ Bị đẩy lùi', '#d97706'],
-  early: ['Trước ĐGSC', '#4d4b4b'],
-  running: ['Đang chạy', '#2563eb'],
-};
-const PRIMARY_LABEL = { planned: 'Đã xếp', running: 'Đang chạy', done: 'Đã xong' };
 
 /** Khối gợi ý → 2 sự kiện nháp (ĐGTC + vệ sinh), cùng dạng sự kiện thật của getEvents */
 const draftPair = (b) => {
@@ -106,8 +97,6 @@ export function useOfflineSp({ calendarRef, events, resources, authorization, se
   const [on, setOn] = useState(false);
   const [lots, setLots] = useState(null);   // danh sách từ /offline-sp/status
   const [drafts, setDrafts] = useState([]); // [{ base, block, events }]
-  const [showList, setShowList] = useState(false);
-  const [listSelection, setListSelection] = useState([]);
   const reqRef = useRef(0);
 
   // Offline SP Scheduler: mở sẵn chế độ ghép cặp một lần khi vào trang
@@ -134,16 +123,15 @@ export function useOfflineSp({ calendarRef, events, resources, authorization, se
     return m;
   }, [topRes, roomLinks]);
   // Xem ghép cặp: gom phòng ĐGSC Offline dùng chung khu ĐGTC thành MỘT nhóm (vd S63, S64, S65 → SP2-KV15, SP2-KV16),
-  // trong nhóm: các phòng ĐGSC rồi các khu ĐGTC. Phòng chưa liên kết khu nào để nhóm cuối.
+  // trong nhóm: các phòng ĐGSC rồi các khu ĐGTC. Phòng chưa liên kết khu nào thì không hiện (user 15/12/2026).
   // Map id phòng → { order, group } (group = nhãn nhóm, ghi đè stage_name của resourceGroupField)
   const pairOrder = useMemo(() => {
     const code = new Map(topRes.map((r) => [String(r.id), r.code || r.title]));
     const comp = [];  // [{ pri: Set, sec: Set }]
-    const orphan = [];
     offlineRooms.forEach((r) => {
       const id = String(r.id);
       const sec = linkedOf.get(id) || [];
-      if (!sec.length) { orphan.push(id); return; }
+      if (!sec.length) return;
       const hit = comp.filter((c) => sec.some((t) => c.sec.has(t)));
       const merged = { pri: new Set([id]), sec: new Set(sec) };
       hit.forEach((c) => { c.pri.forEach((x) => merged.pri.add(x)); c.sec.forEach((x) => merged.sec.add(x)); comp.splice(comp.indexOf(c), 1); });
@@ -156,10 +144,6 @@ export function useOfflineSp({ calendarRef, events, resources, authorization, se
       const group = `📦 ${pad2(k + 1)} · ${[...c.pri].map((x) => code.get(x)).join(', ')} → ${[...c.sec].map((x) => code.get(x)).join(', ')}`;
       [...c.pri, ...c.sec].forEach((x) => order.set(x, { order: i++, group }));
     });
-    if (orphan.length) {
-      const group = `📦 ${pad2(comp.length + 1)} · Chưa liên kết khu ĐGTC`;
-      orphan.forEach((x) => order.set(x, { order: i++, group }));
-    }
     return order;
   }, [topRes, offlineRooms, linkedOf]);
   const available = offlineRooms.length > 0;
@@ -177,10 +161,10 @@ export function useOfflineSp({ calendarRef, events, resources, authorization, se
   }, []);
 
   useEffect(() => {
-    if (!available || (!on && !showList)) { reqRef.current++; if (!on && !showList) setLots(null); return undefined; }
+    if (!available || !on) { reqRef.current++; if (!on) setLots(null); return undefined; }
     const timer = setTimeout(loadStatus, 250);
     return () => clearTimeout(timer);
-  }, [available, on, showList, events, loadStatus]);
+  }, [available, on, events, loadStatus]);
 
   /* ---------------- Khối nháp ---------------- */
   const draftIds = useMemo(() => new Set(drafts.flatMap((d) => d.events.map((e) => e.id))), [drafts]);
@@ -218,7 +202,6 @@ export function useOfflineSp({ calendarRef, events, resources, authorization, se
   /* ---------------- Huy hiệu / lọc ---------------- */
   // id ĐGSC → trạng thái ĐGTC của nó
   const byPrimary = useMemo(() => new Map((lots || []).map((l) => [String(l.primary_id), l])), [lots]);
-  const draftLotIds = useMemo(() => new Set(drafts.map((d) => String(d.block.lot.id))), [drafts]);
   const draftPrimaryIds = useMemo(() => new Set(drafts.map((d) => String(d.block.lot.primary_id))), [drafts]);
 
   const classesFor = useCallback((event) => {
@@ -227,13 +210,14 @@ export function useOfflineSp({ calendarRef, events, resources, authorization, se
     if (p.is_sp_draft) return p.is_clearning ? [] : ['fc-sp-draft'];
     if (!on || !lots || p.is_clearning || Number(p.stage_code) !== 7) return [];
     const lot = byPrimary.get(planId(event.id));
+    if (lot?.state === 'no_quota') return ['fc-sp-noquota'];
     if (!lot || lot.state !== 'need') return [];
     return [draftPrimaryIds.has(String(lot.primary_id)) ? 'fc-sp-drafted' : 'fc-sp-need'];
   }, [on, lots, byPrimary, draftPrimaryIds]);
 
   /** filtered: phòng sau bộ lọc của người dùng; all: trước bộ lọc. Bật: chỉ phòng ĐGSC Offline + khu liên kết, xếp cặp */
   const filterResources = useCallback((filtered, all) => {
-    if (!on || !available || !filtered) return filtered;
+    if (!on || !available || !filtered || !pairOrder.size) return filtered;
     return (all || filtered)
       .filter((r) => pairOrder.has(String(r.parentId ?? r.id)))
       .map((r) => {
@@ -249,6 +233,7 @@ export function useOfflineSp({ calendarRef, events, resources, authorization, se
     return {
       need: lots.filter((l) => l.state === 'need').length,
       pushed: lots.filter((l) => l.state === 'pushed' || l.state === 'early').length,
+      noQuota: lots.filter((l) => l.state === 'no_quota' || l.room_no_quota).length, // thiếu định mức ĐGTC (15/12/2026)
       total: lots.length,
     };
   }, [lots]);
@@ -270,13 +255,21 @@ export function useOfflineSp({ calendarRef, events, resources, authorization, se
     return drafts.filter((d) => sel.has(`${d.base}-main`));
   }, [selectedEvents, drafts]);
 
-  // id gửi lên: ĐGSC (7) / ĐGTC Offline (10) đang chọn trên lịch + lô của khối nháp đang chọn (server tự đổi ĐGSC → ĐGTC)
+  // id gửi lên: ĐGSC ở phòng Offline (7) / ĐGTC Offline (10) đang chọn trên lịch + lô của khối nháp đang chọn (server tự
+  // đổi ĐGSC → ĐGTC). 15/12/2026: bỏ khối ĐGSC phòng Online / ĐGTC Online / ĐGTC không có ĐGSC (chọn nhầm khối ĐGTC
+  // Online ở khu dùng chung SP2-KV15 → nút vẫn đếm 4 lô rồi báo "Không có lô ĐGTC nào để xếp").
+  const offlineSelected = useCallback((s) => {
+    const ev = calendarRef.current?.getApi()?.getEventById(s.id);
+    if (!ev) return true; // không tra được trên lịch thì để server lọc và báo lý do
+    if (Number(s.stage_code) === 10) return !!ev.extendedProps?.offline_sp;
+    return !onlineRoomSet?.has(String(ev.getResources()[0]?.id ?? ''));
+  }, [calendarRef, onlineRoomSet]);
   const selectionIds = useMemo(() => [...new Set([
     ...(selectedEvents || [])
-      .filter((s) => !String(s.id).includes('-theory') && [7, 10].includes(Number(s.stage_code)))
+      .filter((s) => !String(s.id).includes('-theory') && [7, 10].includes(Number(s.stage_code)) && offlineSelected(s))
       .map((s) => Number(planId(s.id))).filter(Boolean),
     ...selectedDrafts.map((d) => Number(d.block.lot.id)),
-  ])], [selectedEvents, selectedDrafts]);
+  ])], [selectedEvents, selectedDrafts, offlineSelected]);
 
   const currentBlocks = useCallback((exclude = new Set()) => {
     const byId = new Map(placed().map((e) => [e.id, e]));
@@ -295,7 +288,7 @@ export function useOfflineSp({ calendarRef, events, resources, authorization, se
         icon: 'info',
         title: 'Chọn lô cần xếp ĐGTC',
         html: 'Bấm chọn trên lịch các lô <b>ĐGSC</b> ở phòng Offline (huy hiệu 📦 cam khi bật <b>📦 ĐGTC Offline</b>) '
-          + 'hoặc tick lô trong <b>☰ Danh sách</b>, rồi bấm <b>Gợi ý ĐGTC</b>.',
+          + '(hoặc bấm ☑ trong nút <b>Ghép cặp</b> để chọn hết), rồi bấm <b>Gợi ý ĐGTC</b>.',
       });
       return;
     }
@@ -321,7 +314,7 @@ export function useOfflineSp({ calendarRef, events, resources, authorization, se
     const blocks = (res.blocks || []).filter((b) => !keepLots.has(String(b.lot.id)));
     const extra = extraHtml(res);
     if (!blocks.length) {
-      Swal.fire({ icon: 'info', title: 'Không có lô ĐGTC nào để xếp', html: extra || '', width: 760 });
+      Swal.fire({ icon: (res.skipped || []).some((s) => s.quota) ? 'warning' : 'info', title: 'Không có lô ĐGTC nào để xếp', html: extra || '', width: 760 });
       return;
     }
     const roomsOf = new Map((lots || []).map((l) => [String(l.id), l.rooms || []]));
@@ -332,8 +325,6 @@ export function useOfflineSp({ calendarRef, events, resources, authorization, se
       id: e.id, start: e.start, end: e.end, resourceId: e.resourceId, title: e.title, submit: 0,
     })))]);
     onSelect?.([]);
-    setListSelection([]);
-    setShowList(false);
 
     const first = blocks.map((b) => b.start).sort()[0];
     const view = calendarRef.current?.getApi()?.view;
@@ -392,82 +383,26 @@ export function useOfflineSp({ calendarRef, events, resources, authorization, se
 
   const clearDrafts = useCallback(() => setDrafts([]), []);
 
-  const gotoLot = useCallback((lot) => {
-    const t = lot.start || lot.primary_ready || lot.primary_start;
-    if (t) onGoto?.(toDate(t));
-  }, [onGoto]);
-
   return {
     available, on, toggle, lots, counts, classesFor, filterResources, selectNeed,
     authorization, selectionCount: selectionIds.length, suggest,
-    showList, setShowList, listSelection, setListSelection, gotoLot, draftLotIds,
     draftEvents, draftCount: drafts.length, splitChanges, saveDrafts, clearDrafts,
   };
 }
 
 function extraHtml(res) {
   const notes = (res.notes || []).map((n) => `<li>${esc(n)}</li>`).join('');
-  const skipped = (res.skipped || []).map((s) => `<li><b>${esc(s.title)}</b>: ${esc(s.reason)}</li>`).join('');
+  // Lô thiếu định mức ĐGTC (15/12/2026): lên đầu, chữ đỏ, luôn mở sẵn để không bị bỏ sót
+  const list = [...(res.skipped || [])].sort((a, b) => Number(!!b.quota) - Number(!!a.quota));
+  const quotaCount = list.filter((s) => s.quota).length;
+  const skipped = list.map((s) => `<li${s.quota ? ' style="color:#dc2626"' : ''}><b>${esc(s.title)}</b>: ${esc(s.reason)}</li>`).join('');
   if (!notes && !skipped) return '';
   return `<div style="text-align:left;font-size:13px;margin-top:10px">
     ${notes ? `<ul style="color:#64748b;margin:0 0 6px 18px">${notes}</ul>` : ''}
-    ${skipped ? `<details ${res.blocks?.length ? '' : 'open'}><summary style="cursor:pointer;color:#b45309"><b>${res.skipped.length} lô không gợi ý</b></summary>
-      <ul style="margin:6px 0 0 18px;max-height:25vh;overflow:auto">${skipped}</ul></details>` : ''}
+    ${skipped ? `<details ${res.blocks?.length && !quotaCount ? '' : 'open'}><summary style="cursor:pointer;color:#b45309"><b>${list.length} lô không gợi ý</b>`
+      + (quotaCount ? ` <span style="color:#dc2626">(${quotaCount} lô thiếu định mức ĐGTC - khai báo ở Định Mức › Sản Xuất, công đoạn Đóng Gói Thứ Cấp)</span>` : '')
+      + `</summary><ul style="margin:6px 0 0 18px;max-height:25vh;overflow:auto">${skipped}</ul></details>` : ''}
   </div>`;
-}
-
-/** Bảng các lô ĐGTC Offline */
-function OfflineSpList({ sp }) {
-  const rows = sp.lots || [];
-  const selectable = (l) => l.state === 'need' && !sp.draftLotIds.has(String(l.id));
-  const needRows = rows.filter(selectable);
-  const sel = sp.listSelection;
-  const badge = (state) => {
-    const [label, color] = STATE_LABEL[state] || [state, '#64748b'];
-    return <span style={{ background: color, color: '#fff', borderRadius: 8, padding: '1px 8px', fontSize: 12, whiteSpace: 'nowrap' }}>{label}</span>;
-  };
-
-  return (
-    <Dialog
-      header={`📦 Lô ĐGTC Offline chưa hoàn thành (${rows.length})`}
-      visible={sp.showList}
-      onHide={() => sp.setShowList(false)}
-      style={{ width: '1100px', maxWidth: '96vw' }}
-      modal
-      footer={sp.authorization && (
-        <div className="flex justify-content-between align-items-center">
-          <span className="text-sm text-gray-600">Tick lô <b>Chưa xếp</b> rồi bấm Gợi ý; bấm tên lô để tới ngày đó trên lịch.</span>
-          <div className="flex gap-2">
-            <button type="button" className="btn btn-outline-secondary btn-sm" disabled={!needRows.length}
-              onClick={() => sp.setListSelection(needRows)}>Chọn hết lô chưa xếp ({needRows.length})</button>
-            <button type="button" className="btn btn-primary btn-sm" disabled={!sel.length}
-              onClick={() => sp.suggest(sel.map((l) => l.id))}>✨ Gợi ý ĐGTC ({sel.length})</button>
-          </div>
-        </div>
-      )}
-    >
-      {!sp.lots ? <div className="p-3">Đang tải...</div> : (
-        <DataTable value={rows} size="small" scrollable scrollHeight="60vh" dataKey="id"
-          selectionMode="multiple" selection={sel} onSelectionChange={(e) => sp.setListSelection((e.value || []).filter(selectable))}
-          metaKeySelection={false} emptyMessage="Không có lô ĐGTC Offline nào">
-          {sp.authorization && <Column selectionMode="multiple" headerStyle={{ width: '3rem' }} />}
-          <Column header="Lô" body={(l) => (
-            <a href="#" onClick={(e) => { e.preventDefault(); sp.setShowList(false); sp.gotoLot(l); }}>{l.title}</a>
-          )} />
-          <Column header="Phòng ĐGSC" field="primary_room_code" style={{ width: 90 }} />
-          <Column header="ĐGSC xong" body={(l) => (
-            <span>{hm(l.primary_ready)} <small className="text-gray-500">({PRIMARY_LABEL[l.primary_state] || l.primary_state})</small></span>
-          )} style={{ width: 170 }} />
-          <Column header="ĐGTC" body={(l) => (
-            <div className="flex align-items-center gap-2">
-              {sp.draftLotIds.has(String(l.id)) ? <span style={{ background: DRAFT_COLOR, color: '#fff', borderRadius: 8, padding: '1px 8px', fontSize: 12 }}>✎ Nháp</span> : badge(l.state)}
-              {l.start && <span className="text-sm">{l.room_code} · {hm(l.start)}</span>}
-            </div>
-          )} style={{ width: 260 }} />
-        </DataTable>
-      )}
-    </Dialog>
-  );
 }
 
 /** Cụm nút trên thanh trên cùng của Gantt (chỉ hiện khi phân xưởng có phòng ĐGSC Offline; CSS .tool-group trong Pages/calendar.css).
@@ -482,7 +417,7 @@ export function OfflineSpBar({ sp }) {
     <>
       <div className="tool-group tool-group--sp">
         <span className="tool-group__title"
-          title="Sắp lịch ĐGTC Offline: 1. xem phòng ĐGSC Offline cạnh khu ĐGTC, 2. chọn lô ĐGSC (hoặc tick trong danh sách), 3. gợi ý, chỉnh tay rồi bấm 💾">
+          title="Sắp lịch ĐGTC Offline: 1. xem phòng ĐGSC Offline cạnh khu ĐGTC, 2. chọn lô ĐGSC có 📦 cam (hoặc ☑ trong nút Ghép cặp), 3. gợi ý, chỉnh tay rồi bấm 💾">
           📦 ĐGTC Offline
         </span>
         <div
@@ -499,14 +434,14 @@ export function OfflineSpBar({ sp }) {
             <i className="pi pi-check-square tool-group__icon-btn" title="Chọn hết lô ĐGSC đang hiện còn ĐGTC chưa xếp"
               onClick={(e) => { e.stopPropagation(); sp.selectNeed(); }}></i>
           )}
-        </div>
-        <div className="tool-group__btn"
-          onClick={() => sp.setShowList(true)} title="Danh sách lô ĐGTC Offline chưa hoàn thành, theo giờ ĐGSC kết thúc">
-          <i className="pi pi-list"></i>
-          Danh sách
-          {counts?.pushed > 0 && (
+          {/* Nút Danh sách đã bỏ (15/12/2026): cảnh báo chuyển sang đây */}
+          {on && counts?.pushed > 0 && (
             <span className="tool-group__count tool-group__count--warn"
-              title="ĐGTC bị tự đẩy lùi / bắt đầu trước ĐGSC - cần xem lại">⚠ {counts.pushed}</span>
+              title="ĐGTC bị tự đẩy lùi / bắt đầu trước ĐGSC (nhãn ⚠ Bị đẩy lùi trên lịch) - cần xem lại">⚠ {counts.pushed}</span>
+          )}
+          {on && counts?.noQuota > 0 && (
+            <span className="tool-group__count tool-group__count--danger"
+              title="Lô ĐGTC Offline thiếu định mức ĐGTC (📦 đỏ / nhãn ⛔ trên lịch) - khai báo ở Định Mức › Sản Xuất, công đoạn Đóng Gói Thứ Cấp">⛔ {counts.noQuota}</span>
           )}
         </div>
         {canSuggest && (
@@ -519,7 +454,6 @@ export function OfflineSpBar({ sp }) {
           </div>
         )}
       </div>
-      <OfflineSpList sp={sp} />
     </>
   );
 }

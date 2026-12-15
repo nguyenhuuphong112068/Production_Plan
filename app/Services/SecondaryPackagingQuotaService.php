@@ -10,8 +10,9 @@ use Illuminate\Support\Facades\DB;
  * Định mức ĐGTC (stage_code 10) nhân bản từ định mức ĐGSC (stage_code 7) theo liên kết phòng
  * ĐGSC → ĐGTC (room_links, nút 🔗 ở Phòng Sản Xuất). Phương án 2 (user chốt 10/12/2026):
  * dòng ĐGTC là bản sao ĐỘC LẬP – sau khi tạo, sửa riêng, không tự đồng bộ theo ĐGSC.
- * Ngoại lệ (user 14/12/2026): phòng ĐGSC ONLINE → syncOnlineFromPrimary() tạo mới / cập nhật ĐGTC theo
- * mỗi lần thêm hoặc sửa định mức ĐGSC ở trang Định mức.
+ * Trang Định mức (user 14–15/12/2026): CHỈ phòng ĐGSC ONLINE ảnh hưởng ĐGTC – syncOnlineFromPrimary() tạo mới /
+ * cập nhật ĐGTC theo mỗi lần thêm hoặc sửa định mức ĐGSC; phòng Offline không đụng tới ĐGTC.
+ * cloneFromPrimary() chỉ còn dùng cho lệnh pms:clone-dgtc-quota (nạp dữ liệu ban đầu).
  *
  * - Chỉ tạo dòng chưa có (khoá intermediate_code + finished_product_code + room_id + stage_code 10,
  *   tính cả dòng đã vô hiệu) → chạy lại nhiều lần không sinh trùng, không ghi đè dòng đã sửa.
@@ -147,8 +148,8 @@ class SecondaryPackagingQuotaService
     /**
      * ĐGSC ở phòng ONLINE (user 14/12/2026): thêm mới / sửa định mức ĐGSC thì định mức ĐGTC ở các khu liên kết
      * (room_links) được tạo mới (nếu chưa có) hoặc cập nhật theo y hệt các cột SYNC_FIELDS. Lý do: Online thì ĐGTC
-     * chạy cùng giờ ĐGSC nên định mức phải đi cùng. Phòng Offline không qua đây (vẫn là bản sao độc lập).
-     * Một khu ĐGTC nhận từ nhiều phòng ĐGSC cùng sản phẩm → lần sửa sau cùng thắng.
+     * chạy cùng giờ ĐGSC nên định mức phải đi cùng. Phòng Offline bị lọc bỏ (không ảnh hưởng ĐGTC).
+     * Một khu ĐGTC nhận từ nhiều phòng ĐGSC: chỉ phòng Online cập nhật; nhiều phòng Online cùng sản phẩm → lần sửa sau cùng thắng.
      *
      * @param  array|null  $fields  Chỉ đồng bộ các cột này (sửa nhanh một ô); null = mọi cột SYNC_FIELDS
      * @return array{created:int, updated:int}
@@ -165,7 +166,8 @@ class SecondaryPackagingQuotaService
             return $stats;
         }
 
-        $sources = DB::table('quota')->whereIn('id', $onlineIds)->get();
+        // Chỉ ĐGSC đang hiệu lực (cùng điều kiện khoá dòng ĐGTC ở onlineFedMap)
+        $sources = DB::table('quota')->whereIn('id', $onlineIds)->where('active', 1)->get();
         $now = now();
 
         DB::transaction(function () use ($sources, $fields, $preparedBy, $now, &$stats) {
@@ -240,6 +242,56 @@ class SecondaryPackagingQuotaService
         });
 
         return $stats;
+    }
+
+    /**
+     * Định mức ĐGTC "theo ĐGSC Online" (khoá ở trang Định mức, user 15/12/2026): khu ĐGTC liên kết với phòng ĐGSC Online
+     * và phòng đó có định mức ĐGSC đang hiệu lực cho cùng BTP + TP. Khu nhận cả phòng Online lẫn Offline (SP2-KV15/16)
+     * vẫn tính là theo Online.
+     *
+     * @return array<string, string>  khoá "BTP|TP|khu_id" → mã các phòng ĐGSC Online nguồn (vd "S48A, S48B")
+     */
+    public function onlineFedMap(?string $department = null, ?string $intermediateCode = null, ?string $finishedCode = null, ?int $roomId = null): array
+    {
+        return DB::table('quota as p')
+            ->join('room as s', function ($j) {
+                $j->on('s.id', '=', 'p.room_id')
+                    ->where('s.stage_code', Stage::PRIMARY_PACKAGING)
+                    ->where('s.secondary_online', 1);
+            })
+            ->join('room_links as l', function ($j) {
+                $j->on('l.source_room_id', '=', 's.id')->where('l.active', 1);
+            })
+            ->join('room as t', function ($j) {
+                $j->on('t.id', '=', 'l.target_room_id')
+                    ->where('t.stage_code', Stage::SECONDARY_PACKAGING)
+                    ->where('t.active', 1);
+            })
+            ->where('p.stage_code', Stage::PRIMARY_PACKAGING)
+            ->where('p.active', 1)
+            ->when($department, fn ($q) => $q->where('t.deparment_code', $department))
+            ->when($intermediateCode !== null, fn ($q) => $q->where('p.intermediate_code', $intermediateCode))
+            ->when($finishedCode !== null, fn ($q) => $q->where('p.finished_product_code', $finishedCode))
+            ->when($roomId !== null, fn ($q) => $q->where('t.id', $roomId))
+            ->groupBy('p.intermediate_code', 'p.finished_product_code', 't.id')
+            ->get([
+                'p.intermediate_code', 'p.finished_product_code', 't.id as target_room_id',
+                DB::raw("GROUP_CONCAT(DISTINCT s.code ORDER BY s.code SEPARATOR ', ') as sources"),
+            ])
+            ->mapWithKeys(fn ($r) => [$r->intermediate_code . '|' . $r->finished_product_code . '|' . $r->target_room_id => $r->sources])
+            ->all();
+    }
+
+    /** Dòng quota (id) là ĐGTC theo ĐGSC Online → trả mã phòng ĐGSC nguồn, ngược lại null */
+    public function onlineSourceOf($quotaId): ?string
+    {
+        $q = DB::table('quota')->where('id', $quotaId)->first(['stage_code', 'intermediate_code', 'finished_product_code', 'room_id']);
+        if (! $q || (int) $q->stage_code !== Stage::SECONDARY_PACKAGING) {
+            return null;
+        }
+        $map = $this->onlineFedMap(null, (string) $q->intermediate_code, (string) $q->finished_product_code, (int) $q->room_id);
+
+        return $map ? reset($map) : null;
     }
 
     /** Ghi bản cũ của dòng quota vào quota_history (nút Lịch sử ở trang Định mức) */

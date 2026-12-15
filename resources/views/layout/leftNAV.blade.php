@@ -238,6 +238,13 @@
                         </li>
 
                         <li class="nav-item">
+                            <a href="{{ route('pages.materData.offDaysException.list') }}" class="nav-link">
+                                <i class="far fa-circle nav-icon"></i>
+                                <p>Ngày Làm Việc Ngoại Lệ</p>
+                            </a>
+                        </li>
+
+                        <li class="nav-item">
                             <a href="{{ route('pages.materData.Dosage.list') }}" class="nav-link">
                                 <i class="far fa-circle nav-icon"></i>
                                 <p>Dạng Bào Chế</p>

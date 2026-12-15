@@ -202,7 +202,7 @@ class WeighingAssistService
         $blocks = [];
 
         if ($todo->isNotEmpty()) {
-            $this->loadOffRanges();
+            $this->loadOffRanges($production);
             $now = $this->ceilStep(Carbon::now()->getTimestamp());
 
             // Mặc định: lô cùng chiến dịch + cùng loại cân + cùng BTP cân chung một khối (tối đa "Số lô tối đa"

@@ -46,7 +46,7 @@ class UserGuideController extends Controller
             'title' => 'Định Mức',
             'icon' => 'fas fa-chart-line',
             'summary' => 'Định mức phòng và thời gian sản xuất, định mức khuôn ép vỉ và khuôn Định hình, danh sách nhân viên (tổ, phòng công tác, bậc kỹ năng) và sản phẩm nhân viên được phép làm.',
-            'updated_at' => '2026-12-14',
+            'updated_at' => '2026-12-15',
         ],
         'keHoach' => [
             'title' => 'Kế Hoạch',

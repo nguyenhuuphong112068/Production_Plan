@@ -364,6 +364,8 @@ class LoginController extends Controller
             'passWord' => $request->newPassword,
             'userGroup' => $getUser->userGroup,
             'department' => $getUser->deparment,
+            // Thiếu khoá này thì /switch (đổi phân xưởng) và các trang đọc group_name lỗi 500
+            'group_name' => $getUser->groupName,
             'production_code' => $production_code,
             'production_name' => $production_name,
         ]);

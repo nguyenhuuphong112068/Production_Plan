@@ -272,6 +272,10 @@ const ScheduleTest = () => {
   const [showRenderBadge, setShowRenderBadge] = useState(false);
   const [workingSunday, setWorkingSunday] = useState(false);
   const [offDays, setOffDays] = useState([]);
+  // Ngày Làm Việc Ngoại Lệ (off_days_exception, 15/12/2026): ngày nghỉ công ty mà phân xưởng đang xem đi làm
+  const [offDayExceptions, setOffDayExceptions] = useState([]); // [{date, note, created_by}]
+  const [companyOffDays, setCompanyOffDays] = useState([]);     // lịch nghỉ chung của công ty (chưa trừ ngoại lệ)
+  const [canEditOffDayException, setCanEditOffDayException] = useState(false);
   const [multiStage, setMultiStage] = useState(false);
 
   const [events, setEvents] = useState([]);
@@ -670,6 +674,9 @@ const ScheduleTest = () => {
           setFinishedProductMolds(data.finished_product_molds ?? []);
           setIntermediateProductMolds(data.intermediate_product_molds ?? []);
           setOffDays(data.off_days);
+          setOffDayExceptions(data.off_day_exceptions ?? []);
+          setCompanyOffDays((data.company_off_days ?? []).map(d => String(d).slice(0, 10)));
+          setCanEditOffDayException(!!data.can_edit_off_day_exception);
           setBkcCode(data.bkc_code);
           setUserID(data.UesrID);
           setCanReroute(!!data.can_reroute);
@@ -4822,10 +4829,12 @@ const ScheduleTest = () => {
     } catch (err) {
       console.error('Lỗi khi lưu events:', err.response?.data || err.message);
       setSaving(false);
+      // Server từ chối có lý do (403 ngoài phạm vi quyền, 422 khu thiếu định mức ĐGTC...) thì hiện đúng lý do
+      const reason = [403, 422].includes(err.response?.status) ? err.response?.data?.message : null;
       Swal.fire({
         icon: 'error',
-        title: 'Lỗi!',
-        text: 'Không thể lưu thay đổi. Vui lòng thử lại.',
+        title: reason ? 'Không lưu được thay đổi' : 'Lỗi!',
+        text: reason || 'Không thể lưu thay đổi. Vui lòng thử lại.',
       });
     }
   };
@@ -5700,25 +5709,134 @@ const ScheduleTest = () => {
             offDays.map(parseToDate)
           );
 
+          // Ngày Làm Việc Ngoại Lệ (15/12/2026): chế độ 'skip' = chọn ngày không sắp lịch cho lần chạy này (như cũ);
+          // 'work' = bấm ngày nghỉ công ty để đánh dấu / bỏ "phân xưởng đi làm", lưu ngay vào off_days_exception.
+          const [mode, setMode] = React.useState('skip');
+          const [exList, setExList] = React.useState(offDayExceptions);
+          const [note, setNote] = React.useState('');
+          const [msg, setMsg] = React.useState(null); // {type: 'ok'|'warn'|'err', text}
+          const [busy, setBusy] = React.useState(false);
+          const companySet = React.useMemo(() => new Set(companyOffDays), []);
+          const exSet = new Set(exList.map(e => e.date));
+          const dm = (ds) => `${ds.slice(8, 10)}/${ds.slice(5, 7)}`;
 
+          // PrimeReact Calendar (10.9) đổi tháng đang xem sang phần tử CUỐI của value mỗi khi value đổi
+          // → bỏ chọn / lưu đi làm thì lịch nhảy tới ngày nghỉ xa nhất (cuối năm sau). Dựng lại Calendar
+          // (đổi key) mở đúng tháng của ngày vừa bấm (ngày bấm luôn thuộc tháng đang xem: selectOtherMonths=false).
+          const [calView, setCalView] = React.useState({ key: 0, date: undefined });
 
-          const handleChange = (e) => {
-            const dates = e.value || [];
+          const applySelected = (dates, clickedDs) => {
             const selected = dates.map(formatDate);
             setLocalDates(dates);
             setOffDays(selected);
             selectedDates = selected;
+            if (clickedDs) setCalView(v => ({ key: v.key + 1, date: parseToDate(clickedDs) }));
+          };
+
+          const toggleException = async (ds) => {
+            if (!companySet.has(ds) && !exSet.has(ds)) {
+              setMsg({ type: 'warn', text: `${dm(ds)} không phải ngày nghỉ công ty: chỉ đánh dấu đi làm cho ngày nghỉ công ty (chấm đỏ).` });
+              return;
+            }
+            const working = !exSet.has(ds);
+            setBusy(true);
+            setMsg(null);
+            try {
+              const { data } = await axios.post('/materData/offDaysException/toggle', {
+                off_date: ds,
+                deparment_code: production,
+                working: working ? 1 : 0,
+                note: working ? (note.trim() || null) : null,
+              });
+              const nextEx = working
+                ? [...exList.filter(e => e.date !== ds), { date: ds, note: data.note ?? null, created_by: data.created_by ?? null }]
+                  .sort((a, b) => a.date.localeCompare(b.date))
+                : exList.filter(e => e.date !== ds);
+              setExList(nextEx);
+              setOffDayExceptions(nextEx);
+              // Đi làm → bỏ khỏi "ngày không sắp lịch"; bỏ đi làm → lại là ngày nghỉ
+              const keep = localDates.map(formatDate).filter(d => d !== ds);
+              if (!working) keep.push(ds);
+              applySelected(keep.sort().map(parseToDate), ds);
+              setMsg({ type: 'ok', text: working ? `Đã lưu: ${production} đi làm ${dm(ds)}.` : `Đã bỏ: ${production} nghỉ ${dm(ds)} theo lịch công ty.` });
+            } catch (err) {
+              setMsg({ type: 'err', text: err.response?.data?.message || 'Không lưu được Ngày Làm Việc Ngoại Lệ.' });
+            } finally {
+              setBusy(false);
+            }
+          };
+
+          const handleChange = (e) => {
+            const dates = e.value || [];
+            // Ngày vừa bấm (thêm hoặc bỏ chọn)
+            const before = new Set(localDates.map(formatDate));
+            const after = new Set(dates.map(formatDate));
+            const clicked = [...after].find(d => !before.has(d)) ?? [...before].find(d => !after.has(d));
+            if (mode === 'work') {
+              // Không đổi lựa chọn trực tiếp: lưu đi làm / bỏ đi làm
+              if (clicked && !busy) toggleException(clicked);
+              return;
+            }
+            applySelected(dates, clicked);
+          };
+
+          const dateTemplate = (d) => {
+            const ds = `${d.year}-${String(d.month + 1).padStart(2, '0')}-${String(d.day).padStart(2, '0')}`;
+            if (exSet.has(ds)) {
+              const ex = exList.find(x => x.date === ds);
+              return <span className="asm-day-work" title={`${production} đi làm (Ngày Làm Việc Ngoại Lệ)${ex?.note ? ': ' + ex.note : ''}`}>{d.day}</span>;
+            }
+            if (companySet.has(ds)) {
+              return <span className="asm-day-off" title="Ngày nghỉ công ty">{d.day}</span>;
+            }
+            return d.day;
           };
 
           return (
-            <div className="card flex justify-content-center">
-              <Calendar
-                value={localDates}
-                onChange={handleChange}
-                selectionMode="multiple"
-                inline
-                readOnlyInput
-              />
+            <div className="asm-offdays">
+              {canEditOffDayException && (
+                <div className="asm-offmode">
+                  <button type="button" className={mode === 'skip' ? 'active' : ''} onClick={() => { setMode('skip'); setMsg(null); }}>
+                    Chọn cho lần chạy này
+                  </button>
+                  <button type="button" className={mode === 'work' ? 'active work' : ''} onClick={() => { setMode('work'); setMsg(null); }}>
+                    {production} đi làm (lưu)
+                  </button>
+                </div>
+              )}
+              {mode === 'work' && (
+                <>
+                  <div className="asm-hint">
+                    Bấm ngày nghỉ công ty (chấm đỏ) để đánh dấu <b>{production} đi làm</b>, bấm lại ngày xanh để bỏ.
+                    Lưu ngay vào Dữ Liệu Gốc › Ngày Làm Việc Ngoại Lệ; phân xưởng khác vẫn nghỉ.
+                  </div>
+                  <input className="swal2-input" placeholder="Lý do (không bắt buộc), vd: làm bù" value={note}
+                    onChange={(e) => setNote(e.target.value)} maxLength={255} />
+                </>
+              )}
+              <div className={`card flex justify-content-center${mode === 'work' ? ' asm-cal-work' : ''}`}>
+                <Calendar
+                  key={calView.key}
+                  viewDate={calView.date}
+                  value={localDates}
+                  onChange={handleChange}
+                  selectionMode="multiple"
+                  inline
+                  readOnlyInput
+                  disabled={busy}
+                  dateTemplate={dateTemplate}
+                />
+              </div>
+              <div className="asm-legend">
+                <span><i className="asm-dot off"></i>Ngày nghỉ công ty</span>
+                <span><i className="asm-dot work"></i>{production} đi làm</span>
+              </div>
+              {exList.length > 0 && (
+                <div className="asm-hint">
+                  {production} đi làm: {exList.map(e => dm(e.date) + (e.note ? ` (${e.note})` : '')).join(', ')}
+                </div>
+              )}
+              {msg && <div className={`asm-offmsg ${msg.type}`}>{msg.text}</div>}
             </div>
           );
         };
@@ -7025,6 +7143,9 @@ const ScheduleTest = () => {
     const event = arg.event;
     const props = event._def.extendedProps;
 
+    // Nền ngày phân xưởng đi làm (Ngày Làm Việc Ngoại Lệ): chỉ tô màu, không vẽ nội dung
+    if (props.is_off_exception) return { html: '' };
+
     // Phòng đang bận (trang Thực Thi Sản Xuất): thanh chỉ xem, từ lúc Nhận phòng, dài theo thời lượng lịch đã sắp.
     // Tô nền phần đã diễn ra (tới bây giờ), phần chưa diễn ra để trống; chiều cao như các sự kiện khác.
     if (props.is_running) {
@@ -7268,6 +7389,22 @@ const ScheduleTest = () => {
     }));
   };
 
+  // Ngày nghỉ công ty mà phân xưởng đi làm (off_days_exception): nền xanh lá thay nền ngày nghỉ
+  const buildOffDayExceptionEvents = (list) => {
+    return list.map(ex => ({
+      id: `offex-${ex.date}`,
+      start: `${ex.date}T06:00:00`,
+      end: dayjs(ex.date).add(1, 'day').format('YYYY-MM-DD') + 'T06:00:00',
+      display: 'background',
+      className: 'fc-ngay-lam-bu',
+      extendedProps: { is_off_exception: true },
+    }));
+  };
+  const offDayExceptionMap = useMemo(
+    () => new Map(offDayExceptions.map(ex => [ex.date, ex])),
+    [offDayExceptions]
+  );
+
   const lotLinks = useLotLinks(calendarRef, activePlanMasterIds, events, onlineRoomSet); // LotLinks (thử nghiệm)
   const roomWip = useRoomWip(calendarRef, events); // RoomWip (thử nghiệm)
 
@@ -7298,13 +7435,14 @@ const ScheduleTest = () => {
       ...weighAssist.draftEvents,    // WeighAssist: khối cân nháp chưa lưu
       ...offlineSp.draftEvents,      // OfflineSp: khối ĐGTC nháp chưa lưu
       ...buildOffDayEvents(offDays), // background ngày nghỉ
+      ...buildOffDayExceptionEvents(offDayExceptions), // background ngày phân xưởng đi làm (ngoại lệ)
       ...runningEvents,              // phòng đang bận (Nhận phòng → hiện tại)
     ];
     if (showPersonnel) {
       return [...base, ...personnelEvents];
     }
     return base;
-  }, [events, weighAssist.draftEvents, offlineSp.draftEvents, offDays, personnelEvents, runningEvents, showPersonnel]);
+  }, [events, weighAssist.draftEvents, offlineSp.draftEvents, offDays, offDayExceptions, personnelEvents, runningEvents, showPersonnel]);
 
   const displayResources = useMemo(() => {
     let baseRes = resources || [];
@@ -8348,7 +8486,7 @@ const ScheduleTest = () => {
 
           eventDidMount={(info) => {
             // Hàng nhãn treo phía trên bên trái khối, xếp nối nhau để không đè:
-            //   loại NL của lịch cân (NL PC / Nang rỗng...) · thị trường của khối Đóng gói (CĐ 7) · "Thu hồi dư phẩm" (mọi công đoạn) · "🧩 thiếu <CĐ>".
+            //   loại NL của lịch cân (NL PC / Nang rỗng...) · thị trường + cờ của khối Đóng gói (ĐGSC 7, ĐGTC 10) · "Thu hồi dư phẩm" (mọi công đoạn) · "🧩 thiếu <CĐ>".
             // Là phần tử thật gắn vào khung sự kiện (::before / ::after đã dành cho huy hiệu ⚖ và tick Lead).
             {
               const xp = info.event.extendedProps;
@@ -8398,6 +8536,16 @@ const ScheduleTest = () => {
                 tag.textContent = osp.pushed_at ? '⚠ Bị đẩy lùi' : '📦 Offline';
                 tag.title = `ĐGTC Offline: ĐGSC ${osp.primary_room_code || ''} xong lúc ${osp.ready ? moment(osp.ready).format('HH:mm DD/MM') : '?'}`
                   + (osp.pushed_at ? `\nTự đẩy lùi lúc ${moment(osp.pushed_at).format('HH:mm DD/MM')} vì ĐGSC dời trễ - kéo thả / sửa để xác nhận lại.` : '');
+                hang.push(tag);
+              }
+              // Thiếu định mức ĐGTC (15/12/2026): ĐGTC Offline đang ở khu chưa có định mức của thành phẩm (offline_sp.no_quota),
+              // lô ĐGSC Offline có ĐGTC chưa xếp mà không khu nào có định mức (sp_no_quota = lý do) - SchedualController::getEvents
+              if (!xp.is_clearning && (osp?.no_quota || xp.sp_no_quota)) {
+                const tag = document.createElement('span');
+                tag.className = 'fc-hang-badge fc-sp-noquota-badge';
+                tag.textContent = osp?.no_quota ? '⛔ Khu thiếu định mức' : '📦 ĐGTC thiếu định mức';
+                tag.title = (osp?.no_quota ? 'Khu ĐGTC này chưa có định mức ĐGTC của thành phẩm - kéo sang khu có định mức' : xp.sp_no_quota)
+                  + '\nKhai báo ở Định Mức › Sản Xuất (công đoạn Đóng Gói Thứ Cấp).';
                 hang.push(tag);
               }
               if (hang.length) {
@@ -8481,6 +8629,21 @@ const ScheduleTest = () => {
           slotLaneDidMount={(info) => {
             if (info.date < new Date()) {
               info.el.style.backgroundColor = "rgba(0,0,0,0.05)";
+            }
+          }}
+
+          // Nhãn ngày (00:00) của ngày phân xưởng đi làm dù công ty nghỉ (Ngày Làm Việc Ngoại Lệ)
+          slotLabelClassNames={(arg) => {
+            const d = arg.date;
+            if (!d || d.getHours() !== 0 || d.getMinutes() !== 0) return [];
+            return offDayExceptionMap.has(dayjs(d).format('YYYY-MM-DD')) ? ['fc-slot-lam-bu'] : [];
+          }}
+          slotLabelDidMount={(info) => {
+            const d = info.date;
+            if (!d || d.getHours() !== 0 || d.getMinutes() !== 0) return;
+            const ex = offDayExceptionMap.get(dayjs(d).format('YYYY-MM-DD'));
+            if (ex) {
+              info.el.title = `Ngày nghỉ công ty — ${production} đi làm${ex.note ? ': ' + ex.note : ''}`;
             }
           }}
 

@@ -35,6 +35,20 @@
         display: block;
         margin: auto;
     }
+
+    /* ĐGTC theo ĐGSC Online: khoá, chỉ xem */
+    tr.quota-online-locked td {
+        background-color: #eef3f8 !important;
+        color: #6c757d;
+    }
+
+    .badge-online-from {
+        background-color: #17a2b8;
+        color: #fff;
+        font-size: 13px;
+        font-weight: normal;
+        white-space: normal;
+    }
 </style>
 
 <div class="content-wrapper">
@@ -70,6 +84,17 @@
                                 <option {{ $stage_code == 10 ? 'selected' : '' }} value=10>Đóng Gói Thứ Cấp (ĐGTC)</option>
                             </select>
                         </div>
+                        @if ($stage_code == \App\Support\Stage::SECONDARY_PACKAGING)
+                            {{-- Định mức ĐGTC theo ĐGSC Online: khoá, mặc định ẩn (user 15/12/2026) --}}
+                            <div class="form-check mb-2" style="font-size: 15px">
+                                <input class="form-check-input" type="checkbox" name="show_online" value="1"
+                                    id="show_online" {{ $showOnline ? 'checked' : '' }}
+                                    onchange="document.getElementById('filterForm').submit();">
+                                <label class="form-check-label" for="show_online">
+                                    Hiện cả định mức theo ĐGSC Online ({{ $onlineCount }})
+                                </label>
+                            </div>
+                        @endif
                     </form>
                 </div>
             </div>
@@ -120,8 +145,13 @@
                             } else {
                                 $class_bkg = 'text-danger';
                             }
+                            // ĐGTC theo ĐGSC Online: chỉ xem, sửa ở ĐGSC
+                            $onlineFrom = $data->online_from ?? null;
+                            $lockAttr = $onlineFrom ? 'disabled' : '';
+                            $onlineRooms = $onlineRoomsByProduct[$data->intermediate_code . '|' . $data->finished_product_code] ?? [];
                         @endphp
-                        <tr>
+                        <tr class="{{ $onlineFrom ? 'quota-online-locked' : '' }}"
+                            @if ($onlineFrom) title="Theo ĐGSC Online {{ $onlineFrom }} – sửa ở công đoạn ĐGSC" @endif>
 
                             <td class={{ $class_bkg }}> {{ $loop->iteration }}
                                 @if (session('user')['userGroup'] == 'Admin')
@@ -155,7 +185,7 @@
                                     <div class="form-check form-switch text-center">
                                         <input class="form-check-input step-checkbox" type="checkbox" role="switch"
                                             data-id="{{ $data->id }}" data-stage_code="{{ $stage_code }}"
-                                            id="{{ $data->id }}" {{ $data->$field ? 'checked' : '' }}>
+                                            id="{{ $data->id }}" {{ $data->$field ? 'checked' : '' }} {{ $lockAttr }}>
                                     </div>
                                 </td>
                             @endif
@@ -169,43 +199,46 @@
                                     @php $typeInput = 'hidden'; @endphp
                                 @else
                                     {{ $data->room_name . ' - ' . $data->room_code }}
+                                    @if ($onlineFrom)
+                                        <div><span class="badge badge-online-from">Theo ĐGSC Online: {{ $onlineFrom }}</span></div>
+                                    @endif
                                     @php $typeInput = 'text'; @endphp
                                 @endif
                             </td>
 
                             <td>
                                 <input type= "{{ $typeInput }}" class="time {{ $class_bkg }}" name="p_time"
-                                    value = "{{ $data->p_time }}" data-id={{ $data->id }} {{ $auth_update }}>
+                                    value = "{{ $data->p_time }}" data-id={{ $data->id }} {{ $auth_update }} {{ $lockAttr }}>
                             </td>
 
                             <td>
                                 <input type= "{{ $typeInput }}" class="time {{ $class_bkg }}" name="m_time"
-                                    value = "{{ $data->m_time }}" data-id={{ $data->id }} {{ $auth_update }}>
+                                    value = "{{ $data->m_time }}" data-id={{ $data->id }} {{ $auth_update }} {{ $lockAttr }}>
                             </td>
                             <td>
                                 <input type= "{{ $typeInput }}" class="time {{ $class_bkg }}" name="C1_time"
-                                    value = "{{ $data->C1_time }}" data-id={{ $data->id }} {{ $auth_update }}>
+                                    value = "{{ $data->C1_time }}" data-id={{ $data->id }} {{ $auth_update }} {{ $lockAttr }}>
                             </td>
                             <td>
                                 <input type= "{{ $typeInput }}" class="time {{ $class_bkg }}" name="C2_time"
-                                    value = "{{ $data->C2_time }}" data-id={{ $data->id }} {{ $auth_update }}>
+                                    value = "{{ $data->C2_time }}" data-id={{ $data->id }} {{ $auth_update }} {{ $lockAttr }}>
                             </td>
                             <td>
                                 <input type= "{{ $typeInput }}" class="time {{ $class_bkg }}"
                                     name="maxofbatch_campaign" value = "{{ $data->maxofbatch_campaign }}"
-                                    data-id={{ $data->id }} {{ $auth_update }}>
+                                    data-id={{ $data->id }} {{ $auth_update }} {{ $lockAttr }}>
                             </td>
 
                             @if ($stage_code <= 2)
                                 <td>
                                     <input type= "{{ $typeInput }}" class="time {{ $class_bkg }}"
                                         name="campaign_index" value = "{{ $data->campaign_index }}"
-                                        data-id={{ $data->id }} {{ $auth_update }}>
+                                        data-id={{ $data->id }} {{ $auth_update }} {{ $lockAttr }}>
                                 </td>
                             @endif
                             <td class={{ $class_bkg }}>
                                 <input type= "{{ $typeInput }}" class="time" name="note"
-                                    value = "{{ $data->note }}" data-id={{ $data->id }} {{ $auth_update }}>
+                                    value = "{{ $data->note }}" data-id={{ $data->id }} {{ $auth_update }} {{ $lockAttr }}>
                             </td>
 
                             <td class={{ $class_bkg }}>
@@ -218,7 +251,8 @@
 
 
                             <td class="text-center align-middle">
-                                <button type="button" class="btn btn-success btn-plus" {{ $auth_create }}
+                                <button type="button" class="btn btn-success btn-plus" {{ $auth_create }} {{ $lockAttr }}
+                                    data-online_rooms='@json((object) $onlineRooms)'
                                     data-product_name="{{ $data->product_name }}"
                                     data-intermediate_code="{{ $data->intermediate_code }}"
                                     data-finished_product_code="{{ $data->finished_product_code }}"
@@ -236,7 +270,7 @@
                                     class="btn btn-toggle-active {{ $data->active ? 'btn-danger' : 'btn-success' }}"
                                     data-id="{{ $data->id }}" data-active="{{ $data->active }}"
                                     {{-- data-name="{{ $data->intermediate_code . '-' . $data->finished_product_code . '-' . $data->product_name }}" --}} {{ $auth_deActive }}
-                                    {{ $data->room_name ? '' : 'disabled' }}>
+                                    {{ $data->room_name ? '' : 'disabled' }} {{ $lockAttr }}>
                                     <i class="fas {{ $data->active ? 'fa-lock' : 'fa-unlock' }}"></i>
                                 </button>
                             </td>
@@ -269,6 +303,16 @@
 <script src="{{ asset('js/popper.min.js') }}"></script>
 <script src="{{ asset('js/bootstrap.min.js') }}"></script>
 <script src="{{ asset('js/sweetalert2.all.min.js') }}"></script>
+
+@if (session('error'))
+    <script>
+        Swal.fire({
+            title: 'Không thực hiện được',
+            text: @json(session('error')),
+            icon: 'warning'
+        });
+    </script>
+@endif
 
 @if (session('success'))
     <script>
@@ -307,6 +351,19 @@
             const isSplitRow = String(button.data('split')) === '1';
             modal.find('#room_id option[data-cross]').prop('disabled', !isSplitRow).each(function() {
                 if (!isSplitRow) $(this).prop('selected', false);
+            });
+            // ĐGTC: khu nhận định mức theo ĐGSC Online của sản phẩm này → khoá (thêm / sửa ở ĐGSC; server cũng chặn)
+            const onlineRooms = button.data('online_rooms') || {};
+            modal.find('#room_id option').each(function() {
+                const opt = $(this);
+                if (opt.data('orig-text') === undefined) opt.data('orig-text', opt.text());
+                const src = onlineRooms[opt.val()];
+                if (src) {
+                    opt.prop('disabled', true).prop('selected', false).attr('data-online-locked', 1)
+                        .text(opt.data('orig-text').trim() + ' (theo ĐGSC Online ' + src + ')');
+                } else if (opt.attr('data-online-locked')) {
+                    opt.prop('disabled', false).removeAttr('data-online-locked').text(opt.data('orig-text'));
+                }
             });
             modal.find('#room_id').trigger('change.select2');
 
@@ -462,11 +519,11 @@
                         toast: true,
                         position: 'top-end',
                         showConfirmButton: false,
-                        timer: 2000
+                        timer: 4000
                     })
                     .fire({
                         icon: 'error',
-                        title: 'Cập nhật thất bại'
+                        title: (xhr.responseJSON && xhr.responseJSON.message) || 'Cập nhật thất bại'
                     });
             }
         });
@@ -577,11 +634,11 @@
                         toast: true,
                         position: 'top-end',
                         showConfirmButton: false,
-                        timer: 2000
+                        timer: 4000
                     })
                     .fire({
                         icon: 'error',
-                        title: 'Cập nhật thất bại'
+                        title: (xhr.responseJSON && xhr.responseJSON.message) || 'Cập nhật thất bại'
                     });
             }
         });

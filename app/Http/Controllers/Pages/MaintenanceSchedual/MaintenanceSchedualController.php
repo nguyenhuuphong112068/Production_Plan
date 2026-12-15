@@ -116,7 +116,7 @@ class MaintenanceSchedualController extends SchedualController
             //session('user')['userGroup'];
 
             $UesrID = session('user')['userId'];
-            $groupName = session('user')['group_name'];
+            $groupName = session('user.group_name');
             $authorization = session('user')['userGroup'];
             $authorization_scheduler = user_has_permission($UesrID, 'plan_maintenance_scheduler', 'boolean');
             $authorization_accept = user_has_permission($UesrID, 'plan_maintenance_accept', 'boolean');

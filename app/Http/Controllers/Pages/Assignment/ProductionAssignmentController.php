@@ -36,7 +36,7 @@ class ProductionAssignmentController extends Controller
     {
 
         $production_code = session('user')['production_code'];
-        $user_group_name = session('user')['group_name'];
+        $user_group_name = session('user.group_name');
         $reportedDate = $request->reportedDate ?? Carbon::now()->format('Y-m-d');
 
         $startDate = Carbon::parse($reportedDate)->setTime(6, 0, 0);
@@ -549,7 +549,7 @@ class ProductionAssignmentController extends Controller
             $request,
             $shiftApi,
             session('user')['production_code'],
-            session('user')['group_name']
+            session('user.group_name')
         ));
     }
 

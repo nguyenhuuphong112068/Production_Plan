@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\OffDays;
 use App\Support\PackagingDate;
 use App\Support\PackagingFlow;
 use App\Support\Stage;
@@ -668,7 +669,7 @@ class ScheduleRerouteService
         }
 
         $this->loadGraph($windowStart, $windowEnd);
-        $this->loadOffRanges($windowStart, $windowEnd->copy()->addDays(self::WINDOW_DAYS));
+        $this->loadOffRanges($windowStart, $windowEnd->copy()->addDays(self::WINDOW_DAYS), $source->deparment_code);
         $this->spreadOverlaps = false;
         // Quét phòng mở quá giờ: chỉ đẩy lui (các lần tịnh tuyến khác giữ nguyên quy tắc của chúng)
         $this->pushOnly = $trigger === self::TRIGGER_OVERRUN;
@@ -772,7 +773,7 @@ class ScheduleRerouteService
 
         $this->roomOnly = in_array((int) $source->stage_code, self::SKIP_STAGES, true) ? (int) $source->resourceId : null;
         $this->loadGraph($windowStart, $windowEnd);
-        $this->loadOffRanges($windowStart, $windowEnd->copy()->addDays(self::WINDOW_DAYS));
+        $this->loadOffRanges($windowStart, $windowEnd->copy()->addDays(self::WINDOW_DAYS), $source->deparment_code);
 
         if (! isset($this->nodes[$id]) || ! $this->nodes[$id]['movable']) {
             return $this->emptyResult();
@@ -832,7 +833,7 @@ class ScheduleRerouteService
         $roomStage = (int) DB::table('room')->where('id', $room)->value('stage_code');
         $this->roomOnly = in_array($roomStage, self::SKIP_STAGES, true) ? $room : null;
         $this->loadGraph($windowStart, $windowEnd);
-        $this->loadOffRanges($windowStart, $windowEnd->copy()->addDays(self::WINDOW_DAYS));
+        $this->loadOffRanges($windowStart, $windowEnd->copy()->addDays(self::WINDOW_DAYS), $source->deparment_code);
 
         if (! isset($this->nodes[$id])) {
             return $this->emptyResult();
@@ -1331,9 +1332,10 @@ class ScheduleRerouteService
         return $this->idByCode[$predCode];
     }
 
-    private function loadOffRanges(Carbon $from, Carbon $to): void
+    /** Ngày nghỉ công ty trừ các ngày phân xưởng của lô gốc đi làm (off_days_exception, 15/12/2026) */
+    private function loadOffRanges(Carbon $from, Carbon $to, ?string $production = null): void
     {
-        $this->offRanges = DB::table('off_days')
+        $this->offRanges = OffDays::query($production)
             ->whereBetween('off_date', [$from->copy()->subDay()->toDateString(), $to->toDateString()])
             ->orderBy('off_date')
             ->pluck('off_date')
