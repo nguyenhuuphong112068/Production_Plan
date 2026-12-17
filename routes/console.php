@@ -74,6 +74,13 @@ Schedule::command('shifts:warm-cache --months=2')->dailyAt('00:00')->withoutOver
 // Mỗi giờ quét 1 lần (đầu giờ); gọi mỗi 15 phút để lượt nào trùng khóa (sắp lịch thủ công / Khóa TTSX, sắp lịch tự động,
 // Nhận / Trả phòng chưa xong) thì thử lại sau 15 phút — lệnh tự bỏ qua khi giờ này đã quét xong. Nhật ký riêng để kiểm tra
 // cron còn chạy.
+// Danh Mục › API (17/12/2026): mã RA + công thức NL hiện hành từ MMS (chỉ đọc MMS, ~1 giây/lượt). Mỗi lượt ghi
+// 1 dòng api_sync_log (màn hình hiện "Đồng bộ lần cuối"); nút "Đồng bộ MMS" chạy cùng lệnh khi cần ngay.
+Schedule::command('api:sync-mms')
+    ->hourly()
+    ->withoutOverlapping()
+    ->appendOutputTo(storage_path('logs/sync-api-mms.log'));
+
 Schedule::command('reroute:overdue')
     ->everyFifteenMinutes()
     ->withoutOverlapping()

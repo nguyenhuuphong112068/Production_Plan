@@ -119,6 +119,8 @@ class ProductCategoryController extends Controller
                 // Ấn bản công thức MMS của từng mã TP: mã không có ở đây là mã chưa có công thức trên MMS.
                 $mmsRevisions = mms_bom_revisions($datas->pluck('finished_product_code'));
                 $hypothesisBomCounts = hypothesis_bom_counts(1);
+                // Phân loại sản phẩm của TP = phân loại của mã BTP, tính theo API trong công thức (17/12/2026)
+                $apiGroups = \App\Support\ApiProductGroup::forIntermediates($datas->pluck('intermediate_code'));
 
                 session()->put(['title'=> 'DANH MỤC THÀNH PHẨM']);
                 return view('pages.category.product.list',[
@@ -130,7 +132,8 @@ class ProductCategoryController extends Controller
                         'units' => $units,
                         'historyCounts' => $historyCounts,
                         'mmsRevisions' => $mmsRevisions,
-                        'hypothesisBomCounts' => $hypothesisBomCounts
+                        'hypothesisBomCounts' => $hypothesisBomCounts,
+                        'apiGroups' => $apiGroups,
                 ]);
         }
 

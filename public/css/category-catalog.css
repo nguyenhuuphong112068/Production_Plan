@@ -443,3 +443,62 @@
 .catalog-page td > .pg-badge + .pg-badge {
     margin-top: 3px;
 }
+
+/* Phân loại tính theo API (17/12/2026): còn API chưa phân loại / liên kết sang Danh Mục › API */
+.catalog-page .pg-warn {
+    display: inline-block;
+    margin-top: 3px;
+    padding: 1px 7px;
+    border-radius: 10px;
+    font-size: .72rem;
+    font-weight: 600;
+    background: #fff6e0;
+    color: #a3570c;
+    border: 1px solid #f6d6ab;
+    white-space: nowrap;
+}
+
+.catalog-page .pg-api-link {
+    display: block;
+    margin-top: 3px;
+    font-size: .72rem;
+    color: #6c7a89;
+    white-space: nowrap;
+}
+
+.catalog-page .pg-api-link:hover {
+    color: #1d5fbf;
+}
+
+.catalog-page td.cell-api-group {
+    cursor: help;
+}
+
+/* Cột API của Danh mục BTP (18/12/2026): tên các API (bỏ NSX) + phân loại sản phẩm; không hiện nhóm từng API */
+.catalog-page td.cell-api-list {
+    min-width: 160px;
+    max-width: 220px;
+    white-space: normal;
+    cursor: help;
+}
+
+.catalog-page .api-line-name {
+    font-size: .8rem;
+    font-weight: 600;
+    line-height: 1.35;
+    color: #1f2d3d;
+}
+
+.catalog-page .api-line-unc {
+    color: #d27a12;
+    font-size: .75rem;
+    margin-left: 2px;
+}
+
+.catalog-page .api-product-groups {
+    margin-top: 3px;
+}
+
+.catalog-page .api-product-groups .pg-badge {
+    margin: 2px 3px 0 0;
+}

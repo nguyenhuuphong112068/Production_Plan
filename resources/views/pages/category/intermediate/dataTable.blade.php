@@ -1,5 +1,5 @@
 <link href="{{ asset('css/bootstrap.min.css') }}" rel="stylesheet">
-<link href="{{ asset('css/category-catalog.css') }}?v=20261210" rel="stylesheet">
+<link href="{{ asset('css/category-catalog.css') }}?v=20261218b" rel="stylesheet">
 <style>
     .highlight-row {
         background-color: #fff3cd !important;
@@ -105,7 +105,7 @@
                         <th rowspan="2">Cỡ Lô</th>
                         <th rowspan="2" class="col-dosage">Dạng Bào Chế</th>
                         <th rowspan="2" class="col-person">Dược Sĩ Phụ Trách</th>
-                        <th rowspan="2" class="col-group">Phân Loại Sản Phẩm</th>
+                        <th rowspan="2" class="col-api">API <small class="text-muted d-block">(phân loại theo Danh mục API)</small></th>
 
                         <!-- Gom nhóm 6 cột công đoạn -->
                         <th colspan="6" class="text-center">Công Đoạn</th>
@@ -187,14 +187,10 @@
                             </td>
                             <td>{{ $data->dosage_name }}</td>
                             <td>{{ $data->pharmacist_name }}</td>
-                            @php($groupIds = \App\Support\ProductGroup::parse($data->product_group))
-                            <td data-order="{{ $groupIds ? implode('', $groupIds) : 9 }}">
-                                @forelse ($groupIds as $groupId)
-                                    <span class="pg-badge pg-{{ $groupId }}"><span class="pg-no">N{{ $groupId }}</span>{{ \App\Support\ProductGroup::GROUPS[$groupId] }}</span>
-                                @empty
-                                    <span class="pg-none" title="Chưa phân loại">—</span>
-                                @endforelse
-                            </td>
+                            @include('pages.category._api_list_cell', [
+                                'info' => $apiGroups[trim($data->intermediate_code)] ?? null,
+                                'btpCode' => trim($data->intermediate_code),
+                            ])
 
                             <td class="text-center align-middle">
                                 <div class="d-flex flex-column align-items-center">
@@ -365,7 +361,6 @@
                                         data-unit_batch_qty="{{ $data->unit_batch_qty }}"
                                         data-dosage_id="{{ $data->dosage_id }}"
                                         data-pharmacist_id="{{ $data->pharmacist_id }}"
-                                        data-product_group="{{ $data->product_group }}"
                                         data-weight_1="{{ $data->weight_1 }}"
                                         data-weight_1_names="{{ $data->weight_1_names }}"
                                         data-prepering_names="{{ $data->prepering_names }}"
@@ -784,9 +779,6 @@
             modal.find('input[name="excution_time"]').val(button.data('excution-time'));
             modal.find('select[name="dosage_id"]').val(button.data('dosage_id')).trigger('change.select2');
             modal.find('select[name="pharmacist_id"]').val(button.data('pharmacist_id') || '').trigger('change.select2');
-            // Nhiều nhóm lưu dạng '2,5'; jQuery .data() đọc '3' thành số nên ép về chuỗi trước khi tách
-            const groups = String(button.data('product_group') ?? '').split(',').filter(Boolean);
-            modal.find('select[name="product_group[]"]').val(groups).trigger('change.select2');
 
 
             const isChecked = (val) => val && val != '0';
@@ -1108,7 +1100,6 @@
 <script>
     $(document).ready(function() {
         // Nhãn Phân loại sản phẩm (App\Support\ProductGroup::label) cho bảng Lịch sử
-        const PRODUCT_GROUP_LABELS = @json(collect(\App\Support\ProductGroup::GROUPS)->mapWithKeys(fn ($n, $g) => [$g => \App\Support\ProductGroup::label($g)]));
 
         function esc(v) {
             return $('<div>').text(v === null || v === undefined ? '' : v).html();
@@ -1151,8 +1142,6 @@
             html += '<td class="text-center align-middle">' + esc(item.intermediate_code) + '</td>';
             html += '<td class="text-center align-middle">' + esc(item.dosage_name) + '</td>';
             html += '<td class="text-center align-middle">' + esc(item.pharmacist_name) + '</td>';
-            html += '<td class="text-center align-middle">' + String(item.product_group || '').split(',').filter(Boolean)
-                .map(g => esc(PRODUCT_GROUP_LABELS[g] || '')).join('<br>') + '</td>';
             html += '<td class="text-center align-middle">' + esc(item.batch_size) + ' ' + esc(item.unit_batch_size) + '</td>';
             html += '<td class="text-center align-middle">' + esc(item.batch_qty) + ' ' + esc(item.unit_batch_qty) + '</td>';
             html += '<td class="text-center align-middle">' + (item.quarantine_time_unit == 1 ? 'Ngày' : 'Giờ') + '</td>';

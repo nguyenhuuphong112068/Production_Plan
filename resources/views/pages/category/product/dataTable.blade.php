@@ -1,5 +1,5 @@
 <link href="{{ asset('css/bootstrap.min.css') }}" rel="stylesheet">
-<link href="{{ asset('css/category-catalog.css') }}?v=20261210" rel="stylesheet">
+<link href="{{ asset('css/category-catalog.css') }}?v=20261218b" rel="stylesheet">
 <style>
     .highlight-row {
         background-color: #fff3cd !important;
@@ -89,6 +89,8 @@
                         <th class="col-spec">Qui Cách</th>
                         {{-- Chỉ để xem: giá trị lấy theo mã BTP, khai báo bên danh mục bán thành phẩm --}}
                         <th class="col-person">Dược Sĩ Phụ Trách <small class="text-muted d-block">(theo mã BTP)</small></th>
+                        {{-- Theo mã BTP: tính từ API trong công thức BTP (Danh Mục › API, 17/12/2026) --}}
+                        <th class="col-group">Phân Loại Sản Phẩm <small class="text-muted d-block">(theo API của BTP)</small></th>
                         <th class="text-center no-sort">ĐGSC</th>
                         <th class="text-center no-sort">ĐGTC</th>
                         <th class="col-person">Người Tạo / Ngày Tạo</th>
@@ -146,6 +148,10 @@
                             <td> {{ $data->market }}</td>
                             <td> {{ $data->specification }}</td>
                             <td>{{ $data->pharmacist_name }}</td>
+                            @include('pages.category._api_group_cell', [
+                                'info' => $apiGroups[trim((string) $data->intermediate_code)] ?? null,
+                                'btpCode' => trim((string) $data->intermediate_code),
+                            ])
 
                             <td class="text-center align-middle">
                                 @if ($data->primary_parkaging)

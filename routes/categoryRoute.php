@@ -64,6 +64,18 @@ Route::prefix('/category')
                         });
 
 
+                // Danh Mục › API (17/12/2026): mã RA của MMS + nhóm; phân loại BTP / TP tính theo API
+                Route::prefix('/api')
+                        ->name('api.')
+                        ->controller(\App\Http\Controllers\Pages\Category\ApiMaterialController::class)
+                        ->group(function () {
+                                Route::get('', 'index')->name('list');
+                                Route::post('update', 'update')->name('update');
+                                Route::get('history', 'history')->name('history');
+                                Route::post('sync', 'sync')->name('sync');
+                        });
+
+
                 Route::prefix('/material_check')
                         ->name('material_check.')
                         ->controller(MaterialCheckController::class)

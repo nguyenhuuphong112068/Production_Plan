@@ -315,6 +315,15 @@
 
                     <ul class="nav nav-treeview">
 
+                        {{-- Mã API (RA) của MMS + nhóm; phân loại sản phẩm BTP / TP tính theo API (17/12/2026).
+                             Đứng đầu Danh Mục, trên Bán Thành Phẩm (user 18/12/2026) --}}
+                        <li class="nav-item">
+                            <a href="{{ route('pages.category.api.list') }}" class="nav-link">
+                                <i class="far fa-circle nav-icon"></i>
+                                <p>API (Hoạt Chất)</p>
+                            </a>
+                        </li>
+
                         <li class="nav-item">
                             <a href="{{ route('pages.category.intermediate.list') }}" class="nav-link">
                                 <i class="far fa-circle nav-icon"></i>

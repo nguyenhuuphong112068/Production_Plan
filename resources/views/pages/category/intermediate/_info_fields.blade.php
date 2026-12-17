@@ -53,24 +53,14 @@
         @include('pages.category.pharmacist_select', ['selected' => $isCreate ? old('pharmacist_id') : null])
     </div>
 
-    {{-- Phân loại sản phẩm (10/12/2026), chọn được nhiều nhóm - danh sách ở App\Support\ProductGroup.
-         Form cập nhật do nút Sửa trong dataTable.blade.php gán bằng JS. --}}
-    @php($oldGroups = $isCreate ? \App\Support\ProductGroup::parse(implode(',', (array) old('product_group', []))) : [])
+    {{-- Phân loại sản phẩm: từ 17/12/2026 không khai báo ở đây nữa, tự tính theo API trong công thức
+         (Danh Mục › API, App\Support\ApiProductGroup). --}}
     <div class="col-md-3 form-group mb-md-0">
-        <label>Phân Loại Sản Phẩm <small class="text-muted">(chọn 1 hoặc nhiều)</small></label>
-        <select class="form-control" name="product_group[]" multiple data-placeholder="--- Chưa phân loại ---">
-            @foreach (\App\Support\ProductGroup::GROUPS as $groupId => $groupName)
-                <option value="{{ $groupId }}" {{ in_array($groupId, $oldGroups, true) ? 'selected' : '' }}>
-                    Nhóm {{ $groupId }}: {{ $groupName }}
-                </option>
-            @endforeach
-        </select>
-        @error('product_group', $bag)
-            <div class="text-danger small mt-1">{{ $message }}</div>
-        @enderror
-        @error('product_group.*', $bag)
-            <div class="text-danger small mt-1">{{ $message }}</div>
-        @enderror
+        <label>Phân Loại Sản Phẩm</label>
+        <div class="small text-muted pt-1">
+            Tự tính theo nhóm của các API trong công thức — khai báo nhóm API ở
+            <a href="{{ route('pages.category.api.list') }}" target="_blank">Danh Mục › API</a>.
+        </div>
     </div>
 
     {{-- Cỡ lô: ô số + ô đơn vị liền nhau --}}
