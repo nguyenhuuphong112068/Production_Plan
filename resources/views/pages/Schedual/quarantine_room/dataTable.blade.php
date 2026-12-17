@@ -80,7 +80,7 @@
 
                         <tr data-id="{{ $data->id }}">
                             <td>{{ $loop->iteration }}
-                                @if (session('user')['userGroup'] == 'Admin')
+                                @if (user_has_role('Admin'))
                                     <div> {{ $data->id }} </div>
                                 @endif
                             </td>

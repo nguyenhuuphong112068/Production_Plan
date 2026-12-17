@@ -10,7 +10,7 @@
 | - $params : (tuỳ chọn) tham số route
 | - $perm   : (tuỳ chọn) điều kiện xem màn hình, giống điều kiện @if trên leftNAV:
 |               'layout_xxx'               = tên quyền, kiểm tra bằng user_has_permission()
-|               'role:Admin,Schedualer'    = chỉ các nhóm quyền (session user.userGroup) này
+|               'role:Admin,Schedualer'    = chỉ các nhóm quyền này (xét mọi role được gán)
 | - $chips  : (tuỳ chọn) [['text', 'class'], ...] class là '' | 'is-warn' | 'is-danger' | 'is-success'
 --}}
 @php
@@ -20,7 +20,7 @@
         if ($ugPerm === null) {
             $ugCanOpen = true;
         } elseif (str_starts_with($ugPerm, 'role:')) {
-            $ugCanOpen = in_array(session('user')['userGroup'] ?? '', explode(',', substr($ugPerm, 5)), true);
+            $ugCanOpen = user_has_role(...explode(',', substr($ugPerm, 5)));
         } else {
             $ugCanOpen = user_has_permission(session('user')['userId'] ?? 0, $ugPerm, 'boolean');
         }

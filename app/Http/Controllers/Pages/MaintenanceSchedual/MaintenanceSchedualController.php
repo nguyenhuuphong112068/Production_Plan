@@ -117,7 +117,7 @@ class MaintenanceSchedualController extends SchedualController
 
             $UesrID = session('user')['userId'];
             $groupName = session('user.group_name');
-            $authorization = session('user')['userGroup'];
+            $authorization = \App\Support\UserRoles::effective(); // nhiều role: role mạnh nhất (17/12/2026)
             $authorization_scheduler = user_has_permission($UesrID, 'plan_maintenance_scheduler', 'boolean');
             $authorization_accept = user_has_permission($UesrID, 'plan_maintenance_accept', 'boolean');
 
@@ -140,6 +140,7 @@ class MaintenanceSchedualController extends SchedualController
 
                 'UesrID' => $UesrID,
                 'authorization' => $authorization,
+                'authorization_roles' => \App\Support\UserRoles::names(), // mọi role được gán (17/12/2026)
                 'groupName' => $groupName,
                 'production' => $production,
                 'department' => $department,

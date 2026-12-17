@@ -356,15 +356,17 @@ class ProductionExecutionController extends Controller
         {
                 $production = session('user')['production_code'];
                 $department = DB::table('user_management')->where('userName', session('user')['userName'])->value('deparment');
-                if (!in_array(session('user')['userGroup'] ?? null, ['Admin', 'Schedualer', ...ScopedScheduler::ROLES], true) || $department !== $production) {
+                if (!\App\Support\UserRoles::isScheduler() || $department !== $production) {
                         return response()->json(['message' => '❌ Chỉ người sắp lịch của phân xưởng ' . $production . ' được khóa thực thi sản xuất'], 403);
                 }
 
-                $kind = ScopedScheduler::kind(); // Weighing Scheduler → phòng cân, Offline SP Scheduler → khu ĐGTC
+                $kind = ScopedScheduler::kind(); // Weighing Scheduler → phòng cân, Offline SP Scheduler → khu ĐGTC, cả 2 → both
                 $weigh = $kind !== null;
-                $part = $kind === 'sp' ? 'khu ĐGTC' : 'phòng cân';
+                $part = match ($kind) { 'sp' => 'khu ĐGTC', 'both' => 'phòng cân + khu ĐGTC', default => 'phòng cân' };
                 $scope = $weigh ? 'các ' . $part . ' của ' . $production : $production;
-                SchedulingLock::setManual(SchedulingLock::manualKeyForUser($production), $request->boolean('locked'), session('user')['fullName']);
+                foreach (SchedulingLock::manualKeysForUser($production) as $lockKey) {
+                        SchedulingLock::setManual($lockKey, $request->boolean('locked'), session('user')['fullName']);
+                }
                 AuditTrialController::log($request->boolean('locked') ? 'Khóa thực thi sản xuất' : 'Mở khóa thực thi sản xuất',
                         'scheduling_locks', 0, 'NA', 'Phân xưởng ' . $production . ($weigh ? ' · chỉ ' . $part : ''));
 
@@ -388,7 +390,10 @@ class ProductionExecutionController extends Controller
         private function executionLockPayload(string $production): array
         {
                 // Weighing Scheduler thấy / bật khóa riêng của các phòng cân
-                $manual = SchedulingLock::manual(SchedulingLock::manualKeyForUser($production));
+                $manual = null;
+                foreach (SchedulingLock::manualKeysForUser($production) as $lockKey) {
+                        $manual ??= SchedulingLock::manual($lockKey);
+                }
                 $auto = SchedulingLock::active($production);
 
                 return [
@@ -431,7 +436,7 @@ class ProductionExecutionController extends Controller
          */
         private function packagingFollowState(string $production): ?bool
         {
-                if ((session('user')['userGroup'] ?? null) !== 'Admin') {
+                if (!user_has_role('Admin')) {
                         return null;
                 }
                 $flags = DB::table('room')->where('deparment_code', $production)->where('stage_code', Stage::SECONDARY_PACKAGING)
@@ -442,7 +447,7 @@ class ProductionExecutionController extends Controller
 
         public function packagingFollow(Request $request)
         {
-                if ((session('user')['userGroup'] ?? null) !== 'Admin') {
+                if (!user_has_role('Admin')) {
                         return response()->json(['message' => '❌ Chỉ Admin được bật / tắt công tắc này'], 403);
                 }
 

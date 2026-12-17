@@ -10,6 +10,15 @@ use App\Http\Controllers\Pages\Schedual\SchedualController;
 use App\Services\SecondaryPackagingQuotaService;
 use App\Support\Stage;
 use App\Support\WeighSplit;
+use Illuminate\Support\Str;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Style\Alignment;
+use PhpOffice\PhpSpreadsheet\Style\Border;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 
 class ProductionQuotaController extends Controller
@@ -40,6 +49,35 @@ class ProductionQuotaController extends Controller
                         ->orderBy('code')
                         ->get();
 
+                [$datas, $onlineCount, $onlineRoomsByProduct] = $this->quotaRows((int) $stage_code, $production, $request->boolean('show_online'));
+
+
+                $historyCounts = DB::table('quota_history')
+                        ->select('quota_id', DB::raw('count(*) as total'))
+                        ->groupBy('quota_id')
+                        ->get()
+                        ->keyBy('quota_id');
+
+                session()->put(['title' => "ĐỊNH MỨC THỜI GIAN SẢN XUẤT"]);
+                //dd ($datas);
+                return view('pages.quota.production.list', [
+                        'datas' => $datas,
+                        'stage_code' => $stage_code,
+                        'room' => $room,
+                        'historyCounts' => $historyCounts,
+                        'onlineCount' => $onlineCount,
+                        'showOnline' => $request->boolean('show_online'),
+                        'onlineRoomsByProduct' => $onlineRoomsByProduct,
+                ]);
+        }
+
+        /**
+         * Danh sách định mức của 1 công đoạn đúng như lưới trang Định mức (dùng chung cho index() và export()).
+         *
+         * @return array{0: \Illuminate\Support\Collection, 1: int, 2: array}
+         */
+        private function quotaRows(int $stage_code, string $production, bool $showOnline): array
+        {
                 // map stage -> column boolean trong intermediate_category
                 if ($stage_code <= 6) {
 
@@ -194,7 +232,7 @@ class ProductionQuotaController extends Controller
                                         $onlineRoomsByProduct[$ic . '|' . $fc][$rid] = $sources;
                                 }
                                 $onlineCount = $datas->whereNotNull('online_from')->count();
-                                if (! $request->boolean('show_online')) {
+                                if (! $showOnline) {
                                         $datas = $datas->whereNull('online_from')->values();
                                 }
                         }
@@ -205,23 +243,166 @@ class ProductionQuotaController extends Controller
                 $onlineCount = $onlineCount ?? 0;
                 $onlineRoomsByProduct = $onlineRoomsByProduct ?? [];
 
-                $historyCounts = DB::table('quota_history')
-                        ->select('quota_id', DB::raw('count(*) as total'))
-                        ->groupBy('quota_id')
-                        ->get()
-                        ->keyBy('quota_id');
+                return [$datas, $onlineCount, $onlineRoomsByProduct];
+        }
 
-                session()->put(['title' => "ĐỊNH MỨC THỜI GIAN SẢN XUẤT"]);
-                //dd ($datas);
-                return view('pages.quota.production.list', [
-                        'datas' => $datas,
-                        'stage_code' => $stage_code,
-                        'room' => $room,
-                        'historyCounts' => $historyCounts,
-                        'onlineCount' => $onlineCount,
-                        'showOnline' => $request->boolean('show_online'),
-                        'onlineRoomsByProduct' => $onlineRoomsByProduct,
+        /** Các công đoạn của trang Định mức, theo thứ tự ô chọn công đoạn */
+        private const EXPORT_STAGES = [1, 2, 3, 4, 5, 6, Stage::PRIMARY_PACKAGING, Stage::SECONDARY_PACKAGING];
+
+        private function stageLabel(int $stage_code, string $production): string
+        {
+                return match ($stage_code) {
+                        1 => 'Cân NL',
+                        2 => $production == 'PXTN' ? 'Xử lý Bao Bì' : 'Cân NL Khác',
+                        3 => 'Pha Chế',
+                        4 => 'Trộn Hoàn Tất',
+                        5 => 'Định Hình',
+                        6 => 'Bao Phim',
+                        Stage::PRIMARY_PACKAGING => 'Đóng Gói Sơ Cấp (ĐGSC)',
+                        Stage::SECONDARY_PACKAGING => 'Đóng Gói Thứ Cấp (ĐGTC)',
+                        default => 'Công đoạn ' . $stage_code,
+                };
+        }
+
+        /**
+         * Xuất Excel định mức (user 15/12/2026).
+         * scope=stage (mặc định): công đoạn đang xem, đúng như lưới (kể cả ô "Hiện cả định mức theo ĐGSC Online").
+         * scope=all: mọi công đoạn của phân xưởng, mỗi công đoạn 1 sheet (ĐGTC lấy cả dòng theo ĐGSC Online).
+         */
+        public function export(Request $request)
+        {
+                $production = session('user')['production_code'];
+                $all = $request->input('scope') === 'all';
+                $stageCode = (int) ($request->stage_code ?? 1);
+                if (! in_array($stageCode, self::EXPORT_STAGES, true)) {
+                        $stageCode = 1;
+                }
+
+                $spreadsheet = new Spreadsheet();
+                $spreadsheet->removeSheetByIndex(0);
+                foreach ($all ? self::EXPORT_STAGES : [$stageCode] as $stage) {
+                        [$rows] = $this->quotaRows($stage, $production, $all || $request->boolean('show_online'));
+                        $this->fillExportSheet($spreadsheet->createSheet(), $stage, $production, $rows);
+                }
+                $spreadsheet->setActiveSheetIndex(0);
+
+                $fileName = 'Dinh_Muc_San_Xuat_' . $production . '_'
+                        . ($all ? 'Tat_Ca_Cong_Doan' : trim(preg_replace('/[^A-Za-z0-9]+/', '_', Str::ascii($this->stageLabel($stageCode, $production))), '_'))
+                        . '_' . now()->format('d-m-Y_His') . '.xlsx';
+
+                return response()->streamDownload(function () use ($spreadsheet) {
+                        // Dọn output buffer: một ký tự thừa ở đầu luồng là Excel báo file hỏng
+                        while (ob_get_level()) {
+                                ob_end_clean();
+                        }
+                        (new Xlsx($spreadsheet))->save('php://output');
+                }, $fileName, [
+                        'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                 ]);
+        }
+
+        /** Một sheet = một công đoạn, cột như lưới (bỏ các cột nút bấm) */
+        private function fillExportSheet(Worksheet $sheet, int $stage_code, string $production, $rows): void
+        {
+                $label = $this->stageLabel($stage_code, $production);
+                $sheet->setTitle(mb_substr(str_replace(['/', '\\', '?', '*', '[', ']', ':'], ' ', $label), 0, 31));
+
+                $isSplit = WeighSplit::isSplitStage($stage_code);
+                $isPack = Stage::isPackaging($stage_code);
+
+                // [tiêu đề, độ rộng, hàm lấy giá trị]
+                $cols = [['STT', 6, fn($d, $i) => $i]];
+                $cols[] = ['Mã BTP', 16, fn($d) => $d->intermediate_code];
+                if ($isPack) {
+                        $cols[] = ['Mã TP', 16, fn($d) => $d->finished_product_code];
+                }
+                $cols[] = ['Tên Sản Phẩm', 36, fn($d) => $d->product_name];
+                if ($isSplit) {
+                        $cols[] = ['Lần', 24, fn($d) => $d->split_names
+                                ? 'Lần ' . $d->weigh_index . ': ' . WeighSplit::name($d->split_names, (int) $d->weigh_index, $stage_code)
+                                : ''];
+                }
+                $cols[] = ['Cỡ Lô', 12, fn($d) => is_numeric($d->batch_qty) ? $d->batch_qty + 0 : $d->batch_qty];
+                $cols[] = ['ĐVT', 8, fn($d) => $d->unit_batch_qty];
+                if ($stage_code == 3 || $stage_code == 4) {
+                        $cols[] = ['Bồn LP', 9, fn($d) => $d->id ? ($d->tank ? 'Có' : 'Không') : ''];
+                }
+                if ($isPack) {
+                        $cols[] = ['Khử Ẩm EV', 11, fn($d) => $d->id ? ($d->keep_dry ? 'Có' : 'Không') : ''];
+                }
+                $cols[] = ['Phòng Sản Xuất', 26, fn($d) => $d->room_name];
+                $cols[] = ['Mã Phòng', 11, fn($d) => $d->room_code];
+                $cols[] = ['Chuẩn Bị', 10, fn($d) => $d->p_time];
+                $cols[] = ['Sản Xuất', 10, fn($d) => $d->m_time];
+                $cols[] = ['Vệ Sinh Cấp I', 10, fn($d) => $d->C1_time];
+                $cols[] = ['Vệ Sinh Cấp II', 10, fn($d) => $d->C2_time];
+                $cols[] = ['Số Lô Chiến Dịch', 11, fn($d) => is_numeric($d->maxofbatch_campaign) ? $d->maxofbatch_campaign + 0 : $d->maxofbatch_campaign];
+                if ($stage_code <= 2) {
+                        $cols[] = ['Hệ Số CD', 9, fn($d) => is_numeric($d->campaign_index) ? $d->campaign_index + 0 : $d->campaign_index];
+                }
+                $cols[] = ['Ghi Chú', 24, fn($d) => $d->note];
+                $cols[] = ['Người Tạo', 22, fn($d) => $d->prepared_by];
+                $cols[] = ['Ngày Tạo', 12, fn($d) => $d->created_at];
+                $cols[] = ['Trạng Thái', 15, fn($d) => ! $d->id || ! $d->room_name ? 'Thiếu định mức' : ($d->active ? 'Đang dùng' : 'Vô hiệu')];
+                if ($stage_code == Stage::SECONDARY_PACKAGING) {
+                        $cols[] = ['Theo ĐGSC Online', 16, fn($d) => $d->online_from ?? ''];
+                }
+
+                $lastCol = Coordinate::stringFromColumnIndex(count($cols));
+                $sheet->setCellValue('A1', 'ĐỊNH MỨC THỜI GIAN SẢN XUẤT – ' . mb_strtoupper($label));
+                $sheet->mergeCells("A1:{$lastCol}1");
+                $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(14);
+                $sheet->getStyle('A1')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                $sheet->setCellValue('A2', 'Phân xưởng: ' . $production . '   ·   Xuất lúc: ' . now()->format('d/m/Y H:i')
+                        . '   ·   Người xuất: ' . (session('user')['fullName'] ?? '') . '   ·   Số dòng: ' . count($rows));
+                $sheet->mergeCells("A2:{$lastCol}2");
+
+                $headerRow = 4;
+                $timeCols = [];
+                foreach ($cols as $i => [$title, $width]) {
+                        $letter = Coordinate::stringFromColumnIndex($i + 1);
+                        $sheet->setCellValue($letter . $headerRow, $title);
+                        $sheet->getColumnDimension($letter)->setWidth($width);
+                        if (in_array($title, ['Chuẩn Bị', 'Sản Xuất', 'Vệ Sinh Cấp I', 'Vệ Sinh Cấp II'], true)) {
+                                $timeCols[] = $i;
+                        }
+                }
+                $sheet->getStyle("A{$headerRow}:{$lastCol}{$headerRow}")->applyFromArray([
+                        'font' => ['bold' => true],
+                        'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'D9E1F2']],
+                        'alignment' => [
+                                'horizontal' => Alignment::HORIZONTAL_CENTER,
+                                'vertical' => Alignment::VERTICAL_CENTER,
+                                'wrapText' => true,
+                        ],
+                ]);
+
+                $r = $headerRow;
+                foreach (array_values(is_array($rows) ? $rows : $rows->all()) as $idx => $d) {
+                        $r++;
+                        foreach ($cols as $i => [, , $get]) {
+                                $value = $get($d, $idx + 1);
+                                $cell = Coordinate::stringFromColumnIndex($i + 1) . $r;
+                                // Thời gian HH:mm ghi dạng chữ: có định mức > 24 giờ, Excel đổi sang giờ sẽ sai
+                                if (in_array($i, $timeCols, true) || ! is_int($value) && ! is_float($value)) {
+                                        $sheet->setCellValueExplicit($cell, (string) ($value ?? ''), DataType::TYPE_STRING);
+                                } else {
+                                        $sheet->setCellValue($cell, $value);
+                                }
+                        }
+                        if (! $d->id || ! $d->room_name) {
+                                $sheet->getStyle("A{$r}:{$lastCol}{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('FCE4D6');
+                        } elseif (! $d->active) {
+                                $sheet->getStyle("A{$r}:{$lastCol}{$r}")->getFont()->getColor()->setRGB('C00000');
+                        } elseif (! empty($d->online_from)) {
+                                $sheet->getStyle("A{$r}:{$lastCol}{$r}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('EEF3F8');
+                        }
+                }
+
+                $sheet->getStyle("A{$headerRow}:{$lastCol}{$r}")->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN);
+                $sheet->getStyle("A" . ($headerRow + 1) . ":{$lastCol}{$r}")->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
+                $sheet->setAutoFilter("A{$headerRow}:{$lastCol}{$r}");
+                $sheet->freezePane('A' . ($headerRow + 1));
         }
 
 

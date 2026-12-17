@@ -430,17 +430,17 @@
     $hasEoSync = user_has_permission($user['userId'], 'e-o_synchronization', 'boolean');
 
     $canAccessGroup = false;
-    if (str_contains($userGroup, 'Admin')) {
+    if (user_has_role('Admin')) {
         $canAccessGroup = true;
-    } elseif (str_contains($userGroup, 'Calibration and Maintenance Planning Manager')) {
+    } elseif (user_has_role('Calibration and Maintenance Planning Manager')) {
         if ($department === 'QA') {
             $canAccessGroup = $group_code == 17; // Chỉ được HC Thiết Bị
         } elseif ($department === 'EN') {
             $canAccessGroup = $group_code != 17; // Được 4 nhóm trừ HC Thiết Bị
         }
-    } elseif (str_contains($userGroup, 'Engineer Manager')) {
+    } elseif (user_has_role('Engineer Manager')) {
         $canAccessGroup = true;
-    } elseif (str_contains($userGroup, 'Calibration and Maintenance Scheduler')) {
+    } elseif (user_has_role('Calibration and Maintenance Scheduler')) {
         $normalizedSessionName = trim(preg_replace('/\s+/', ' ', str_replace("\xC2\xA0", ' ', $userGroupNameSession)));
         $userStageGroup = collect($stage_groups)->first(function ($g) use ($normalizedSessionName) {
             return trim(preg_replace('/\s+/', ' ', str_replace("\xC2\xA0", ' ', $g->name))) === $normalizedSessionName;
@@ -453,7 +453,7 @@
     $canEdit =
         $hasEditPermission &&
         !$isPastDate &&
-        (request()->group_code !== 'EN_ALL' || str_contains($userGroup, 'Engineer Manager'));
+        (request()->group_code !== 'EN_ALL' || user_has_role('Engineer Manager'));
 @endphp
 
 <div class="content-wrapper">

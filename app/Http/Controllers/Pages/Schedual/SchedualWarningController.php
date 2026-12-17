@@ -233,7 +233,7 @@ class SchedualWarningController extends Controller
                     if ($productionCode) {
                         $query->orWhere(function ($sub) use ($productionCode) {
                             $sub->where('deparment', $productionCode)
-                                ->where('userGroup', 'Schedualer');
+                                ->where(fn ($r) => \App\Support\UserRoles::whereUserHasRole($r, ['Schedualer']));
                         });
                     }
                 })

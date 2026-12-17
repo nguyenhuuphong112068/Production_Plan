@@ -170,7 +170,7 @@
                                         {{ $data->intermediate_codes }}</span>
                                 </td>
                                 <td>{{ $data->deparment_code }}
-                                    @if (session('user')['userGroup'] == 'Admin')
+                                    @if (user_has_role('Admin'))
                                         <div> {{ $data->id }} </div>
                                     @endif
                                 </td>

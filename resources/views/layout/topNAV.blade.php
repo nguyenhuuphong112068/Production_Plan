@@ -55,7 +55,7 @@
 
         <li class="nav-item d-flex flex-column justify-content-center align-items-end me-3 mr-5">
             <span>👤 {{ session('user')['fullName'] }}</span>
-            <span>🛡️ {{ session('user')['userGroup'] }}</span>
+            <span title="Các nhóm quyền được gán">🛡️ {{ implode(' + ', \App\Support\UserRoles::names()) ?: session('user')['userGroup'] }}</span>
         </li>
 
         <li class="nav-item">

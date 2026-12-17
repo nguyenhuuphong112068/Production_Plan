@@ -25,7 +25,8 @@ final class OfflineSpScheduler
 
     public static function active(): bool
     {
-        return (session('user')['userGroup'] ?? null) === self::ROLE;
+        // 17/12/2026: user có role này trong mọi role được gán và không có Admin / Schedualer
+        return ScopedScheduler::hasKind('sp');
     }
 
     /** id các khu ĐGTC (room.stage_code 10) */

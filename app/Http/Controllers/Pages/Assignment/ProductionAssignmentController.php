@@ -10,6 +10,7 @@ use Carbon\Carbon;
 use App\Http\Controllers\Pages\Report\DailyReportController;
 use App\Support\AssignmentWeek;
 use App\Support\WorkingDay;
+use App\Support\AssignmentWrite;
 use Illuminate\Support\Facades\Log;
 use App\Services\ShiftApiService;
 use App\Services\EmployeeProductService;
@@ -1111,176 +1112,130 @@ class ProductionAssignmentController extends Controller
             return response()->json(['success' => false, 'message' => 'Thiếu ID phòng']);
         }
 
+        // Công việc ngoài lịch có ID định danh riêng và không có phòng cố định
+        $isExternalTask = $spIdString && str_starts_with($spIdString, 'EXT_') && !$room_id;
+        if (!$isExternalTask && !$room_id && !$work_location) {
+            // Trường hợp không có cả room_id và sp_id (không nên xảy ra với EXT_ logic mới)
+            return response()->json(['success' => false, 'message' => 'Không thể định danh công việc để lưu']);
+        }
+
         try {
-            DB::beginTransaction();
+            // Khoá theo PX + ngày và vô hiệu ca cũ theo id: tránh deadlock khi nhiều người lưu cùng lúc (xem AssignmentWrite)
+            AssignmentWrite::run($production_code, $reportedDate, function () use ($spIdString, $room_id, $work_location, $reportedDate, $stage_groups_code, $assignments_data, $production_code, $isExternalTask) {
+                // 1. Xóa (đánh dấu active=0) các phân công cũ
+                $deleteQuery = DB::table('assignments')
+                    ->where('deparment_code', $production_code)
+                    ->where('start', '>=', WorkingDay::start($reportedDate))
+                    ->where('start', '<', WorkingDay::end($reportedDate))
+                    ->where('active', 1);
 
-            // 1. Xóa (đánh dấu active=0) các phân công cũ
-            $deleteQuery = DB::table('assignments')
-                ->where('deparment_code', $production_code)
-                ->where('start', '>=', WorkingDay::start($reportedDate))
-                ->where('start', '<', WorkingDay::end($reportedDate))
-                ->where('active', 1);
+                // Cũng xóa các gợi ý nhân sự đã được render để chúng không xuất hiện lại nếu người dùng đã xóa trên UI
+                $deleteSuggestQuery = DB::table('assignment_suggestions')
+                    ->where('deparment_code', $production_code)
+                    ->whereDate('target_date', $reportedDate);
 
-            // Cũng xóa các gợi ý nhân sự đã được render để chúng không xuất hiện lại nếu người dùng đã xóa trên UI
-            $deleteSuggestQuery = DB::table('assignment_suggestions')
-                ->where('deparment_code', $production_code)
-                ->whereDate('target_date', $reportedDate);
-
-            if ($spIdString && str_starts_with($spIdString, 'EXT_') && !$room_id) {
-                // Đối với công việc ngoài lịch có ID định danh riêng và không có phòng cố định
-                $deleteQuery->where('stage_plan_id', $spIdString);
-                if ($work_location) {
-                    $deleteSuggestQuery->where('work_location', $work_location);
-                } else {
-                    $deleteSuggestQuery->whereRaw('1 = 0');
-                }
-            } else {
-                // Đối với công việc theo phòng (có hoặc không có sp_id)
-                if ($room_id) {
+                if ($isExternalTask) {
+                    // Đối với công việc ngoài lịch có ID định danh riêng và không có phòng cố định
+                    $deleteQuery->where('stage_plan_id', $spIdString);
+                    if ($work_location) {
+                        $deleteSuggestQuery->where('work_location', $work_location);
+                    } else {
+                        $deleteSuggestQuery->whereRaw('1 = 0');
+                    }
+                } elseif ($room_id) {
+                    // Đối với công việc theo phòng (có hoặc không có sp_id)
                     $deleteQuery->where('room_id', $room_id);
                     $deleteSuggestQuery->where('room_id', $room_id);
-                } else if ($work_location) {
+                } else {
                     $deleteQuery->where('work_location', $work_location);
                     $deleteSuggestQuery->where('work_location', $work_location);
                     if ($spIdString) {
                         $deleteQuery->where('stage_plan_id', $spIdString);
                     }
-                } else {
-                    // Trường hợp không có cả room_id và sp_id (không nên xảy ra với EXT_ logic mới)
-                    // nhưng nếu có thì xóa theo các tiêu chí khác để tránh xóa nhầm
-                    return response()->json(['success' => false, 'message' => 'Không thể định danh công việc để lưu']);
                 }
-            }
 
-            // Nếu có lọc theo tổ, chỉ xóa phân công của tổ đó
-            if ($stage_groups_code) {
-                $deleteQuery->where('stage_groups_code', $stage_groups_code);
-                $deleteSuggestQuery->where('stage_groups_code', $stage_groups_code);
-            }
+                // Nếu có lọc theo tổ, chỉ xóa phân công của tổ đó
+                if ($stage_groups_code) {
+                    $deleteQuery->where('stage_groups_code', $stage_groups_code);
+                    $deleteSuggestQuery->where('stage_groups_code', $stage_groups_code);
+                }
 
-            $deleteQuery->update(['active' => 0, 'updated_at' => now()]);
-            $deleteSuggestQuery->delete();
+                AssignmentWrite::deactivate($deleteQuery);
+                AssignmentWrite::deleteRows($deleteSuggestQuery);
 
-            // 2. Thêm mới các phân công
-            $productService = app(EmployeeProductService::class);
-            $prodGroups = [
-                1 => "Trung Tâm Cân",
-                3 => "Pha Chế",
-                4 => "Văn Phòng",
-                5 => "Định Hình",
-                6 => "Bao Phim",
-                7 => "ĐGSC",
-                8 => "ĐGTC",
-                9 => "VSCN + Kho BTP"
-            ];
+                // 2. Thêm mới các phân công
+                $productService = app(EmployeeProductService::class);
 
-            if (!empty($assignments_data)) {
-                foreach ($assignments_data as $row) {
-                    $p_data = $row['personnel_list'] ?? [];
+                if (!empty($assignments_data)) {
+                    foreach ($assignments_data as $row) {
+                        $p_data = $row['personnel_list'] ?? [];
 
-                    if (empty($row['start_time']) || empty($row['end_time'])) {
-                        continue; // Bỏ qua nếu thiếu thời gian
-                    }
-
-                    // Giờ trước 06:00 thuộc phần rạng sáng của ngày công tác nên rơi vào ngày lịch kế tiếp
-                    $startDt = WorkingDay::toDateTime($reportedDate, $row['start_time']);
-                    $endDt = WorkingDay::toDateTime($reportedDate, $row['end_time']);
-
-                    // Xử lý ca đêm (kết thúc vào ngày hôm sau)
-                    if ($endDt < $startDt) {
-                        $endDt = Carbon::parse($endDt)->addDay()->format('Y-m-d H:i:s');
-                    }
-
-                    // Kiểm tra trùng lịch của từng nhân sự
-                    foreach ($p_data as $p) {
-                        if (empty($p['personnel_id'])) continue;
-
-                        $pStart = empty($p['start']) ? $startDt : WorkingDay::toDateTime($reportedDate, $p['start']);
-                        $pEnd = empty($p['end']) ? $endDt : WorkingDay::toDateTime($reportedDate, $p['end']);
-                        if ($pEnd < $pStart) {
-                            $pEnd = Carbon::parse($pEnd)->addDay()->format('Y-m-d H:i:s');
+                        if (empty($row['start_time']) || empty($row['end_time'])) {
+                            continue; // Bỏ qua nếu thiếu thời gian
                         }
 
-                        $overlap = DB::table('assignments as a')
-                            ->join('assignment_personnel as ap', 'a.id', '=', 'ap.assignment_id')
-                            ->leftJoin('room as r', 'a.room_id', '=', 'r.id')
-                            ->leftJoin('stage_groups as sg', 'a.stage_groups_code', '=', 'sg.code')
-                            ->leftJoin('employees as e', 'ap.personnel_id', '=', 'e.id')
-                            ->where('ap.personnel_id', $p['personnel_id'])
-                            ->where('a.active', 1)
-                            ->whereRaw('COALESCE(ap.start, a.start) < ?', [$pEnd])
-                            ->whereRaw('COALESCE(ap.end, a.end) > ?', [$pStart])
-                            ->select('a.start', 'a.end', 'ap.start as p_start', 'ap.end as p_end', 'a.stage_groups_code', 'r.name as room_name', 'sg.name as group_name', 'a.deparment_code', 'e.name as employee_name')
-                            ->first();
+                        // Giờ trước 06:00 thuộc phần rạng sáng của ngày công tác nên rơi vào ngày lịch kế tiếp
+                        $startDt = WorkingDay::toDateTime($reportedDate, $row['start_time']);
+                        $endDt = WorkingDay::toDateTime($reportedDate, $row['end_time']);
 
-                        if ($overlap) {
-                            $grpName = $overlap->group_name;
-                            if ($overlap->deparment_code == 'EN') {
-                                $grpName = 'Bảo trì';
-                            } elseif ($overlap->deparment_code == 'QA') {
-                                $grpName = 'Hiệu chuẩn';
-                            } else {
-                                $grpName = $prodGroups[$overlap->stage_groups_code] ?? $overlap->group_name ?? ('Tổ ' . $overlap->stage_groups_code);
-                            }
-                            $roomName = $overlap->room_name ?: 'Công tác khác';
-                            $olStart = $overlap->p_start ?: $overlap->start;
-                            $olEnd = $overlap->p_end ?: $overlap->end;
-                            $timeRange = Carbon::parse($olStart)->format('H:i') . ' - ' . Carbon::parse($olEnd)->format('H:i');
-
-                            // throw new \Exception("Nhân sự {$overlap->employee_name} đã được phân công tại {$grpName} ({$roomName}) trong khoảng thời gian {$timeRange}.");
-                        }
-                    }
-
-                    $assignmentId = DB::table('assignments')->insertGetId([
-                        'stage_plan_id' => $spIdString,
-                        'room_id' => $room_id,
-                        'work_location' => $work_location,
-                        'deparment_code' => $production_code,
-                        'stage_groups_code' => $stage_groups_code,
-                        'Sheet' => $row['shift'],
-                        'start' => $startDt,
-                        'end' => $endDt,
-                        'Job_description' => isset($row['job_description']) ? EmployeeProductService::stripFlags(trim($row['job_description'])) : null,
-                        'number_of_employes' => $row['number_of_employes'] ?? 0,
-                        'Num_of_per_Level_3' => $row['num_of_per_level_3'] ?? 0,
-                        'off_stream' => $row['off_stream'] ?? 0,
-                        'assigned_by' => session('user')['userName'] ?? 'System',
-                        'created_at' => now(),
-                        'updated_at' => now(),
-                        'active' => 1
-                    ]);
-
-                    $productService->syncActivities($assignmentId, $row['job_description'] ?? null, $room_id);
-
-                    // Lưu danh sách nhân sự
-                    $unique_p_data = collect($p_data)->unique('personnel_id');
-                    $displayOrder = 1;
-                    foreach ($unique_p_data as $p) {
-                        if (empty($p['personnel_id'])) continue;
-
-                        $pStart = empty($p['start']) ? $startDt : WorkingDay::toDateTime($reportedDate, $p['start']);
-                        $pEnd = empty($p['end']) ? $endDt : WorkingDay::toDateTime($reportedDate, $p['end']);
-                        if ($pEnd < $pStart) {
-                            $pEnd = Carbon::parse($pEnd)->addDay()->format('Y-m-d H:i:s');
+                        // Xử lý ca đêm (kết thúc vào ngày hôm sau)
+                        if ($endDt < $startDt) {
+                            $endDt = Carbon::parse($endDt)->addDay()->format('Y-m-d H:i:s');
                         }
 
-                        DB::table('assignment_personnel')->insert([
-                            'assignment_id' => $assignmentId,
-                            'personnel_id' => $p['personnel_id'],
-                            'notification' => $p['notification'] ?? null,
-                            'operation_type' => $p['operation_type'] ?? 'thủ công',
-                            'start' => $pStart,
-                            'end' => $pEnd,
-                            'display_order' => $displayOrder++
+                        // Trùng giờ nhân sự chỉ cảnh báo ở giao diện (validateAllOverlaps), server không chặn.
+                        // Đã bỏ câu tra trùng giờ ở đây: kết quả không dùng mà mỗi người × mỗi ca quét cả bảng
+                        // assignments (~0,9 giây), kéo dài giao dịch và khoá trong lúc lưu.
+
+                        $assignmentId = DB::table('assignments')->insertGetId([
+                            'stage_plan_id' => $spIdString,
+                            'room_id' => $room_id,
+                            'work_location' => $work_location,
+                            'deparment_code' => $production_code,
+                            'stage_groups_code' => $stage_groups_code,
+                            'Sheet' => $row['shift'],
+                            'start' => $startDt,
+                            'end' => $endDt,
+                            'Job_description' => isset($row['job_description']) ? EmployeeProductService::stripFlags(trim($row['job_description'])) : null,
+                            'number_of_employes' => $row['number_of_employes'] ?? 0,
+                            'Num_of_per_Level_3' => $row['num_of_per_level_3'] ?? 0,
+                            'off_stream' => $row['off_stream'] ?? 0,
+                            'assigned_by' => session('user')['userName'] ?? 'System',
+                            'created_at' => now(),
+                            'updated_at' => now(),
+                            'active' => 1
                         ]);
+
+                        $productService->syncActivities($assignmentId, $row['job_description'] ?? null, $room_id);
+
+                        // Lưu danh sách nhân sự
+                        $unique_p_data = collect($p_data)->unique('personnel_id');
+                        $displayOrder = 1;
+                        foreach ($unique_p_data as $p) {
+                            if (empty($p['personnel_id'])) continue;
+
+                            $pStart = empty($p['start']) ? $startDt : WorkingDay::toDateTime($reportedDate, $p['start']);
+                            $pEnd = empty($p['end']) ? $endDt : WorkingDay::toDateTime($reportedDate, $p['end']);
+                            if ($pEnd < $pStart) {
+                                $pEnd = Carbon::parse($pEnd)->addDay()->format('Y-m-d H:i:s');
+                            }
+
+                            DB::table('assignment_personnel')->insert([
+                                'assignment_id' => $assignmentId,
+                                'personnel_id' => $p['personnel_id'],
+                                'notification' => $p['notification'] ?? null,
+                                'operation_type' => $p['operation_type'] ?? 'thủ công',
+                                'start' => $pStart,
+                                'end' => $pEnd,
+                                'display_order' => $displayOrder++
+                            ]);
+                        }
                     }
                 }
-            }
+            });
 
-            DB::commit();
             return response()->json(['success' => true, 'message' => 'Đã lưu phân công']);
         } catch (\Exception $e) {
-            DB::rollBack();
             return response()->json([
                 'success' => false,
                 'message' => 'Lỗi lưu dữ liệu: ' . $e->getMessage(),
@@ -2340,7 +2295,7 @@ class ProductionAssignmentController extends Controller
             ->orderBy('e.name')
             ->get();
 
-        $authorization = session('user')['userGroup'];
+        $authorization = \App\Support\UserRoles::effective(); // nhiều role: role mạnh nhất (17/12/2026)
         $dbAssignments = $this->getDbAssignments(Carbon::parse($startDate)->format('Y-m-d'));
 
         return response()->json([
@@ -2362,107 +2317,67 @@ class ProductionAssignmentController extends Controller
         $assignments_data = $request->assignments ?? [];
 
         try {
-            DB::beginTransaction();
+            // Khoá theo PX + ngày và vô hiệu ca cũ theo id: tránh deadlock khi nhiều người lưu cùng lúc (xem AssignmentWrite)
+            AssignmentWrite::run($production_code, $reportedDate, function () use ($production_code, $group_code, $reportedDate, $assignments_data) {
+                $deleteQuery = DB::table('assignments')
+                    ->where('deparment_code', $production_code)
+                    ->where('start', '>=', WorkingDay::start($reportedDate))
+                    ->where('start', '<', WorkingDay::end($reportedDate))
+                    ->where('active', 1);
 
-            $deleteQuery = DB::table('assignments')
-                ->where('deparment_code', $production_code)
-                ->where('start', '>=', WorkingDay::start($reportedDate))
-                ->where('start', '<', WorkingDay::end($reportedDate))
-                ->where('active', 1);
-
-            if ($group_code) {
-                $deleteQuery->where('stage_groups_code', $group_code);
-            }
-            $deleteQuery->update(['active' => 0, 'updated_at' => now()]);
-
-            $prodGroups = [
-                1 => "Trung Tâm Cân",
-                3 => "Pha Chế",
-                4 => "Văn Phòng",
-                5 => "Định Hình",
-                6 => "Bao Phim",
-                7 => "ĐGSC",
-                8 => "ĐGTC",
-                9 => "VSCN + Kho BTP"
-            ];
-
-            foreach ($assignments_data as $row) {
-                $p_data = $row['personnel_list'] ?? [];
-                if (empty($row['start']) || empty($row['end'])) {
-                    continue;
+                if ($group_code) {
+                    $deleteQuery->where('stage_groups_code', $group_code);
                 }
+                AssignmentWrite::deactivate($deleteQuery);
 
-                $startDt = Carbon::parse($row['start'])->format('Y-m-d H:i:s');
-                $endDt = Carbon::parse($row['end'])->format('Y-m-d H:i:s');
-                $roomId = $row['room_id'] ?? null;
-                if ($roomId === "") $roomId = null;
+                foreach ($assignments_data as $row) {
+                    $p_data = $row['personnel_list'] ?? [];
+                    if (empty($row['start']) || empty($row['end'])) {
+                        continue;
+                    }
 
-                foreach ($p_data as $p) {
-                    if (empty($p['personnel_id'])) continue;
+                    $startDt = Carbon::parse($row['start'])->format('Y-m-d H:i:s');
+                    $endDt = Carbon::parse($row['end'])->format('Y-m-d H:i:s');
+                    $roomId = $row['room_id'] ?? null;
+                    if ($roomId === "") $roomId = null;
 
-                    $overlap = DB::table('assignments as a')
-                        ->join('assignment_personnel as ap', 'a.id', '=', 'ap.assignment_id')
-                        ->leftJoin('room as r', 'a.room_id', '=', 'r.id')
-                        ->leftJoin('stage_groups as sg', 'a.stage_groups_code', '=', 'sg.code')
-                        ->leftJoin('employees as e', 'ap.personnel_id', '=', 'e.id')
-                        ->where('ap.personnel_id', $p['personnel_id'])
-                        ->where('a.active', 1)
-                        ->where('a.start', '<', $endDt)
-                        ->where('a.end', '>', $startDt)
-                        ->select('a.start', 'a.end', 'a.stage_groups_code', 'r.name as room_name', 'sg.name as group_name', 'a.deparment_code', 'e.name as employee_name')
-                        ->first();
+                    // Trùng giờ nhân sự chỉ cảnh báo ở giao diện, server không chặn. Đã bỏ câu tra trùng giờ ở đây:
+                    // kết quả không dùng mà mỗi người × mỗi ca quét cả bảng assignments (~0,9 giây), kéo dài giao dịch.
 
-                    if ($overlap) {
-                        $grpName = $overlap->group_name;
-                        if ($overlap->deparment_code == 'EN') {
-                            $grpName = 'Bảo trì';
-                        } elseif ($overlap->deparment_code == 'QA') {
-                            $grpName = 'Hiệu chuẩn';
-                        } else {
-                            $grpName = $prodGroups[$overlap->stage_groups_code] ?? $overlap->group_name ?? ('Tổ ' . $overlap->stage_groups_code);
-                        }
-                        $roomName = $overlap->room_name ?: 'Công tác khác';
-                        $timeRange = Carbon::parse($overlap->start)->format('H:i') . ' - ' . Carbon::parse($overlap->end)->format('H:i');
+                    $assignmentId = DB::table('assignments')->insertGetId([
+                        'room_id' => $roomId,
+                        'deparment_code' => $production_code,
+                        'stage_groups_code' => $group_code,
+                        'Sheet' => $row['sheet'] ?? 1,
+                        'start' => $startDt,
+                        'end' => $endDt,
+                        'Job_description' => isset($row['job_description']) ? EmployeeProductService::stripFlags(trim($row['job_description'])) : null,
+                        'number_of_employes' => count($p_data),
+                        'assigned_by' => session('user')['userName'] ?? 'System',
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                        'active' => 1
+                    ]);
 
-                        // throw new \Exception("Nhân sự {$overlap->employee_name} đã được phân công tại {$grpName} ({$roomName}) trong khoảng thời gian {$timeRange}.");
+                    app(EmployeeProductService::class)->syncActivities($assignmentId, $row['job_description'] ?? null, $roomId);
+
+                    $unique_p_data = collect($p_data)->unique('personnel_id');
+                    $displayOrder = 1;
+                    foreach ($unique_p_data as $p) {
+                        if (empty($p['personnel_id'])) continue;
+                        DB::table('assignment_personnel')->insert([
+                            'assignment_id' => $assignmentId,
+                            'personnel_id' => $p['personnel_id'],
+                            'notification' => $p['notification'] ?? null,
+                            'operation_type' => $p['operation_type'] ?? 'thủ công',
+                            'display_order' => $displayOrder++
+                        ]);
                     }
                 }
+            });
 
-                $assignmentId = DB::table('assignments')->insertGetId([
-                    'room_id' => $roomId,
-                    'deparment_code' => $production_code,
-                    'stage_groups_code' => $group_code,
-                    'Sheet' => $row['sheet'] ?? 1,
-                    'start' => $startDt,
-                    'end' => $endDt,
-                    'Job_description' => isset($row['job_description']) ? EmployeeProductService::stripFlags(trim($row['job_description'])) : null,
-                    'number_of_employes' => count($p_data),
-                    'assigned_by' => session('user')['userName'] ?? 'System',
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                    'active' => 1
-                ]);
-
-                app(EmployeeProductService::class)->syncActivities($assignmentId, $row['job_description'] ?? null, $roomId);
-
-                $unique_p_data = collect($p_data)->unique('personnel_id');
-                $displayOrder = 1;
-                foreach ($unique_p_data as $p) {
-                    if (empty($p['personnel_id'])) continue;
-                    DB::table('assignment_personnel')->insert([
-                        'assignment_id' => $assignmentId,
-                        'personnel_id' => $p['personnel_id'],
-                        'notification' => $p['notification'] ?? null,
-                        'operation_type' => $p['operation_type'] ?? 'thủ công',
-                        'display_order' => $displayOrder++
-                    ]);
-                }
-            }
-
-            DB::commit();
             return response()->json(['success' => true, 'message' => 'Đã lưu phân công thành công.']);
         } catch (\Exception $e) {
-            DB::rollBack();
             return response()->json([
                 'success' => false,
                 'message' => $e->getMessage()

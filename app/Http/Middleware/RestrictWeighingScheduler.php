@@ -51,9 +51,9 @@ class RestrictWeighingScheduler
 
     public function handle(Request $request, Closure $next): Response
     {
-        $kind = ScopedScheduler::kind();
-        if ($kind === null || $request->isMethod('GET') || $request->routeIs(...self::ALLOWED)
-            || $request->routeIs(...($kind === 'sp' ? self::SP_ALLOWED : self::WEIGH_ALLOWED))) {
+        if (! ScopedScheduler::active() || $request->isMethod('GET') || $request->routeIs(...self::ALLOWED)
+            || (ScopedScheduler::hasKind('sp') && $request->routeIs(...self::SP_ALLOWED))
+            || (ScopedScheduler::hasKind('weigh') && $request->routeIs(...self::WEIGH_ALLOWED))) {
             return $next($request);
         }
 

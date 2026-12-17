@@ -216,7 +216,7 @@
 
                 // Phân quyền: chi có người phòng đó mới có thể điều chỉnh nhân sự của bộ phận mình. Ngoài ra admin toàn quyền.
                 $user = session('user');
-                $isAdmin = ($user['userGroup'] ?? '') == 'Admin';
+                $isAdmin = user_has_role('Admin');
                 $isOwnDepartment = ($user['production_code'] ?? '') == ($user['department'] ?? '');
                 $canEdit = $isAdmin || $isOwnDepartment;
                 $disabled = $canEdit ? '' : 'disabled';
@@ -570,7 +570,7 @@
                     @foreach ($datas as $data)
                         <tr class="main-employee-row">
                             <td>{{ $loop->iteration }} <br>
-                                @if (session('user')['userGroup'] == 'Admin')
+                                @if (user_has_role('Admin'))
                                     {{ $data->id }}
                                 @endif
                             </td>

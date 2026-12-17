@@ -42,7 +42,7 @@ class NotificationController extends Controller
         if (!empty($targetUserGroups)) {
             $targetUserGroups = is_array($targetUserGroups) ? $targetUserGroups : [$targetUserGroups];
             $groupIds = DB::table('user_management')
-                ->whereIn('userGroup', $targetUserGroups)
+                ->where(fn ($q) => \App\Support\UserRoles::whereUserHasRole($q, $targetUserGroups))
                 ->where('isActive', 1)
                 ->pluck('id')
                 ->toArray();

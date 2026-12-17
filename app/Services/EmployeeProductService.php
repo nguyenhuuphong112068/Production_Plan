@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\AssignmentWrite;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -53,7 +54,7 @@ class EmployeeProductService
     public static function userCanEdit(?string $department): bool
     {
         $user = session('user') ?? [];
-        if (($user['userGroup'] ?? '') === 'Admin') {
+        if (user_has_role('Admin')) {
             return true;
         }
         return $department !== null && ($user['department'] ?? null) === $department;
@@ -620,7 +621,9 @@ class EmployeeProductService
     {
         $items = self::parseActivities($html);
 
-        DB::table('assignment_activities')->where('assignment_id', $assignmentId)->delete();
+        // Xoá theo id: DELETE ... WHERE assignment_id = <id ca vừa tạo> không khớp dòng nào nhưng vẫn khoá khe
+        // cuối chỉ mục, hai người lưu cùng lúc rồi cùng chèn vào khe đó sẽ deadlock (xem AssignmentWrite).
+        AssignmentWrite::deleteRows(DB::table('assignment_activities')->where('assignment_id', $assignmentId));
         if (!$items) {
             return 0;
         }

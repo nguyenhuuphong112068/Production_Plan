@@ -88,7 +88,7 @@ class NotifyUnscheduledBatches extends Command
                     ->where('isActive', 1)
                     ->where(function($query) use ($department) {
                         $query->where(function($q) use ($department) {
-                            $q->where('userGroup', 'Schedualer')
+                            \App\Support\UserRoles::whereUserHasRole($q, ['Schedualer'])
                               ->where('deparment', $department);
                         })
                         ->orWhereIn('deparment', ['COMP', 'BOD']);

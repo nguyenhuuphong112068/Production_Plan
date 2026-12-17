@@ -66,3 +66,14 @@ if (! function_exists('user_has_permission')) {
         }
     }
 }
+
+if (! function_exists('user_has_role')) {
+    /**
+     * Người đăng nhập có (ít nhất 1 trong) các role này trong TẤT CẢ role được gán (user_role), không chỉ role chính
+     * userGroup - user 17/12/2026: nhiều role = toàn bộ quyền của các role. Dùng thay cho so sánh session('user.userGroup').
+     */
+    function user_has_role(string ...$roles): bool
+    {
+        return \App\Support\UserRoles::hasAny($roles);
+    }
+}

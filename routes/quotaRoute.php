@@ -53,6 +53,7 @@ Route::prefix('/quota')
                 Route::post('tank_keepDry', 'tank_keepDry')->name('tank_keepDry');
                 Route::post('updateTime', 'updateTime')->name('updateTime');
                 Route::get('history', 'history')->name('history');
+                Route::get('export', 'export')->name('export');
 
             });
 

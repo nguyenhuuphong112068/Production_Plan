@@ -187,7 +187,7 @@
                                         @endphp
                                         <tr>
                                             <td>{{ $loop->iteration }} <br>
-                                                @if (session('user')['userGroup'] == 'Admin')
+                                                @if (user_has_role('Admin'))
                                                     {{ $data->id }} <br>
                                                     {{ $data->plan_master_id }}
                                                 @endif
@@ -374,7 +374,7 @@
                             <th>Stt</th>
                             <th>Ngày nhận</th>
                             <th>Version</th>
-                            @if(session('user')['userGroup'] == 'Admin')
+                            @if(user_has_role('Admin'))
                                 <th>Nguồn cập nhật</th>
                             @endif
                             <th>Người tạo</th>
@@ -401,7 +401,7 @@
 
 
 <script>
-    const isAdmin = @json(session('user')['userGroup'] == 'Admin');
+    const isAdmin = @json(user_has_role('Admin'));
     $(document).ready(function() {
         document.body.style.overflowY = "auto";
         $('#data_table_Schedual_list').DataTable({

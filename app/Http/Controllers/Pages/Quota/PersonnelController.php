@@ -871,11 +871,24 @@ class PersonnelController extends Controller
                 ->groupBy('room_id')
                 ->get();
 
-            foreach ($assignmentStats as $stat) {
-                DB::table('assignments')
-                    ->where('room_id', $stat->room_id)
+            // Lấy id trước (đọc không khoá) rồi cập nhật theo khoá chính: UPDATE ... whereDate('start') quét cả bảng
+            // assignments nên khoá mọi dòng, người đang lưu Lịch công tác phải chờ (xem App\Support\AssignmentWrite).
+            if ($assignmentStats->isNotEmpty()) {
+                $todayIdsByRoom = DB::table('assignments')
+                    ->whereIn('room_id', $assignmentStats->pluck('room_id')->all())
                     ->whereDate('start', $today)
-                    ->update(['number_of_employes' => $stat->count]);
+                    ->select('id', 'room_id')
+                    ->get()
+                    ->groupBy('room_id');
+
+                foreach ($assignmentStats as $stat) {
+                    $ids = $todayIdsByRoom->get($stat->room_id, collect())->pluck('id')->all();
+                    if ($ids) {
+                        DB::table('assignments')
+                            ->whereIn('id', $ids)
+                            ->update(['number_of_employes' => $stat->count]);
+                    }
+                }
             }
         } catch (\Exception $e) {
             \Illuminate\Support\Facades\Log::error("Error recalculating room counts: " . $e->getMessage());

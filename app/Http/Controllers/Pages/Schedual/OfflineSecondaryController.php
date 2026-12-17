@@ -82,7 +82,7 @@ class OfflineSecondaryController extends SchedualController
         $department = DB::table('user_management')->where('userName', $user['userName'] ?? null)->value('deparment');
 
         return $department === 'BOD'
-            || (in_array($user['userGroup'] ?? null, ['Admin', 'Schedualer', ...ScopedScheduler::ROLES], true)
+            || (user_has_role('Admin', 'Schedualer', ...ScopedScheduler::ROLES)
                 && $department === ($user['production_code'] ?? null));
     }
 }

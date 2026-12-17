@@ -68,7 +68,30 @@
 
             <div class="row">
                 <div class="col-md-12"></div>
-                <div class="col-md-12 d-flex justify-content-end">
+                <div class="col-md-12 d-flex justify-content-end align-items-start">
+                    {{-- Xuất Excel (user 15/12/2026): công đoạn đang xem đúng như lưới, hoặc mọi công đoạn (mỗi công đoạn 1 sheet) --}}
+                    <div class="btn-group mr-2" style="height: 38px">
+                        <a class="btn btn-success" title="Xuất định mức công đoạn đang xem ra file Excel"
+                            href="{{ route('pages.quota.production.export', array_filter(['stage_code' => $stage_code, 'show_online' => $showOnline ? 1 : null])) }}">
+                            <i class="fas fa-file-excel"></i> Xuất Excel
+                        </a>
+                        <button type="button" class="btn btn-success dropdown-toggle dropdown-toggle-split"
+                            data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                            <span class="sr-only">Chọn phạm vi xuất</span>
+                        </button>
+                        {{-- z-index trên tiêu đề bảng sticky (1020) --}}
+                        <div class="dropdown-menu dropdown-menu-right" style="z-index: 1030">
+
+                            <a class="dropdown-item"
+                                href="{{ route('pages.quota.production.export', array_filter(['stage_code' => $stage_code, 'show_online' => $showOnline ? 1 : null])) }}">
+                                Công đoạn đang xem
+                            </a>
+                            <a class="dropdown-item"
+                                href="{{ route('pages.quota.production.export', ['scope' => 'all']) }}">
+                                Tất cả công đoạn (mỗi công đoạn 1 sheet)
+                            </a>
+                        </div>
+                    </div>
                     <form id = "filterForm" action="{{ route('pages.quota.production.list') }}" method="get">
                         @csrf
                         <div class="form-group" style="width: 177px">
@@ -154,7 +177,7 @@
                             @if ($onlineFrom) title="Theo ĐGSC Online {{ $onlineFrom }} – sửa ở công đoạn ĐGSC" @endif>
 
                             <td class={{ $class_bkg }}> {{ $loop->iteration }}
-                                @if (session('user')['userGroup'] == 'Admin')
+                                @if (user_has_role('Admin'))
                                     <div> {{ $data->id }} </div>
                                 @endif
                             </td>

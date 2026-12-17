@@ -291,7 +291,7 @@
 
         var globalDisabled = '{{ $auth_update }}' === 'disabled';
         var userDept = '{{ session('user')['department'] }}';
-        var userGroup = '{{ session('user')['userGroup'] }}';
+        var userGroup = @json(user_has_role('Admin') ? 'Admin' : (session('user')['userGroup'] ?? '')); // nhiều role: có Admin là Admin
 
         function getDisabledAttr(row) {
             if (globalDisabled) return 'disabled';

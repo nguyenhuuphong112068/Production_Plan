@@ -159,7 +159,7 @@
 
                         <tr class = "{{ $data->IsHypothesis ? 'highlight-row' : '' }}">
                             <td class="cell-stt" data-order="{{ $loop->iteration }}">{{ $loop->iteration }}
-                                @if (session('user')['userGroup'] == 'Admin')
+                                @if (user_has_role('Admin'))
                                     <div class="cell-id" title="id">#{{ $data->id }}</div>
                                 @endif
                             </td>

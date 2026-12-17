@@ -17,7 +17,7 @@
                                 $user = session('user');
                                 $hasCreatePerm = user_has_permission($user['userId'], 'plan_maintenance_create_plan_list', 'boolean');
                                 $canCreate = false;
-                                if ($user['userGroup'] == 'Admin') {
+                                if (user_has_role('Admin')) {
                                     $canCreate = true;
                                 } elseif ($hasCreatePerm) {
                                     if ($planType == 1 && $user['department'] == 'QA') {

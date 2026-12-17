@@ -177,11 +177,18 @@ class SchedulingLock
      */
     public static function manualKeyForUser(string $deparmentCode): string
     {
-        return match (\App\Support\ScopedScheduler::kind()) {
-            'weigh' => self::weighKey($deparmentCode),
-            'sp' => self::spKey($deparmentCode),
-            default => $deparmentCode,
-        };
+        return self::manualKeysForUser($deparmentCode)[0];
+    }
+
+    /** Như manualKeyForUser nhưng đủ mọi khóa: user có cả Weighing + Offline SP Scheduler (17/12/2026) → 2 khóa */
+    public static function manualKeysForUser(string $deparmentCode): array
+    {
+        $kinds = \App\Support\ScopedScheduler::kinds();
+        if (! $kinds) {
+            return [$deparmentCode];
+        }
+
+        return array_map(fn ($kind) => $kind === 'sp' ? self::spKey($deparmentCode) : self::weighKey($deparmentCode), $kinds);
     }
 
     /**

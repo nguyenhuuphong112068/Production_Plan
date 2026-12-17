@@ -205,7 +205,7 @@ const MaintenanceCalender = () => {
           setOffDays(data.off_days);
           //setBkcCode(data.bkc_code);
           setUserID(data.UesrID);
-          setUserGroup(data.authorization);
+          setUserGroup(data.authorization_roles ?? data.authorization); // mảng mọi role (17/12/2026)
           setUserGroupName(data.groupName);
           setProduction(data.production);
           setUserDepartment(data.department);

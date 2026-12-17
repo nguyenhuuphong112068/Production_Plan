@@ -444,7 +444,7 @@
                         <div>
                             ${index + 1}
                             <br>
-                            ${data.userGroup === "Admin" ? `<div>${data.id}</div>` : ''}
+                            ${@json(user_has_role('Admin')) ? `<div>${data.id}</div>` : ''}
                         </div>
                         
                         `,

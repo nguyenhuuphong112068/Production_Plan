@@ -602,8 +602,8 @@ class SchedualController extends Controller
 
         $is_own_department = ($production === session('user')['department'] || session('user')['department'] === "COMP" || session('user')['department'] === "BOD");
 
-        $has_permission_maintenance = $is_own_department || session('user')['userGroup'] === 'Admin' || user_has_permission(session('user')['userId'], 'plan_maintenance_scheduler', 'boolean');
-        $has_permission_production = $is_own_department || in_array(session('user')['userGroup'], ['Schedualer',  'Admin',  'Leader']);
+        $has_permission_maintenance = $is_own_department || user_has_role('Admin') || user_has_permission(session('user')['userId'], 'plan_maintenance_scheduler', 'boolean');
+        $has_permission_production = $is_own_department || user_has_role('Schedualer', 'Admin', 'Leader');
         $maxFinishedStage = DB::table('stage_plan')
             ->where('finished', 1)
             ->select(
@@ -2623,7 +2623,8 @@ class SchedualController extends Controller
                 ->orderBy('order_by')
                 ->get();
 
-            $authorization = session('user')['userGroup'];
+            // nhiều role (17/12/2026): gửi role mạnh nhất + các phạm vi giới hạn (scope_kinds) cho Gantt
+            $authorization = \App\Support\UserRoles::effective();
 
             $UesrID = session('user')['userId'];
 
@@ -2788,6 +2789,7 @@ class SchedualController extends Controller
                 'reason' => $reason ?? [],
                 'type' => $type,
                 'authorization' => $authorization,
+                'scope_kinds' => \App\Support\ScopedScheduler::kinds(), // [] | ['weigh'] | ['sp'] | ['weigh','sp']
                 'production' => $production,
                 'department' => $department,
                 'currentPassword' => session('user')['passWord'] ?? '',
@@ -5998,7 +6000,7 @@ class SchedualController extends Controller
             'TB' => 'Lịch Bảo Trì Thiết Bị',
             'TI' => 'Lịch Bảo Trì Tiện Ích',
         ];
-        $typeLabel = $weighingOnly ? (OfflineSpScheduler::active() ? 'Lịch ĐGTC Offline' : 'Lịch Cân') : ($typeLabels[$submitType] ?? 'Lịch Sản Xuất');
+        $typeLabel = $weighingOnly ? match (ScopedScheduler::kind()) { 'sp' => 'Lịch ĐGTC Offline', 'both' => 'Lịch Cân + ĐGTC Offline', default => 'Lịch Cân' } : ($typeLabels[$submitType] ?? 'Lịch Sản Xuất');
 
         $message = "{$senderName} đã Submit {$typeLabel} ngày {$sendDate} PX {$productionName}";
         if ($newSchedules > 0 || $modifiedSchedules > 0) {

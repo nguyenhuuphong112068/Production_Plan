@@ -90,7 +90,7 @@ class WeighingAssistController extends SchedualController
         $department = DB::table('user_management')->where('userName', $user['userName'] ?? null)->value('deparment');
 
         return $department === 'BOD'
-            || (in_array($user['userGroup'] ?? null, ['Admin', 'Schedualer', WeighingScheduler::ROLE], true)
+            || (user_has_role('Admin', 'Schedualer', WeighingScheduler::ROLE)
                 && $department === ($user['production_code'] ?? null));
     }
 }

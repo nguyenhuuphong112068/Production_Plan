@@ -27,7 +27,7 @@ class SchedualAuditController extends Controller
     {
         $user = session('user') ?? [];
 
-        return in_array($user['userGroup'] ?? '', self::REASON_USER_GROUPS, true)
+        return user_has_role(...self::REASON_USER_GROUPS)
             || in_array($user['department'] ?? '', self::REASON_DEPARTMENTS, true);
     }
 

@@ -173,7 +173,7 @@
 
                             <tr class="stage-child stage-{{ $data->stage_code }}">
                                 <td> {{ $loop->iteration }}
-                                    @if (session('user')['userGroup'] == 'Admin')
+                                    @if (user_has_role('Admin'))
                                         <div> {{ $data->id }} </div>
                                     @endif
                                 </td>

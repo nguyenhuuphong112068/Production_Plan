@@ -51,7 +51,7 @@
 
                                         $typeId = intval($typeStr);
                                         $canSend = false;
-                                        if ($user['userGroup'] == 'Admin') {
+                                        if (user_has_role('Admin')) {
                                             $canSend = true;
                                         } elseif ($hasSendPerm) {
                                             if ($typeId == 1 && $user['department'] == 'QA') {
@@ -97,7 +97,7 @@
                                 <tr>
                                     <td>
                                         {{ $loop->iteration }}
-                                        @if (session('user')['userGroup'] == 'Admin')
+                                        @if (user_has_role('Admin'))
                                             {{ $data->id }}
                                         @endif
                                     </td>

@@ -477,6 +477,21 @@
         font-size: 13px !important;
     }
 
+    .btn-sync-person-time {
+        color: #e0a800;
+        text-decoration: none !important;
+        font-size: 0.8rem;
+        padding: 1px 5px;
+        border: 1px solid #e0a800;
+        border-radius: 3px;
+        line-height: 1.2;
+    }
+
+    .btn-sync-person-time:hover {
+        color: #fff;
+        background: #e0a800;
+    }
+
     .btn-add-person {
         color: #007bff;
         text-decoration: none !important;
@@ -755,6 +770,13 @@
                                         title="Nhân bản toàn bộ ca" {{ !$canEdit ? 'disabled' : '' }}>
                                         <i class="fas fa-copy"></i>
                                     </button>
+                                    {{-- Cùng quyền với slider giờ từng nhân viên ($canEdit): không có quyền thì hiện mờ, không bấm được --}}
+                                    <br>
+                                    <a href="javascript:void(0)"
+                                        class="btn-sync-person-time mt-1 d-inline-block {{ !$canEdit ? 'disabled' : '' }}"
+                                        title="Đồng bộ giờ nhân sự theo giờ ca (mọi ca của phòng)"
+                                        style="{{ !$canEdit ? 'opacity: 0.6; pointer-events: none;' : '' }}"><i
+                                            class="fas fa-user-clock"></i></a>
                                 </div>
                                 @if (!$task->room_id || str_starts_with($task->sp_id, 'EXT_'))
                                     @php
@@ -2726,16 +2748,7 @@
             }
 
             // Sync personnel sliders with the newly selected shift default times
-            row.find('.personnel-row').each(function() {
-                const sliderEl = $(this).find('.time-slider')[0];
-                if (sliderEl && sliderEl.noUiSlider) {
-                    sliderEl.noUiSlider.destroy();
-                    sliderEl.className = sliderEl.className.replace(/\bshift-\S+/g, '');
-                }
-                $(this).find('.p-start-input').val('');
-                $(this).find('.p-end-input').val('');
-                initTimeSlider($(this));
-            });
+            resetPersonnelTimesToShift(row);
 
             updateTimelines();
             validateShiftDiscrepancy(row);
@@ -4501,6 +4514,8 @@
                             <button class="btn btn-outline-info btn-circle btn-clone-row" title="Nhân bản toàn bộ ca">
                                 <i class="fas fa-copy"></i> Nhân bản
                             </button>
+                            <br>
+                            <a href="javascript:void(0)" class="btn-sync-person-time mt-1 d-inline-block" title="Đồng bộ giờ nhân sự theo giờ ca (mọi ca của phòng)"><i class="fas fa-user-clock"></i></a>
                         </div>
                         <div class="custom-control custom-checkbox mt-2 text-center">
                             <input type="checkbox" class="custom-control-input off-stream-check" id="os_new_${Date.now()}">
@@ -6242,6 +6257,69 @@
     function timeFieldHtml(hhmm) {
         return `<input type="time" class="time-display-field" value="${hhmm}" readonly tabindex="-1">`;
     }
+
+    // Đưa giờ của mọi nhân sự trong 1 ca (.assignment-item) về đúng giờ của ca:
+    // xoá giờ riêng rồi dựng lại slider (initTimeSlider lấy giờ ca khi p-start/p-end trống).
+    function resetPersonnelTimesToShift(assignItem) {
+        assignItem.find('.personnel-row').each(function() {
+            const sliderEl = $(this).find('.time-slider')[0];
+            if (sliderEl && sliderEl.noUiSlider) {
+                sliderEl.noUiSlider.destroy();
+                sliderEl.className = sliderEl.className.replace(/\bshift-\S+/g, '');
+            }
+            $(this).find('.p-start-input').val('');
+            $(this).find('.p-end-input').val('');
+            initTimeSlider($(this));
+        });
+    }
+
+    // HH:MM của giờ nhân sự (p-start/p-end có thể là "Y-m-d H:i:s") để so với giờ ca
+    function personTimeHHMM(v) {
+        v = (v || '').toString();
+        if (v.length > 10) v = v.substring(11, 16);
+        return v.substring(0, 5);
+    }
+
+    // Nút nhỏ "Đồng bộ giờ nhân sự theo giờ ca" ở cột Phòng: 1 lần bấm áp cho mọi ca của phòng
+    $(document).on('click', '.btn-sync-person-time', function() {
+        if ($(this).hasClass('disabled')) return;
+        const roomRow = $(this).closest('.room-row');
+        let changed = 0;
+        roomRow.find('.assignment-item:not(.foreign-assignment)').each(function() {
+            const item = $(this);
+            const shiftStart = item.find('.start-time-input').val() || '';
+            const shiftEnd = item.find('.end-time-input').val() || '';
+            let diff = 0;
+            item.find('.personnel-row').each(function() {
+                if (!$(this).find('.person-select').val()) return;
+                const ps = personTimeHHMM($(this).find('.p-start-input').val());
+                const pe = personTimeHHMM($(this).find('.p-end-input').val());
+                if ((ps && ps !== shiftStart) || (pe && pe !== shiftEnd)) diff++;
+            });
+            if (diff > 0) {
+                resetPersonnelTimesToShift(item);
+                validateShiftDiscrepancy(item);
+                changed += diff;
+            }
+        });
+
+        if (changed === 0) {
+            Swal.fire({
+                toast: true, position: 'top-end', icon: 'info', timer: 2500, showConfirmButton: false,
+                title: 'Giờ nhân sự đã khớp giờ ca'
+            });
+            return;
+        }
+
+        markRoomDirty(roomRow);
+        updateTimelines();
+        updateSidebarPersonnelTimes();
+        if (typeof scheduleOvertimeOverviewRefresh === 'function') scheduleOvertimeOverviewRefresh();
+        Swal.fire({
+            toast: true, position: 'top-end', icon: 'success', timer: 3000, showConfirmButton: false,
+            title: `Đã đặt lại giờ ${changed} nhân sự theo giờ ca — bấm Lưu để ghi`
+        });
+    });
 
     function initTimeSlider(row) {
         const sliderEl = row.find('.time-slider')[0];

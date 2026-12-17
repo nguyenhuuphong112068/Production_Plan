@@ -408,7 +408,7 @@ class MaintenanceCategoryController extends Controller
 
                 // Admin hoặc BOD có quyền tối cao
                 $userGroup = $user['userGroup'] ?? '';
-                if ($userGroup === 'Admin') return true;
+                if (user_has_role('Admin')) return true;
 
                 $dept = $user['department'] ?? ($user['deparment'] ?? '');
                 if ($dept === 'BOD') return true;

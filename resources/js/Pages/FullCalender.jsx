@@ -55,11 +55,12 @@ const isWeighStage = (code) => [1, 2].includes(Number(code));
 const SP_SCHEDULER_ROLE = 'Offline SP Scheduler';
 const SP_ONLY_MSG = 'Nhóm quyền Offline SP Scheduler chỉ được sắp lịch ĐGTC Offline và Sự Kiện Khác ở khu ĐGTC';
 const isSpRoomStage = (code) => Number(code) === 10;
-const ownRoomStageOf = (kind, code) => (kind === 'sp' ? isSpRoomStage(code) : isWeighStage(code));
+// kinds = các phạm vi của người đăng nhập ['weigh'] | ['sp'] | ['weigh','sp'] (17/12/2026: nhiều role = hợp phạm vi)
+const ownRoomStageOf = (kinds, code) => kinds.some(kind => (kind === 'sp' ? isSpRoomStage(code) : isWeighStage(code)));
 // Phạm vi theo loại người sắp lịch giới hạn (kind = 'weigh' | 'sp'); isOfflineSp: lịch / dòng là ĐGTC Offline
-const inScopeOf = (kind, stageCode, roomStage, isOfflineSp = false) => (kind === 'sp'
+const inScopeOf = (kinds, stageCode, roomStage, isOfflineSp = false) => kinds.some(kind => (kind === 'sp'
   ? (Number(stageCode) === 10 && isOfflineSp) || (Number(stageCode) === 9 && isSpRoomStage(roomStage))
-  : isWeighStage(stageCode) || (Number(stageCode) === 9 && isWeighStage(roomStage)));
+  : isWeighStage(stageCode) || (Number(stageCode) === 9 && isWeighStage(roomStage))));
 // Phạm vi người sắp lịch cân: công đoạn cân, hoặc Sự Kiện Khác (9) đang nằm ở phòng cân - khớp WeighingScheduler::covers
 // (trong component: inWeighScope / eventInWeighScope / isOwnRoomStage / scopeMsg theo scopeKind đang đăng nhập)
 // Mã định mức (quota.process_code) của lịch tại 1 phòng: "<BTP>_<TP>_<phòng>"; riêng Cân NL khác (stage 2) có thêm
@@ -510,10 +511,14 @@ const ScheduleTest = () => {
   const [weighOnly, setWeighOnly] = useState(false);
   // 14/12/2026: weighOnly = người sắp lịch GIỚI HẠN PHẠM VI (Weighing Scheduler hoặc Offline SP Scheduler);
   // scopeKind cho biết loại: 'weigh' | 'sp' | null. Server chặn lại (RestrictWeighingScheduler + ScopedScheduler).
-  const [scopeKind, setScopeKind] = useState(null);
-  const scopeMsg = scopeKind === 'sp' ? SP_ONLY_MSG : WEIGH_ONLY_MSG;
-  const isOwnRoomStage = (code) => ownRoomStageOf(scopeKind, code);
-  const inWeighScope = (stageCode, roomStage, isOfflineSp = false) => inScopeOf(scopeKind, stageCode, roomStage, isOfflineSp);
+  // 17/12/2026: user mang nhiều role → scopeKinds = mọi phạm vi (server: ScopedScheduler::kinds); scopeKind = 'both' khi có cả 2
+  const [scopeKinds, setScopeKinds] = useState([]);
+  const scopeKind = scopeKinds.length > 1 ? 'both' : (scopeKinds[0] ?? null);
+  const hasSpScope = scopeKinds.includes('sp');
+  const hasWeighScope = scopeKinds.includes('weigh');
+  const scopeMsg = scopeKind === 'both' ? `${WEIGH_ONLY_MSG}; ${SP_ONLY_MSG}` : scopeKind === 'sp' ? SP_ONLY_MSG : WEIGH_ONLY_MSG;
+  const isOwnRoomStage = (code) => ownRoomStageOf(scopeKinds, code);
+  const inWeighScope = (stageCode, roomStage, isOfflineSp = false) => inScopeOf(scopeKinds, stageCode, roomStage, isOfflineSp);
   const eventInWeighScope = (ev, resource = ev?.getResources?.()[0]) =>
     inWeighScope(ev?.extendedProps?.stage_code, resource?.extendedProps?.stage_code, !!ev?.extendedProps?.offline_sp);
   // Nhãn cảnh báo trên thanh lọc (Sự Kiện Đen, Lịch chưa submit, Tồn BTP, Lịch trùng khuôn, Chỗ trùng giờ):
@@ -639,10 +644,12 @@ const ScheduleTest = () => {
         }
 
         // Weighing Scheduler / Offline SP Scheduler: cùng các giới hạn (weighOnly), khác phạm vi (scopeKind)
-        const kind = data.authorization === WEIGH_SCHEDULER_ROLE ? 'weigh' : data.authorization === SP_SCHEDULER_ROLE ? 'sp' : null;
-        const isWeighScheduler = kind !== null;
+        // 17/12/2026: server gửi scope_kinds theo MỌI role được gán (có Admin / Schedualer thì [])
+        const kinds = Array.isArray(data.scope_kinds) ? data.scope_kinds
+          : (data.authorization === WEIGH_SCHEDULER_ROLE ? ['weigh'] : data.authorization === SP_SCHEDULER_ROLE ? ['sp'] : []);
+        const isWeighScheduler = kinds.length > 0;
         setWeighOnly(isWeighScheduler);
-        setScopeKind(kind);
+        setScopeKinds(kinds);
         setShowWarnBadges(SCHEDULER_ROLES.includes(data.authorization));
         // Tịnh tiến (cascade) sẽ dời cả công đoạn sau nên tắt hẳn với người sắp lịch cân
         if (isWeighScheduler) {
@@ -1446,10 +1453,12 @@ const ScheduleTest = () => {
       return false
     }
     if (weighOnly && (selectedRows.some(row => Number(row.stage_code) !== 9
-        && !(scopeKind === 'sp' ? (Number(row.stage_code) === 10 && row.packaging_mode === 'offline') : isWeighStage(row.stage_code)))
+        && !((hasSpScope && Number(row.stage_code) === 10 && row.packaging_mode === 'offline') || (hasWeighScope && isWeighStage(row.stage_code))))
       || !isOwnRoomStage(resources.find(r => String(r.id) === String(resourceId))?.stage_code))) {
       Swal.fire({
-        icon: 'warning', title: scopeMsg, text: scopeKind === 'sp'
+        icon: 'warning', title: scopeMsg, text: scopeKind === 'both'
+          ? 'Chỉ chọn lô công đoạn cân (thả vào phòng cân), lô ĐGTC có ĐGSC ở phòng Offline (thả vào khu ĐGTC) hoặc Sự Kiện Khác.'
+          : scopeKind === 'sp'
           ? 'Chỉ chọn lô ĐGTC có ĐGSC ở phòng Offline (nhãn Offline) hoặc Sự Kiện Khác và thả vào khu ĐGTC.'
           : 'Chỉ chọn lô công đoạn cân hoặc Sự Kiện Khác và thả vào phòng cân.'
       });
@@ -6762,7 +6771,7 @@ const ScheduleTest = () => {
       // Offline SP Scheduler: ĐGTC chỉ vào khu liên kết với phòng ĐGSC, không bắt đầu trước khi ĐGSC xong
       // (server kiểm tra lại: OfflineSecondaryService::validateMoves)
       const sp = draggedEvent.extendedProps?.offline_sp;
-      if (scopeKind === 'sp' && sp && !draggedEvent.extendedProps?.is_clearning) {
+      if (hasSpScope && sp && !draggedEvent.extendedProps?.is_clearning) {
         if (sp.rooms?.length && dropInfo.resource && !sp.rooms.map(String).includes(String(dropInfo.resource.id))) return false;
         if (sp.ready && dropInfo.start < new Date(String(sp.ready).replace(' ', 'T'))) return false;
       }
@@ -7007,7 +7016,7 @@ const ScheduleTest = () => {
       : '';
 
     Swal.fire({
-      title: weighOnly ? (scopeKind === 'sp' ? 'Bạn muốn submit lịch ĐGTC Offline đã sắp?' : 'Bạn muốn submit lịch cân đã sắp?') : 'Bạn muốn submit toàn bộ lịch đã sắp?',
+      title: weighOnly ? (scopeKind === 'both' ? 'Bạn muốn submit lịch cân và ĐGTC Offline đã sắp?' : scopeKind === 'sp' ? 'Bạn muốn submit lịch ĐGTC Offline đã sắp?' : 'Bạn muốn submit lịch cân đã sắp?') : 'Bạn muốn submit toàn bộ lịch đã sắp?',
       html: (checkFailures.length
         ? `<div style="background:#fffbeb;border:1px solid #fcd34d;border-radius:6px;padding:10px 12px;color:#92400e;font-size:.9rem;text-align:left;">
              <b>⚠️ Không chạy được: ${checkFailures.join(', ')}.</b><br/>
@@ -7426,7 +7435,7 @@ const ScheduleTest = () => {
     onSelect: selectWeighEvents, pendingChanges, setPendingChanges,
     onGoto: (date) => handleViewChange(null, 'goto', date),
     onlineRoomSet, roomLinks,
-    autoOn: scopeKind === 'sp', // Offline SP Scheduler: mở sẵn chế độ ghép cặp
+    autoOn: scopeKind === 'sp', // chỉ Offline SP Scheduler (không kèm role cân): mở sẵn chế độ ghép cặp
   });
 
   const calendarEvents = useMemo(() => {
@@ -7904,9 +7913,9 @@ const ScheduleTest = () => {
             </div>
           )}
           {/* WeighAssist: cụm Sắp lịch cân bán tự động - để cuối hàng (sát mép phải) để không bị xô khi các nhãn cảnh báo hiện / ẩn */}
-          {scopeKind !== 'sp' && <WeighAssistBar wa={weighAssist} />}
+          {(!weighOnly || hasWeighScope) && <WeighAssistBar wa={weighAssist} />}
           {/* OfflineSp: chỉ hiện ở phân xưởng có phòng ĐGSC Offline (người sắp lịch cân không cần) */}
-          {scopeKind !== 'weigh' && <OfflineSpBar sp={offlineSp} />}
+          {(!weighOnly || hasSpScope) && <OfflineSpBar sp={offlineSp} />}
         </div>
       </div>
 

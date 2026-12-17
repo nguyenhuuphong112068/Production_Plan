@@ -205,7 +205,7 @@ class LoginController extends Controller
         $this->syncEmployees($getUser->deparment);
 
         // Kích hoạt gửi thông báo nhắc lịch chưa sắp lúc 8h00 nếu chưa chạy trong ngày
-        if ($getUser->userGroup === 'Schedualer') {
+        if (user_has_role('Schedualer')) {
             $now = \Carbon\Carbon::now();
             if ($now->hour >= 8) {
                 $today = $now->toDateString();

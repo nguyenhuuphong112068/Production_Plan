@@ -40,7 +40,7 @@ class LeadConfirmation
             return false;
         }
 
-        return in_array(session('user')['userGroup'] ?? '', self::USER_GROUPS, true);
+        return user_has_role(...self::USER_GROUPS);
     }
 
     /**

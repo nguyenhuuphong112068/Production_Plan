@@ -115,8 +115,8 @@ class RoomWipController extends Controller
 
     private function allowed(): bool
     {
-        // Chỉ role chính Admin / Schedualer (yêu cầu user 25/11/2026), và phải có quyền schedual_wip_rows
-        return in_array(session('user')['userGroup'] ?? null, ['Admin', 'Schedualer'], true)
+        // Chỉ role Admin / Schedualer (trong mọi role được gán, 17/12/2026) (yêu cầu user 25/11/2026), và phải có quyền schedual_wip_rows
+        return user_has_role('Admin', 'Schedualer')
             && user_has_permission(session('user')['userId'], self::PERMISSION, 'boolean');
     }
 }

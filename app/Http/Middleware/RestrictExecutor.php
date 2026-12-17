@@ -22,7 +22,8 @@ class RestrictExecutor
 
     public static function active(): bool
     {
-        return (session('user')['userGroup'] ?? null) === self::ROLE;
+        // 17/12/2026: chỉ giới hạn khi Executor là role DUY NHẤT; có thêm role khác thì được cả quyền role đó
+        return \App\Support\UserRoles::onlyAmong([self::ROLE]);
     }
 
     public function handle(Request $request, Closure $next): Response

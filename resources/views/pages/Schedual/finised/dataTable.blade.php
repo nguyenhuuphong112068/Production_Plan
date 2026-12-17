@@ -360,7 +360,7 @@
 
                         <tr data-id="{{ $data->id }}">
                             <td data-order="{{ $loop->iteration }}">{{ $loop->iteration }}
-                                @if (session('user')['userGroup'] == 'Admin')
+                                @if (user_has_role('Admin'))
                                     <div> {{ $data->id }} </div>
                                 @endif
                             </td>

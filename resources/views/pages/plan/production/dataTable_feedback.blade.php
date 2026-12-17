@@ -153,7 +153,7 @@
                         <tr>
                             <td>
                                 <div> {{ $loop->iteration }} </div>
-                                @if (session('user')['userGroup'] == 'Admin')
+                                @if (user_has_role('Admin'))
                                     <div> {{ $data->id }} </div>
                                 @endif
                             </td>
