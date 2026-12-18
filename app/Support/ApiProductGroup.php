@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
  * status: ok | partial (còn API chưa phân loại) | unclassified (chưa API nào phân loại) | no_api (công thức không có
  * API, vd placebo) | invalid_only (công thức chỉ có mã API không hiệu lực / chưa duyệt) | no_bom (chưa có công thức).
  *
- * 18/12/2026 (user): mã API không hiệu lực / chưa duyệt trên MMS (ApiMaterial::isValid) KHÔNG liên kết với BTP - bỏ
+ * 17/12/2026 (user): mã API không hiệu lực / chưa duyệt trên MMS (ApiMaterial::isValid) KHÔNG liên kết với BTP - bỏ
  * khỏi apis và không tính nhóm; chỉ đếm ở 'ignored' để cảnh báo (7 BTP hiệu lực có công thức MMS chỉ dùng mã như vậy).
  */
 class ApiProductGroup
@@ -168,7 +168,7 @@ class ApiProductGroup
             $lines[] = 'Chưa có công thức trên MMS nên chưa tính được phân loại';
         }
         foreach ($info->apis as $api) {
-            // Không hiện nhóm từng API (user 18/12/2026: Danh mục BTP chỉ hiện phân loại sản phẩm)
+            // Không hiện nhóm từng API (user 17/12/2026: Danh mục BTP chỉ hiện phân loại sản phẩm)
             $lines[] = '• ' . $api->mat_id . ' ' . $api->label . ($api->mfg ? ' (' . $api->mfg . ')' : '')
                 . ($api->groups ? '' : ' — chưa phân loại');
         }

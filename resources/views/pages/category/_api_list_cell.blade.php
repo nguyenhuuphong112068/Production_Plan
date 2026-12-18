@@ -1,5 +1,5 @@
-{{-- Ô "API" của Danh mục BTP (18/12/2026, thay ô Phân Loại Sản Phẩm): tên các API trong công thức (gộp theo tên API,
-     bỏ NSX) + PHÂN LOẠI SẢN PHẨM (ProductGroup::combine). Không hiện nhóm của từng API (user 18/12/2026) - nhóm từng mã
+{{-- Ô "API" của Danh mục BTP (17/12/2026, thay ô Phân Loại Sản Phẩm): tên các API trong công thức (gộp theo tên API,
+     bỏ NSX) + PHÂN LOẠI SẢN PHẨM (ProductGroup::combine). Không hiện nhóm của từng API (user 17/12/2026) - nhóm từng mã
      xem ở Danh Mục › API; API chưa khai báo nhóm chỉ đánh dấu ⚠.
      Biến: $info (kết quả App\Support\ApiProductGroup cho mã BTP, có thể null), $btpCode. --}}
 @php

@@ -7,6 +7,12 @@
     hiệu lực; nút <b>Thêm Danh Mục</b> ở bên phải. Các nút thao tác là ô vuông màu nhạt, số ấn bản công thức hiện ở góc nút
     <b>Công Thức</b>; cột công đoạn và cột nút không bấm sắp xếp được.
 </p>
+<p>
+    Cột <b>Phân Loại Sản Phẩm (theo API của BTP)</b>: phân loại của mã BTP gắn với TP, tự tính theo nhóm của các API trong công
+    thức BTP (xem <a href="#api-phan-loai-san-pham">cách tính</a>), kèm <i>⚠ n API chưa phân loại</i> nếu còn thiếu. Link
+    <b>n API <i class="fas fa-external-link-alt"></i></b> mở <a href="#api">Danh Mục › API</a> lọc theo BTP; di chuột lên ô xem
+    từng API.
+</p>
 
 <h3>Các ô nhập (Thêm Danh Mục / Cập nhật)</h3>
 @include('pages.userGuide.shared.shot', ['src' => 'img/userGuide/danhMuc/thanh-pham-form.png', 'caption' => 'Bấm Thêm Danh Mục: chọn mã Bán Thành Phẩm trước, sau đó mới nhập thông tin Thành Phẩm'])

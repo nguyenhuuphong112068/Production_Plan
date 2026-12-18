@@ -12,7 +12,7 @@
 
 <h3>Trên mỗi dòng lô</h3>
 @include('pages.userGuide.shared.fields', ['fields' => [
-    ['Số lô', false, 'Ở công đoạn Cân NL nhập được <b>số lô thực tế</b> (chữ đỏ) tới khi bấm ✓ lần đầu. Các công đoạn khác chỉ hiển thị.'],
+    ['Số lô', false, 'Chỉ hiển thị, không nhập được. Ở công đoạn Cân NL số lô chữ đỏ: bấm ✓ lần đầu thì chính số lô đó được chốt làm <b>số lô thực tế</b>. Cần đổi số lô thì sửa ở Kế Hoạch › Kế Hoạch Sản Xuất trước khi xác nhận.'],
     ['Phòng Sản Xuất', true, 'Phòng đã Nhận phòng (chỉ hiển thị, không đổi được). Riêng lô mất lịch lý thuyết và mất phòng thì chọn lại được.'],
     ['Thời gian sản xuất', true, 'Ba ô có nhãn màu ở đầu: <b>Nhận phòng</b> (xanh dương, mặc định lấy giờ Nhận phòng), <b>BĐCM</b> (xanh lá, lúc bắt đầu tạo ra sản lượng), <b>Kết thúc ca/lô</b> (cam, hết ca / hết ngày làm việc / kết lô). Rê chuột vào nhãn để xem giải thích. Ô nền xám có <i class="fas fa-lock"></i> là đã khoá (giờ đã ghi ở trang Thực Thi Sản Xuất hoặc lô chưa sắp lịch).'],
     ['Sản Lượng Thực Tế', true, 'Sản lượng của lô ở công đoạn này.'],

@@ -18,13 +18,19 @@
         <tbody>
             <tr><td><b>Ghép cặp</b></td><td>Bật / tắt chế độ chỉ hiện <b>phòng ĐGSC Offline</b>, mỗi phòng nằm ngay trên các
                 <b>khu ĐGTC liên kết</b> với nó (các phòng dùng chung khu ĐGTC gom thành một nhóm, vd
-                <i>📦 01 · S63, S64 → SP2-KV15, SP2-KV16</i>). Phòng chưa liên kết khu nào nằm ở nhóm <i>Chưa liên kết khu ĐGTC</i>.
-                Khi bật, ô tròn trên nút là số lô <b>chưa xếp ĐGTC</b>; biểu tượng <i class="far fa-check-square"></i> trong nút
-                chọn nhanh mọi lô ĐGSC đang hiện còn ĐGTC chưa xếp. Nhóm quyền Offline SP Scheduler mở trang là đã bật sẵn.</td></tr>
-            <tr><td><b>Danh sách</b></td><td>Mở bảng <b>Lô ĐGTC Offline chưa hoàn thành</b>, xếp theo giờ ĐGSC xong (xem bên dưới).
-                Có lô bị tự đẩy lùi (hoặc ĐGTC đang bắt đầu trước khi ĐGSC xong) thì nút hiện thêm ô <b>⚠ n</b>.</td></tr>
-            <tr><td><b>Gợi ý ĐGTC</b></td><td>Chỉ hiện khi đang chọn lô. Ô tròn trên nút là số lô đang chọn. Bấm để phần mềm đặt
-                <b>khối ĐGTC nháp</b> lên lịch (xem các bước bên dưới).</td></tr>
+                <i>📦 01 · S63, S64 → SP2-KV15, SP2-KV16</i>). Phòng ĐGSC Offline chưa liên kết khu ĐGTC nào <b>không hiện</b> khi
+                bật Ghép cặp (lô của các phòng đó vẫn chọn được trên lịch thường để gợi ý).
+                Khi bật, nút hiện các số đếm:
+                <ul style="margin: 4px 0 0 18px; padding: 0">
+                    <li>ô tròn = số lô <b>chưa xếp ĐGTC</b>; biểu tượng <i class="far fa-check-square"></i> trong nút chọn nhanh mọi
+                        lô ĐGSC đang hiện còn ĐGTC chưa xếp (không chọn lô thiếu định mức);</li>
+                    <li><b>⚠ n</b> (vàng) = số lô ĐGTC bị tự đẩy lùi hoặc đang bắt đầu trước khi ĐGSC xong - cần xem lại;</li>
+                    <li><b>⛔ n</b> (đỏ) = số lô <b>thiếu định mức ĐGTC</b> (xem bên dưới).</li>
+                </ul>
+                Nhóm quyền Offline SP Scheduler (không kèm nhóm cân) mở trang là đã bật sẵn.</td></tr>
+            <tr><td><b>Gợi ý ĐGTC</b></td><td>Chỉ hiện khi đang chọn lô <b>ĐGSC ở phòng Offline</b> (hoặc khối ĐGTC Offline / khối
+                nháp). Chọn khối ĐGTC Online hay ĐGSC ở phòng Online thì không được đếm. Ô tròn trên nút là số lô hợp lệ đang
+                chọn. Bấm để phần mềm đặt <b>khối ĐGTC nháp</b> lên lịch (xem các bước bên dưới).</td></tr>
         </tbody>
     </table>
 </div>
@@ -33,29 +39,20 @@
 <ul>
     <li>Khi bật <b>Ghép cặp</b>, lô ĐGSC Offline còn ĐGTC chưa xếp có huy hiệu <b>📦</b>
         <span class="ug-swatch" style="background:#ea580c"></span> <b>cam</b>; lô đã có khối ĐGTC nháp thì huy hiệu
-        <span class="ug-swatch" style="background:#7c3aed"></span> <b>tím</b>.</li>
+        <span class="ug-swatch" style="background:#7c3aed"></span> <b>tím</b>; lô <b>thiếu định mức ĐGTC</b> thì huy hiệu
+        <span class="ug-swatch" style="background:#dc2626"></span> <b>đỏ</b>.</li>
+    <li>Nhãn treo <b>📦 ĐGTC thiếu định mức</b> trên lô ĐGSC: không khu ĐGTC nào xếp được ĐGTC của lô vì chưa có định mức.
+        Nhãn <b>⛔ Khu thiếu định mức</b> trên lô ĐGTC đã xếp: khu đang đặt lô chưa có định mức ĐGTC của thành phẩm.</li>
     <li>Lịch ĐGTC Offline đã xếp có nhãn treo <b>📦 Offline</b>. Rê chuột lên nhãn để xem phòng ĐGSC và giờ ĐGSC xong.</li>
     <li>Nhãn <b>⚠ Bị đẩy lùi</b>: ĐGSC bị dời trễ nên phần mềm đã tự đẩy lùi ĐGTC (xem bên dưới). Người lập lịch xem lại; kéo
         thả hoặc sửa ĐGTC đó rồi lưu thì nhãn mất.</li>
 </ul>
 
-<h3>Bảng "Lô ĐGTC Offline chưa hoàn thành"</h3>
-@include('pages.userGuide.shared.shot', ['src' => 'img/userGuide/schedual/dgtc-offline-danh-sach.png', 'caption' => 'Bảng Lô ĐGTC Offline chưa hoàn thành (nút Danh sách)'])
-@include('pages.userGuide.shared.fields', ['fields' => [
-    ['Lô', false, 'Tên sản phẩm - số lô. Bấm tên lô để đóng bảng và chuyển lịch tới ngày đó.'],
-    ['Phòng ĐGSC', false, 'Phòng ĐGSC Offline của lô.'],
-    ['ĐGSC xong', false, 'Giờ ĐGSC kết thúc (thực tế nếu đã Trả phòng, không thì theo lịch), kèm trạng thái ĐGSC: <i>Đã xếp</i> / <i>Đang chạy</i> / <i>Đã xong</i>.'],
-    ['ĐGTC', false, 'Trạng thái ĐGTC: <b>Chưa xếp</b> (cam), <b>Đã xếp</b> (xanh), <b>⚠ Bị đẩy lùi</b>, <b>Trước ĐGSC</b> (ĐGTC đang bắt đầu trước khi ĐGSC xong), <b>Đang chạy</b>, hoặc <b>✎ Nháp</b> khi đã có khối nháp. Lô đã xếp kèm khu và giờ bắt đầu.'],
-]])
-<p>
-    Tick các lô <b>Chưa xếp</b> (hoặc bấm <b>Chọn hết lô chưa xếp</b>) rồi bấm <b>✨ Gợi ý ĐGTC (n)</b> ở cuối bảng. Lô đã xếp
-    hoặc đã có nháp không tick được.
-</p>
-
 <h3>Các bước gợi ý ĐGTC</h3>
 <ol class="ug-steps">
     <li>Chọn lô cần xếp ĐGTC: bấm các lô <b>ĐGSC</b> ở phòng Offline trên lịch (dễ nhất khi bật <b>Ghép cặp</b>), bấm
-        <i class="far fa-check-square"></i> trong nút Ghép cặp, hoặc tick lô trong <b>Danh sách</b>.</li>
+        <i class="far fa-check-square"></i> trong nút Ghép cặp. Chỉ lô ĐGSC ở phòng <b>Offline</b> (có huy hiệu 📦 khi bật
+        Ghép cặp) mới được tính.</li>
     <li>Bấm <b>Gợi ý ĐGTC (n)</b>. Phần mềm đặt các <b>khối ĐGTC nháp</b> lên lịch: màu
         <span class="ug-swatch" style="background:#7c3aed"></span> <b>tím</b>, tên có dấu ✎, kèm lịch vệ sinh ngay sau.
         Thông báo cho biết số khối, số lô nối chiến dịch và giờ khối sớm nhất; khối nằm ngoài khung đang xem thì bấm
@@ -82,11 +79,16 @@
 </ul>
 
 <h3>Lô không được gợi ý</h3>
-<p>Liệt kê trong thông báo sau khi gợi ý (bấm để mở) kèm lý do:</p>
+<p>Liệt kê trong thông báo sau khi gợi ý (bấm <i>n lô không gợi ý</i> để mở) kèm lý do:</p>
 <ul>
-    <li>ĐGTC đã có lịch (kéo thả để đổi giờ), hoặc đã Nhận phòng / hoàn thành.</li>
+    <li>ĐGTC đã có lịch: ghi rõ <i>"đã có lịch ĐGTC ở &lt;khu&gt; từ … đến …"</i> (lịch có thể nằm ngoài khung đang xem; kéo
+        thả khối đó để đổi giờ / khu), hoặc đã Nhận phòng / hoàn thành.</li>
     <li>ĐGSC chưa có lịch.</li>
-    <li>Phòng ĐGSC chưa liên kết khu ĐGTC và chưa có định mức ĐGTC; hoặc các khu liên kết chưa có định mức ĐGTC của thành phẩm.</li>
+    <li>Lô chọn không thuộc phạm vi ĐGTC Offline, vd <i>"ĐGTC Online theo ĐGSC S84: xếp cùng giờ với ĐGSC…"</i>, phòng ĐGSC là
+        Online, sản phẩm chỉ có ĐGTC.</li>
+    <li><b>Thiếu định mức ĐGTC</b>: phòng ĐGSC chưa liên kết khu ĐGTC và chưa có định mức; hoặc các khu liên kết chưa có định
+        mức ĐGTC của thành phẩm. Các lô này đứng <b>đầu danh sách, chữ đỏ</b>, danh sách luôn mở sẵn và nhắc khai báo ở
+        <i>Định Mức › Sản Xuất, công đoạn Đóng Gói Thứ Cấp</i>.</li>
     <li>Không tìm được giờ trống trong 120 ngày tới.</li>
 </ul>
 
@@ -94,7 +96,7 @@
 <p>
     Khi lịch ĐGSC Offline bị dời trễ (kéo thả, Sửa nhanh, thả lại từ danh sách KHSX, sắp lịch tự động) làm ĐGTC <b>đã có lịch</b>
     bắt đầu trước khi ĐGSC xong, phần mềm <b>tự đẩy lùi</b> ĐGTC tới giờ trống đầu tiên sau lúc ĐGSC xong, ở khu đang ở hoặc
-    khu liên kết khác (lấy khu trống sớm hơn). ĐGTC giữ nguyên thời lượng, không chồng lô khác, chỉ dời trễ (ĐGSC dời sớm thì
+    khu liên kết khác có định mức (lấy khu trống sớm hơn). ĐGTC giữ nguyên thời lượng, không chồng lô khác, chỉ dời trễ (ĐGSC dời sớm thì
     ĐGTC không kéo sớm theo). ĐGTC đã Nhận phòng thì không dời.
 </p>
 <ul>
@@ -102,6 +104,11 @@
     <li>Hộp thông báo sau khi lưu hoặc sau sắp lịch tự động có dòng <i>... ĐGTC tự đẩy lùi tới HH:mm dd/mm ở &lt;khu&gt; (ĐGSC
         &lt;phòng&gt; xong lúc ...) - người sắp lịch ĐGTC xem lại</i>.</li>
 </ul>
+
+<p>
+    Kéo / lưu một lịch ĐGTC Offline sang <b>khu thiếu định mức</b> bị từ chối kèm lý do. Tự đẩy lùi cũng chỉ đẩy sang khu có
+    định mức.
+</p>
 
 <div class="ug-callout is-warn">
     <i class="fas fa-exclamation-triangle"></i>

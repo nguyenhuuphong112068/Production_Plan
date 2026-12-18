@@ -6,7 +6,8 @@
 
 <div class="ug-flow">
     <div class="ug-flow-step"><span class="ug-flow-no">1</span><b>Dữ Liệu Gốc</b>Tên sản phẩm, dạng bào chế, đơn vị, thị trường, qui cách.</div>
-    <div class="ug-flow-step"><span class="ug-flow-no">2</span><b>Bán Thành Phẩm</b>Mã BTP, cỡ lô, công đoạn và thời gian biệt trữ.</div>
+    <div class="ug-flow-step"><span class="ug-flow-no">2</span><b>Bán Thành Phẩm</b>Mã BTP, cỡ lô, công đoạn và thời gian biệt trữ.
+        Phân loại sản phẩm tự tính theo nhóm khai báo ở <a href="#api">API (Hoạt Chất)</a>.</div>
     <div class="ug-flow-step"><span class="ug-flow-no">3</span><b>Thành Phẩm</b>Mã TP gắn với một mã BTP, thị trường, qui cách.</div>
     <div class="ug-flow-step"><span class="ug-flow-no">4</span><b>Định Mức</b>Phòng và thời gian sản xuất từng công đoạn.</div>
 </div>

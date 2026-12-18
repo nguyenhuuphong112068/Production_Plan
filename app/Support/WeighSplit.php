@@ -65,7 +65,13 @@ class WeighSplit
      */
     public static function crossRoomSuffix($stageCode, $roomStage): string
     {
-        return $roomStage !== null && (int) $roomStage !== (int) $stageCode ? '_S' . (int) $stageCode : '';
+        // Chỉ PC ⇄ THT dùng chung phòng mới cần hậu tố. Cân NL khác (2) vốn đặt ở phòng cân (room.stage_code = 1) và có
+        // dạng mã riêng "_2" — từng bị gắn nhầm "_S2" (12–18/12/2026) nên Gantt báo Thiếu Định Mức khi kéo lô.
+        if ($roomStage === null || ! in_array((int) $stageCode, self::SHARED_ROOM_STAGES, true)) {
+            return '';
+        }
+
+        return (int) $roomStage !== (int) $stageCode ? '_S' . (int) $stageCode : '';
     }
 
     /**

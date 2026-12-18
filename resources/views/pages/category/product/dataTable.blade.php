@@ -1,5 +1,5 @@
 <link href="{{ asset('css/bootstrap.min.css') }}" rel="stylesheet">
-<link href="{{ asset('css/category-catalog.css') }}?v=20261218b" rel="stylesheet">
+<link href="{{ asset('css/category-catalog.css') }}?v=20261217b" rel="stylesheet">
 <style>
     .highlight-row {
         background-color: #fff3cd !important;

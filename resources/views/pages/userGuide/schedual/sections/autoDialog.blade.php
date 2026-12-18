@@ -4,6 +4,7 @@
     xưởng đang chọn; lô đã có lịch, đã chạy hoặc đang chạy giữ nguyên. Muốn xếp lại từ đầu một đoạn thời gian thì
     xoá lịch đoạn đó bằng <span class="ug-emoji">🗑️</span> trước.
 </p>
+@include('pages.userGuide.shared.shot', ['src' => 'img/userGuide/schedual/hop-thoai-sap-lich.png', 'caption' => 'Hộp thoại Sắp Lịch Tự Động: ① Phạm vi, ② Ràng buộc, ③ Ngày nghỉ & công cụ'])
 
 <div class="ug-callout is-warn">
     <i class="fas fa-exclamation-triangle"></i>
@@ -31,10 +32,12 @@
 
 <h3>③ Ngày nghỉ &amp; công cụ</h3>
 @include('pages.userGuide.shared.fields', ['fields' => [
-    ['Ngày không sắp lịch', false, 'Lịch chọn nhiều ngày; chọn sẵn các ngày nghỉ của phân xưởng. Lô <b>không bắt đầu</b> trong ngày đã chọn (tính từ 06:00 hôm đó tới 06:00 hôm sau). Bấm vào ngày để thêm / bỏ cho lần chạy này.'],
+    ['Ngày không sắp lịch', false, 'Lịch chọn nhiều ngày; chọn sẵn các ngày nghỉ công ty (chấm đỏ), <b>trừ</b> ngày phân xưởng đi làm đã khai ở <a href="' . route('pages.userGuide.show', 'duLieuGoc') . '#ngay-lam-viec-ngoai-le">Ngày Làm Việc Ngoại Lệ</a> (tô xanh lá). Lô <b>không bắt đầu</b> trong ngày đã chọn (tính từ 06:00 hôm đó tới 06:00 hôm sau). Dưới lịch có chú thích chấm đỏ / xanh và dòng <i>"PXV1 đi làm: 19/12 (lý do)"</i>.<br>Người có quyền cập nhật Ngày Làm Việc Ngoại Lệ thấy thêm 2 nút trên lịch: <b>Chọn cho lần chạy này</b> (mặc định) - bấm ngày để thêm / bỏ chỉ cho lần chạy này; <b>&lt;PX&gt; đi làm (lưu)</b> - hiện ô <i>Lý do</i>, bấm một ngày nghỉ công ty để <b>lưu ngay</b> phân xưởng đi làm ngày đó (ngày tô xanh, bỏ khỏi ngày không sắp lịch), bấm lại ngày xanh để bỏ. Lưu ở đây là lưu luôn vào Dữ Liệu Gốc, phân xưởng khác vẫn nghỉ.'],
     ['Phân bổ khuôn Đóng gói + Định hình (Auto)', false, 'Khi bấm <b>Chạy</b>, phần mềm đã tự chọn khuôn rảnh cho lô Đóng gói và lô Định hình ở phòng Định hình có loại máy - hiện là S23, S24 (lô phải chờ tới khi có khuôn rảnh). Hai nút này dùng khi lịch đã có sẵn: sau khi đổi định mức khuôn hoặc kéo thả tay. <b>Bổ sung khuôn thiếu</b>: gán khuôn cho lô chưa có khuôn (lô Định hình có tiền tố <b>[ĐH]</b> trong danh sách sản phẩm chưa khai khuôn). <b>Làm mới &amp; Phân bổ</b>: xoá phân bổ khuôn cũ của các lô chưa bắt đầu và phân bổ lại từ đầu (có hỏi xác nhận). Thông báo kết quả ghi số lô đã gán khuôn và số lô <b>không có khuôn rảnh</b> theo từng công đoạn; các nút này không dời giờ lô, nên lô không có khuôn rảnh vẫn báo <i>Thiếu Khuôn</i> cho tới khi bạn dời lô, xoá lịch rồi chạy lại sắp lịch tự động, hoặc tăng số bộ khuôn.'],
     ['Sao lưu / Khôi phục lịch', false, '<b>Tạo bản sao lưu</b> lưu toàn bộ lịch hiện tại với một mã. Chọn mã trong danh sách rồi bấm <b>Khôi phục</b> để đưa lịch về đúng lúc sao lưu. Xem <a href="#ket-qua-sao-luu">Kết quả, sao lưu &amp; khôi phục</a>.'],
 ]])
+
+@include('pages.userGuide.shared.shot', ['src' => 'img/userGuide/schedual/hop-thoai-sap-lich-di-lam.png', 'caption' => 'Ô Ngày không sắp lịch ở chế độ "PXV1 đi làm (lưu)": bấm ngày nghỉ công ty (chấm đỏ) để lưu phân xưởng đi làm ngày đó'])
 
 <h3>Các bước chạy</h3>
 <ol class="ug-steps">

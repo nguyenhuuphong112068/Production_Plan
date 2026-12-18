@@ -10,7 +10,9 @@
         thúc. Lô cần khuôn (Đóng gói; Định hình ở phòng có loại máy, hiện là S23, S24) còn phải có ít nhất một khuôn trong định mức, lắp được cho loại máy của phòng,
         <b>rảnh suốt khoảng đó</b>; nếu mọi bộ khuôn đang chạy ở phòng khác thì lô lùi tiếp tới khi có khuôn rảnh.
         Sản phẩm chưa khai báo khuôn vẫn được xếp bình thường nhưng lịch báo <i>Thiếu Khuôn</i>.</li>
-    <li><b>Tránh ngày nghỉ:</b> lô không bắt đầu trong ngày nghỉ, nhưng lô đang chạy dở thì được chạy xuyên qua.</li>
+    <li><b>Tránh ngày nghỉ:</b> lô không bắt đầu trong ngày nghỉ, nhưng lô đang chạy dở thì được chạy xuyên qua. Ngày nghỉ xét
+        <b>theo phân xưởng</b>: ngày phân xưởng đi làm (<a href="{{ route('pages.userGuide.show', 'duLieuGoc') }}#ngay-lam-viec-ngoai-le">Ngày
+        Làm Việc Ngoại Lệ</a>, kể cả Chủ nhật) được xếp như ngày thường.</li>
     <li><b>Chọn phòng</b> cho giờ bắt đầu sớm nhất. Riêng Đóng gói khi bật <i>Hạn chế xuống khuôn</i>: ưu tiên phòng
         đang gắn đúng khuôn nếu chỉ bắt đầu trễ hơn không quá <i>Trễ tối đa để giữ khuôn</i> (mặc định 72 giờ).</li>
     <li><b>Ghi lịch</b> (kèm lịch vệ sinh ngay sau lô) rồi xếp tiếp công đoạn sau của lô theo cùng cách. Việc xếp
@@ -72,8 +74,10 @@
         <b>Sắp lịch tự động không xếp ĐGTC Offline</b>, xếp tay ĐGSC cũng không kéo ĐGTC theo cùng giờ: người lập lịch (nhóm
         quyền <b>Offline SP Scheduler</b>, hoặc Admin / Schedualer) xếp ĐGTC bằng <a href="#dgtc-offline">Gợi ý ĐGTC</a> hoặc thả
         từ danh sách KHSX (công đoạn <i>10. Đóng Gói Thứ Cấp</i>), chỉ vào khu liên kết, không trước khi ĐGSC xong.</li>
+    <li><b>Thiếu định mức ĐGTC</b>: ĐGTC Offline chỉ xếp vào khu đã có định mức ĐGTC của thành phẩm; khu liên kết thiếu định
+        mức không được gợi ý, không cho lưu (cả kéo thả). Lô không còn khu nào xếp được thì báo thiếu định mức trên lịch.</li>
     <li><b>ĐGSC Offline bị dời trễ</b> (xếp tay hoặc sắp lịch tự động): ĐGTC Offline đã có lịch mà bắt đầu trước khi ĐGSC xong
-        thì <b>tự đẩy lùi</b> tới giờ trống đầu tiên sau lúc ĐGSC xong (khu đang ở hoặc khu liên kết khác), giữ thời lượng, không
+        thì <b>tự đẩy lùi</b> tới giờ trống đầu tiên sau lúc ĐGSC xong (khu đang ở hoặc khu liên kết khác có định mức ĐGTC; không khu nào có thì đẩy lùi tại khu đang xếp), giữ thời lượng, không
         chồng lô khác, chỉ dời trễ; lịch được đánh dấu <b>⚠ Bị đẩy lùi</b> để người lập lịch xem lại.</li>
     <li>Giữa ĐGSC và ĐGTC không áp thời gian chờ. Sản phẩm chỉ làm ĐGTC xếp như công đoạn thường (sau công đoạn trước, cộng
         thời gian chờ Đóng gói).</li>

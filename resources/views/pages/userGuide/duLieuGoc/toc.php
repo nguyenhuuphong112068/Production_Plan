@@ -60,6 +60,11 @@ return [
             'chips' => [['Tự động từ eO2', '']],
             'sources' => ['app/Services/OffDaysSyncService.php', 'app/Console/Commands/SyncOffDays.php'],
             'keywords' => 'ngay nghi le tet chu nhat lam bu eo2 ca truc cap nhat ngay nghi khong sap lich'],
+        ['id' => 'ngay-lam-viec-ngoai-le', 'file' => 'offDaysException', 'title' => 'Ngày Làm Việc Ngoại Lệ', 'icon' => 'fas fa-calendar-check',
+            'path' => 'Dữ Liệu Gốc › Ngày Làm Việc Ngoại Lệ', 'route' => 'pages.materData.offDaysException.list',
+            'shots' => [['name' => 'ngay-lam-viec-ngoai-le', 'clip' => '.content-wrapper', 'maxHeight' => 640, 'pad' => 0]],
+            'sources' => [$mc . 'OffDaysExceptionController.php', $mv . 'offDaysException', 'app/Support/OffDays.php'],
+            'keywords' => 'ngay nghi phan xuong di lam lam bu tang ca ngoai le off days exception pxv1 pxv2 pxvh pxn pxdn'],
     ],
     'Khuôn & nhóm máy' => [
         ['id' => 'khuon-mau', 'file' => 'blisterMold', 'title' => 'Khuôn Mẫu', 'icon' => 'fas fa-th',

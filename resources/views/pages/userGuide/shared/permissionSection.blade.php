@@ -14,8 +14,8 @@
     <i class="fas fa-user-shield"></i>
     <div>
         Quyền thực tế của một tài khoản = quyền của các nhóm quyền được gán, cộng / trừ <b>quyền riêng</b> của tài khoản đó.
-        Điều kiện ghi <b>nhóm quyền chính</b> chỉ xét một nhóm: trong các nhóm gán cho tài khoản, nhóm đứng trên cùng ở danh
-        sách Nhóm Phân Quyền. Cách tính đầy đủ, cách cấp quyền và
+        Điều kiện theo <b>tên nhóm quyền</b> xét mọi nhóm đang hoạt động được gán cho tài khoản (mang nhiều nhóm = có quyền
+        của tất cả các nhóm). Cách tính đầy đủ, cách cấp quyền và
         bảng tổng hợp mọi chức năng xem
         <a href="{{ route('pages.userGuide.show', 'phanQuyen') }}">Hướng dẫn Bảo Mật &amp; Phân Quyền</a>.
     </div>

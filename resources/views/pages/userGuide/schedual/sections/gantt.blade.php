@@ -57,7 +57,7 @@
     vd <i>6 công đoạn</i>, <i>84 phòng</i>; chọn một mục thì hiện tên mục đó), nút <b>Khóa TTSX</b>, rồi các nhãn trạng thái
     như <b>Lô đang chọn</b>, <b>Lịch chưa submit</b>, <b>Tồn BTP</b>, <b>Chỗ trùng giờ</b>... nằm nối nhau (màn hình hẹp thì xuống hàng). Các nhãn
     <b>Sự Kiện Đen</b>, <b>Lịch chưa submit</b>, <b>Tồn BTP</b>, <b>Lịch trùng khuôn</b>, <b>Chỗ trùng giờ</b> chỉ hiện với
-    người dùng có nhóm quyền chính <b>Admin</b> hoặc <b>Schedualer</b>. Cuối hàng là cụm <b>⚖ Sắp lịch cân</b> để
+    người dùng có nhóm quyền <b>Admin</b> hoặc <b>Schedualer</b>. Cuối hàng là cụm <b>⚖ Sắp lịch cân</b> để
     <a href="#sap-lich-can">sắp lịch cân bán tự động</a> và cụm <b>📦 ĐGTC Offline</b> để <a href="#dgtc-offline">sắp lịch
     ĐGTC Offline</a> (chỉ hiện ở phân xưởng có phòng ĐGSC Offline).
 </p>

@@ -53,7 +53,7 @@
         lịch hấp thụ hết độ lệch. Thứ tự lô giữ nguyên.</li>
     <li><b>Trễ</b>: khoảng trống hấp thụ độ trễ. <b>Sớm</b>: chỉ kéo sớm đúng lượng lô trước sớm lên, khoảng trống cố ý vẫn giữ;
         không kéo sớm hơn hiện tại và ngày có NL/BB.</li>
-    <li><b>Ngày nghỉ</b>: dịch trễ thì được chạy trong ngày nghỉ (tăng ca) để hấp thụ trễ; lô vắt ngang ngày nghỉ chỉ lấn phần nghỉ
+    <li><b>Ngày nghỉ</b> (theo phân xưởng: ngày phân xưởng đi làm ở Ngày Làm Việc Ngoại Lệ là ngày thường): dịch trễ thì được chạy trong ngày nghỉ (tăng ca) để hấp thụ trễ; lô vắt ngang ngày nghỉ chỉ lấn phần nghỉ
         vừa đủ. Kéo sớm thì không tăng ca.</li>
     <li><b>Phòng cân</b> (Cân nguyên liệu, Cân NL khác): Nhận phòng / Trả phòng ở phòng cân <b>chỉ dịch các lịch trên chính phòng
         cân đó</b> (vd. nhận / trả phòng W4 thì chỉ dịch lịch W4), không dịch Pha chế hay công đoạn sau. Ngược lại, lô ở công

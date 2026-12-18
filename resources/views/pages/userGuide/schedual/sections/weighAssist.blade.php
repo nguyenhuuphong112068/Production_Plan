@@ -115,7 +115,7 @@
         giờ bắt đầu công đoạn sau trừ <b>thời gian biệt trữ sau cân</b> khai ở danh mục BTP (để NL đã cân không chờ quá hạn).</li>
     <li><b>Tránh ngày nghỉ:</b> cả khối cân lẫn vệ sinh sau đó phải nằm trong ca làm việc của phòng (phòng 3 ca chạy suốt
         ngày đêm, phòng hành chính 07:00 - 16:00) và không chạm ngày nghỉ (ngày nghỉ tính từ 06:00 tới 06:00 hôm sau). Khối
-        sẽ chạm ngày nghỉ thì dời sang sau ngày nghỉ.</li>
+        sẽ chạm ngày nghỉ thì dời sang sau ngày nghỉ. Ngày phân xưởng đi làm (Ngày Làm Việc Ngoại Lệ) không tính là ngày nghỉ.</li>
     <li><b>Không chồng lịch:</b> tránh mọi lịch chưa hoàn thành trên phòng cân (kể cả BT-HC-TI và lô đang giữ phòng) và
         các khối nháp đang có trên lịch. Giờ bắt đầu làm tròn lên bước 15 phút.</li>
     <li><b>Cân NL nhiều lần:</b> mỗi lần cân là một khối riêng theo <b>định mức của lần cân đó</b>; chỉ cân chung các lô

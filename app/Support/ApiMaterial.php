@@ -49,7 +49,7 @@ class ApiMaterial
     }
 
     /**
-     * Mã được hiển thị / liên kết với BTP (user 18/12/2026): còn là mã RA, hiệu lực (MatSTS = 0) và đã duyệt (MatAP = 1)
+     * Mã được hiển thị / liên kết với BTP (user 17/12/2026): còn là mã RA, hiệu lực (MatSTS = 0) và đã duyệt (MatAP = 1)
      * trên MMS. Mã không hợp lệ không hiện ở Danh Mục › API và không tính vào phân loại BTP / TP.
      */
     public static function isValid(object $row): bool
@@ -97,7 +97,7 @@ class ApiMaterial
     }
 
     /**
-     * Tách tên MMS thành [tên API không có nhà sản xuất, NSX đọc từ tên] (18/12/2026, cột NSX riêng).
+     * Tách tên MMS thành [tên API không có nhà sản xuất, NSX đọc từ tên] (17/12/2026, cột NSX riêng).
      * MatNM thường là "Hoạt chất (đặc tính) (NSX, Nước) (nhà máy)": cắt tại nhóm ngoặc đầu tiên là NSX.
      *  1. Nhóm có từ đầu trùng tên NSX khai trên MMS (MSTSUPMAT.mfgid -> MSTSUP.SupNM). Không lấy ngay nhóm có dấu
      *     phẩy vì ngoặc đặc tính cũng có: "Paracetamol (powder, code 6375 - EP) (SpecGx LLC, USA)".

@@ -14,8 +14,8 @@
 
 <div class="ug-callout">
     <i class="fas fa-info-circle"></i>
-    <div>Tài khoản nhóm quyền <b>Executor</b> (người ghi nhận sản xuất tại phòng) chỉ vào được màn hình Ghi nhận sản xuất;
-        các màn hình khác tự chuyển về đó.</div>
+    <div>Tài khoản chỉ có nhóm quyền <b>Executor</b> (người ghi nhận sản xuất tại phòng) chỉ vào được màn hình Ghi nhận sản
+        xuất; các màn hình khác tự chuyển về đó. Gán kèm nhóm quyền khác thì không bị giới hạn.</div>
 </div>
 
 <h3>Đăng xuất</h3>

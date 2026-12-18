@@ -8,8 +8,8 @@
     <li>Nếu chưa có nhóm phù hợp: <b>User Policy › Nhóm Phân Quyền</b>, tạo nhóm mới và tick quyền. Nên tạo theo vai trò công
         việc (người lập lịch, tổ trưởng...), không tạo nhóm cho từng người.</li>
     <li><b>User Policy › Danh Sách User</b>, thêm tài khoản: tên đăng nhập (mã nhân viên), phòng ban, tổ, mật khẩu tạm và
-        <b>nhóm quyền</b>. Kiểm tra nhóm đứng trên cùng trong các nhóm đã chọn là đúng <b>nhóm quyền chính</b> mong muốn
-        (xem <a href="#nhom-quyen-dac-biet">Nhóm quyền đặc biệt</a>).</li>
+        <b>nhóm quyền</b>. Chọn nhiều nhóm thì người đó có quyền của tất cả các nhóm; thứ tự chọn không quan trọng (xem
+        <a href="#nhom-quyen-dac-biet">Nhóm quyền đặc biệt</a>).</li>
     <li>Cần thêm / bớt một vài quyền lẻ cho riêng người đó: bấm nút ở cột <b>Quyền</b>, chọn <b>Cho phép</b> hoặc
         <b>Từ chối</b> từng quyền.</li>
     <li>Báo người dùng đăng nhập bằng mật khẩu tạm; phần mềm bắt đổi mật khẩu ở lần đăng nhập đầu.</li>
@@ -25,6 +25,6 @@
 
 <div class="ug-callout is-warn">
     <i class="fas fa-sync-alt"></i>
-    <div>Quyền mới cấp có hiệu lực từ lần mở trang kế tiếp. Riêng <b>nhóm quyền chính</b> được đọc lúc đăng nhập: đổi nhóm quyền
-        thì người dùng cần <b>đăng xuất rồi đăng nhập lại</b>.</div>
+    <div>Quyền mới cấp và nhóm quyền vừa đổi có hiệu lực ngay từ lần mở trang (hoặc bấm <span class="ug-key">F5</span>) kế tiếp,
+        người dùng <b>không cần đăng nhập lại</b>.</div>
 </div>

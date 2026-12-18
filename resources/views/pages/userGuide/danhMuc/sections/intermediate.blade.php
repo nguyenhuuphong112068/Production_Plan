@@ -8,7 +8,14 @@
 <ul>
     <li><b>Thanh tiêu đề</b> <i>Danh sách bán thành phẩm</i>: nhãn phân xưởng đang chọn (bảng không còn cột Phân Xưởng), số mã,
         số mã đang hiệu lực, số mã <b>chờ chấp nhận</b>; nút <b>Thêm Danh Mục</b> ở bên phải.</li>
-    <li>Cột <b>Phân Loại Sản Phẩm</b>: mỗi nhóm một nhãn màu (N1 … N5), trống = chưa phân loại.</li>
+    <li>Cột <b>API</b>: tên các API trong công thức (tên bỏ nhà sản xuất; cùng hoạt chất khác nhà sản xuất gộp một dòng), dấu
+        <span class="text-warning">⚠</span> cạnh API chưa khai báo nhóm (di chuột xem số mã chưa khai báo, vd <i>1/2 mã</i>).
+        Bên dưới là <b>phân loại sản phẩm</b>: mỗi nhóm một nhãn màu (N1 … N5), kèm <i>⚠ n API chưa phân loại</i> nếu còn
+        thiếu. Phân loại <b>tự tính</b> theo nhóm của các API (xem <a href="#api-phan-loai-san-pham">cách tính</a>), không hiện
+        nhóm của từng API. Di chuột lên ô xem công thức đang dùng (MMS Ver. … / giả định) và danh sách mã API. Link
+        <b>Khai báo nhóm <i class="fas fa-external-link-alt"></i></b> mở <a href="#api">Danh Mục › API</a> lọc theo BTP này.
+        Ô có thể ghi <i>Không có API</i>, <i>Chưa có công thức</i> hoặc <i>⚠ API không hiệu lực / chưa duyệt trên MMS</i> (công
+        thức chỉ gồm mã API không hiệu lực / chưa duyệt, không tính được phân loại).</li>
     <li>Cột <b>Chấp Nhận</b>: <span class="badge badge-success">Đã chấp nhận</span> kèm người và giờ chấp nhận, hoặc
         <span class="badge badge-warning">Chờ chấp nhận</span> kèm nút <b>Chấp nhận</b> (xem <a href="#chap-nhan-btp">Chấp nhận
         danh mục</a>).</li>
@@ -27,7 +34,7 @@
     ['Mã Bán Thành Phẩm', true, 'Mã BTP theo MMS (ví dụ <i>IS...</i>). Không trùng. Khi Cập nhật chỉ xem, không sửa được.'],
     ['Dạng Bào Chế', true, 'Chọn từ Dữ Liệu Gốc › Dạng Bào Chế.'],
     ['Dược Sĩ Phụ Trách', false, 'Chọn dược sĩ phụ trách sản phẩm.'],
-    ['Phân Loại Sản Phẩm', false, 'Chọn <b>một hoặc nhiều</b> nhóm: <b>Nhóm 1</b> PDE ≤ 1 · <b>Nhóm 2</b> Kháng sinh · <b>Nhóm 3</b> 1 &lt; PDE ≤ 10 · <b>Nhóm 4</b> Normal · <b>Nhóm 5</b> Oncology + Hormone. Để trống = chưa phân loại. Hiện ở bảng danh mục và bảng Lịch sử.'],
+    ['Phân Loại Sản Phẩm', false, 'Không nhập: hộp thoại chỉ ghi <i>Tự tính theo nhóm của các API trong công thức — khai báo nhóm API ở Danh Mục › API</i> (xem <a href="#api">Danh Mục API</a>).'],
     ['Cỡ Lô Theo Khối Lượng', true, 'Ô số và ô đơn vị nằm liền nhau. Đơn vị chọn <b>Kg</b> hoặc <b>Lít</b>. Mã cũ đang lưu đơn vị khác (vd <i>Lt</i>, <i>viên</i>) vẫn giữ nguyên đơn vị đó khi mở Cập nhật.'],
     ['Cỡ Lô Theo Đơn Vị Liều', true, 'Số viên / nang của một lô và đơn vị liều (ô liền bên phải).'],
     ['Đơn vị biệt trữ', false, 'Công tắc <b>Ngày / Giờ</b> phía trên bảng công đoạn, áp dụng cho mọi ô biệt trữ của mã. Cạnh mỗi ô biệt trữ có ghi đơn vị đang chọn.'],
@@ -56,8 +63,7 @@
         <i>Chờ chấp nhận</i> thay cho nút chọn), thêm lô vào kế hoạch (danh sách chọn TP hiện <i>Chờ chấp nhận BTP</i>), và
         <b>Gửi</b> kế hoạch có lô của BTP đó (báo <i>Chưa Gửi được: danh mục BTP ... chưa được Scheduler phân xưởng Chấp nhận</i>).</li>
     <li>Lô đã Gửi / đang có lịch <b>không bị chặn</b> và dùng ngay thông tin mới của mã.</li>
-    <li>Vô hiệu / kích hoạt lại mã không cần chấp nhận. Bảng <b>Lịch sử</b> có cột <b>Chấp Nhận</b>, <b>Phân Loại Sản Phẩm</b>
-        và đơn vị cỡ lô.</li>
+    <li>Vô hiệu / kích hoạt lại mã không cần chấp nhận. Bảng <b>Lịch sử</b> có cột <b>Chấp Nhận</b> và đơn vị cỡ lô.</li>
 </ul>
 
 <h3 id="ban-thanh-pham-can-nhieu-lan">Cân Nguyên Liệu nhiều lần</h3>

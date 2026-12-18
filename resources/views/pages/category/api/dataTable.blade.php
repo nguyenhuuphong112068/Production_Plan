@@ -1,6 +1,6 @@
 {{-- Danh Mục › API (17/12/2026) - ApiMaterialController@index. Modal + script ở modals.blade.php --}}
 <link href="{{ asset('css/bootstrap.min.css') }}" rel="stylesheet">
-<link href="{{ asset('css/category-catalog.css') }}?v=20261218b" rel="stylesheet">
+<link href="{{ asset('css/category-catalog.css') }}?v=20261217b" rel="stylesheet">
 <style>
     .api-explain {
         font-size: .86rem;
@@ -265,7 +265,7 @@
 
 <div class="content-wrapper catalog-page">
     @php
-        // Thông tin lượt đồng bộ gần nhất: hiện khi di chuột lên nút Đồng bộ MMS (header trang đã bỏ - user 18/12/2026)
+        // Thông tin lượt đồng bộ gần nhất: hiện khi di chuột lên nút Đồng bộ MMS (header trang đã bỏ - user 17/12/2026)
         if (!$lastSync) {
             $syncTitle = 'Chưa đồng bộ MMS lần nào';
         } else {
@@ -396,7 +396,7 @@
                                         value="{{ $row->id }}"></td>
                             @endif
                             <td class="cell-stt" data-order="{{ $loop->iteration }}">{{ $loop->iteration }}</td>
-                            {{-- Chỉ mã hiệu lực + đã duyệt trên MMS (18/12/2026) nên không còn nhãn trạng thái MMS --}}
+                            {{-- Chỉ mã hiệu lực + đã duyệt trên MMS (17/12/2026) nên không còn nhãn trạng thái MMS --}}
                             <td class="cell-code text-success">
                                 <div class="code-main">{{ $row->mat_id }}</div>
                             </td>
@@ -409,7 +409,7 @@
                                     <div class="api-note"><i class="far fa-sticky-note"></i> {{ $row->note }}
                                     </div>
                                 @endif
-                                {{-- Khai báo trước quy tắc 18/12/2026 (vd N2 + N3) -> cần khai báo lại --}}
+                                {{-- Khai báo trước quy tắc 17/12/2026 (vd N2 + N3) -> cần khai báo lại --}}
                                 @if ($groups && ($invalidGroups = \App\Support\ProductGroup::validateSelection($groups)))
                                     <div class="mt-1"><span class="pg-warn" title="{{ $invalidGroups }}">⚠ Nhóm khai báo không hợp lệ - khai báo lại</span></div>
                                 @endif

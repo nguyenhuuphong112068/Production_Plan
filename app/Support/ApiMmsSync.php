@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
  *
  *  1. Mã API = mstmaterial.MatTY1 = 'RA' -> api_material (mã mới thêm vào ở trạng thái Chưa phân loại; đổi tên /
  *     trạng thái MMS thì cập nhật và ghi lịch sử; mã không còn trên MMS thì đánh dấu mms_missing, không xoá).
- *     NSX (18/12/2026): MSTSUPMAT.mfgid -> MSTSUP.SupNM (565/589 mã có đúng 1 NSX, vài mã 2-3, vài mã chưa khai);
+ *     NSX (17/12/2026): MSTSUPMAT.mfgid -> MSTSUP.SupNM (565/589 mã có đúng 1 NSX, vài mã 2-3, vài mã chưa khai);
  *     api_label = tên MMS bỏ phần NSX (ApiMaterial::splitName).
  *  2. Công thức NL hiện hành của mọi sản phẩm trên MMS -> api_bom (đầu công thức) + api_bom_item (chỉ dòng API).
  *     Bảng gốc: MstBOM (PrdID, RevNo, Revno1 = Version, BOMAp, bomApon) nối MstBOMItem theo PrdID + RevNo.
@@ -234,7 +234,7 @@ class ApiMmsSync
             }
 
             $changes = self::describeChanges($old, $row);
-            // Lần đầu có cột NSX / tên API (18/12/2026): điền im lặng, không ghi lịch sử cho cả 589 mã
+            // Lần đầu có cột NSX / tên API (17/12/2026): điền im lặng, không ghi lịch sử cho cả 589 mã
             if (! $changes && $old->api_label === null) {
                 DB::table(ApiMaterial::TABLE)->where('id', $old->id)
                     ->update(['api_label' => $row['api_label'], 'mfg_name' => $row['mfg_name'], 'api_name' => $row['api_name']]);
@@ -386,7 +386,7 @@ class ApiMmsSync
             $prds = array_unique(array_column($newLinks, 0));
             $pmsBtp = DB::table('intermediate_category')->where('cancel', 0)->where('active', 1)
                 ->whereIn('intermediate_code', $prds)->pluck('intermediate_code')->flip();
-            // Mã không hiệu lực / chưa duyệt không liên kết BTP (18/12/2026) nên không cần báo
+            // Mã không hiệu lực / chưa duyệt không liên kết BTP (17/12/2026) nên không cần báo
             $unclassified = ApiMaterial::whereValid(DB::table(ApiMaterial::TABLE))->whereNull('product_group')
                 ->whereIn('mat_id', array_unique(array_column($newLinks, 1)))->pluck('mat_name', 'mat_id');
             foreach ($newLinks as [$prd, $mat]) {

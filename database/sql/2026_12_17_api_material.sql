@@ -38,7 +38,7 @@ CREATE TABLE IF NOT EXISTS `api_material` (
   KEY `api_material_api_name` (`api_name`(100))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 18/12/2026: cột Tên API + NSX (CSDL đã chạy bản đầu của file này thì thêm cột ở đây)
+-- 17/12/2026: cột Tên API + NSX (CSDL đã chạy bản đầu của file này thì thêm cột ở đây)
 DROP PROCEDURE IF EXISTS pms_api_material_add_mfg;
 DELIMITER $$
 CREATE PROCEDURE pms_api_material_add_mfg()

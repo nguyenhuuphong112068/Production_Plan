@@ -33,7 +33,7 @@
                 <td>Khoảng cách tối thiểu giữa hai công đoạn của cùng một lô.</td>
             </tr>
             <tr>
-                <td>Ngày không sắp lịch<br><small class="text-muted">Ngày nghỉ công ty tự lấy từ eO2, chỉnh thêm trên hộp thoại</small></td>
+                <td>Ngày không sắp lịch<br><small class="text-muted">Ngày nghỉ công ty tự lấy từ eO2, trừ ngày phân xưởng đi làm (Ngày Làm Việc Ngoại Lệ), chỉnh thêm trên hộp thoại</small></td>
                 <td>Lô không bắt đầu trong ngày nghỉ (06:00 hôm đó tới 06:00 hôm sau).</td>
             </tr>
             <tr>

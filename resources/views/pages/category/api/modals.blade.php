@@ -37,7 +37,7 @@
                 <div id="api-modal-targets" class="mb-3"></div>
 
                 <div class="form-group">
-                    <label>Nhóm <small class="text-muted">(chỉ chọn: N1, N2, N1 + N2, N3, N4 hoặc N5; để trống = Chưa phân loại)</small></label>
+                    <label>Nhóm <small class="text-muted">(chọn 1 nhóm, hoặc 2 nhóm N1 + N2 / N2 + N3; N4, N5 chỉ chọn một mình; để trống = Chưa phân loại)</small></label>
                     <select name="product_group[]" id="api-group-select" class="form-control" multiple data-placeholder="--- Chưa phân loại ---">
                         @foreach (\App\Support\ProductGroup::GROUPS as $id => $name)
                             <option value="{{ $id }}">Nhóm {{ $id }}: {{ $name }}</option>
@@ -189,7 +189,7 @@
             closeOnSelect: false, dropdownParent: $modal
         });
 
-        // Nhóm xung đột (ProductGroup::CONFLICTS, 18/12/2026, server kiểm tra lại): N4 / N5 đứng một mình,
+        // Nhóm xung đột (ProductGroup::CONFLICTS, 17/12/2026, server kiểm tra lại): N4 / N5 đứng một mình,
         // N3 không đi cùng N1 / N2. Chọn 1 nhóm -> tự bỏ các nhóm xung đột với nó.
         const CONFLICTS = @json(collect(\App\Support\ProductGroup::CONFLICTS)->map(fn ($ids) => array_map('strval', $ids)));
         $select.on('select2:select', function(e) {

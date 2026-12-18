@@ -27,7 +27,7 @@
             <tr><td><i class="fas fa-question-circle" style="color:#CDC717;font-size:1.2rem"></i></td>
                 <td><b>Hướng dẫn</b>: mở đúng mục hướng dẫn của màn hình đang xem (tab mới). Màn hình chưa có hướng dẫn riêng thì mở danh sách hướng dẫn. Chỉ hiện với tài khoản có quyền <b>Xem Hướng Dẫn Sử Dụng</b>.</td></tr>
             <tr><td><i class="far fa-bell" style="color:#CDC717;font-size:1.2rem"></i></td><td><b>Thông báo</b> (lịch sử): số trên chuông là thông báo chưa đọc; nhãn đỏ <i>@ Nhắc tên</i> khi có người nhắc tới bạn. Bấm chuông mở danh sách, bấm một thông báo để đánh dấu đã đọc và mở màn hình liên quan. Cuối danh sách có <b>Xem thêm thông báo cũ hơn</b>: mỗi lần bấm mở thêm 20 thông báo.</td></tr>
-            <tr><td>👤 / 🛡️</td><td>Họ tên và nhóm quyền của tài khoản đang đăng nhập.</td></tr>
+            <tr><td>👤 / 🛡️</td><td>Họ tên và <b>mọi nhóm quyền</b> của tài khoản đang đăng nhập, nối bằng dấu + (vd <i>Leader + Offline SP Scheduler</i>).</td></tr>
             <tr><td><i class="fas fa-sign-out-alt text-primary"></i></td><td>Đăng xuất.</td></tr>
         </tbody>
     </table>

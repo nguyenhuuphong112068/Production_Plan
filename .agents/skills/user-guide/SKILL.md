@@ -49,7 +49,7 @@ Thêm màn hình mới vào leftNAV → thêm mục vào `toc.php` của tài li
 - `app/Support/GuidePermissions.php` là nguồn duy nhất: `MAP[khoá tài liệu] = [[màn hình, thao tác, ['perm' => tên quyền] | ['rule' => mô tả, 'roles' => [...]]], ...]`, `UNUSED` = quyền còn trong bảng nhưng mã không kiểm tra.
 - Mỗi tài liệu chức năng có mục `phan-quyen` (sections/permissions.blade.php → `shared/permissionSection` → `shared/permissionTable`); tài liệu `phanQuyen` có ma trận `shared/permissionMatrix`. Bảng đọc CSDL lúc mở trang (nhóm quyền active + quyền riêng user_permission).
 - `pms:user-guide-check` báo lỗi khi quyền trong MAP không còn trong bảng `permissions`, cảnh báo khi quyền trong bảng chưa khai ở MAP / UNUSED.
-- **Nhóm quyền chính** (`user_management.userGroup`, các chỗ so sánh cứng 'Admin' / 'Schedualer'...) = nhóm đứng trên cùng trong danh sách roles trong các nhóm được chọn (thẻ `<select multiple>` gửi theo thứ tự DOM, không theo thứ tự bấm). Viết hướng dẫn phải nói đúng điều này.
+- **Nhiều nhóm quyền** (từ 17/12/2026, `App\Support\UserRoles` / `user_has_role()`): tài khoản có quyền của MỌI nhóm đang hoạt động được gán, kể cả kiểm tra theo tên ('Admin', 'Schedualer'...); không còn "nhóm quyền chính". Nhóm giới hạn (Weighing / Offline SP Scheduler, Executor) chỉ giới hạn khi không có nhóm mạnh hơn; đổi nhóm có hiệu lực ngay. Viết hướng dẫn phải nói đúng điều này.
 - Không viết vào hướng dẫn chuyện quyền "thấy menu" chỉ ẩn menu mà route không chặn (hướng dẫn ai đăng nhập cũng đọc).
 
 ## 2. Khuôn `toc.php`

@@ -16,10 +16,33 @@
                 ĐGTC) – định mức ĐGTC của khu liên kết thêm riêng ở công đoạn ĐGTC.</li>
         </ul>
         Một khu ĐGTC nhận từ nhiều phòng ĐGSC thì chỉ các phòng Online cập nhật định mức của khu; nhiều phòng Online cùng mã thì lần
-        sửa sau cùng được giữ. Sửa định mức ĐGTC riêng thì ĐGSC không đổi (với phòng Online, lần sửa ĐGSC sau sẽ ghi đè lại ĐGTC). Mã chỉ làm ĐGTC thì
-        thêm định mức thẳng ở công đoạn ĐGTC.</div>
+        sửa sau cùng được giữ. Mã chỉ làm ĐGTC thì thêm định mức thẳng ở công đoạn ĐGTC.</div>
 </div>
-@include('pages.userGuide.shared.shot', ['src' => 'img/userGuide/dinhMuc/dinh-muc-san-xuat.png', 'caption' => 'Màn hình Định Mức › Sản Xuất'])
+@include('pages.userGuide.shared.shot', ['src' => 'img/userGuide/dinhMuc/dinh-muc-san-xuat.png', 'caption' => 'Màn hình Định Mức › Sản Xuất, công đoạn Đóng Gói Thứ Cấp: nút Xuất Excel và ô Hiện cả định mức theo ĐGSC Online'])
+
+<h3>Định mức ĐGTC theo ĐGSC Online</h3>
+<ul>
+    <li>Chọn công đoạn <b>Đóng Gói Thứ Cấp (ĐGTC)</b>: mặc định <b>ẩn</b> các dòng định mức ĐGTC đi theo ĐGSC Online. Tick ô
+        <b>Hiện cả định mức theo ĐGSC Online (n)</b> dưới ô chọn công đoạn để hiện.</li>
+    <li>Dòng theo ĐGSC Online có nền xám và nhãn <b>Theo ĐGSC Online: S48A</b> (phòng ĐGSC nguồn); các ô thời gian, Khử ẩm, nút
+        Thêm, Vô hiệu bị khoá - muốn sửa thì sửa định mức ĐGSC của phòng đó. Nút <b>Lịch sử</b> vẫn xem được.</li>
+    <li>Hộp thoại Thêm định mức ĐGTC: khu đang nhận định mức theo ĐGSC Online của sản phẩm bị khoá, ghi <i>(theo ĐGSC Online
+        …)</i> cạnh tên khu. Khu nhận cả phòng Online lẫn Offline (vd SP2-KV15, SP2-KV16) cũng khoá theo Online.</li>
+</ul>
+
+<h3>Xuất Excel</h3>
+<p>
+    Nút <button type="button" class="btn btn-sm btn-success ug-ui"><i class="fas fa-file-excel"></i> Xuất Excel</button> cạnh ô
+    chọn công đoạn, ai xem được trang đều dùng được:
+</p>
+<ul>
+    <li>Bấm nút: xuất <b>công đoạn đang xem</b> đúng như lưới (ở ĐGTC theo ô <i>Hiện cả định mức theo ĐGSC Online</i>). Ô
+        <i>Tìm kiếm</i> của lưới không áp vào file.</li>
+    <li>Mũi tên <b>▾</b> › <b>Tất cả công đoạn (mỗi công đoạn 1 sheet)</b>: mỗi công đoạn một sheet; sheet ĐGTC có cả dòng theo
+        ĐGSC Online, thêm cột <i>Theo ĐGSC Online</i>.</li>
+    <li>File có các cột như lưới (bỏ các nút bấm), Cỡ lô tách cột ĐVT, cột <b>Trạng Thái</b>: <i>Đang dùng</i>, <i>Vô hiệu</i>
+        (chữ đỏ), <i>Thiếu định mức</i> (nền cam). Có sẵn bộ lọc và cố định dòng tiêu đề; thời gian giữ dạng HH:mm.</li>
+</ul>
 
 <h3>Các ô nhập (thêm định mức)</h3>
 @include('pages.userGuide.shared.shot', ['src' => 'img/userGuide/dinhMuc/dinh-muc-san-xuat-form.png', 'caption' => 'Hộp thoại thêm mới - Định Mức Sản Xuất'])

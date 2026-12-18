@@ -60,7 +60,7 @@
                                     @foreach ($row['roles'] as $role)
                                         <span class="ug-chip {{ $role === 'Admin' ? 'is-warn' : '' }}">{{ $role }}</span>
                                     @endforeach
-                                    <div class="ug-perm-code">theo tên nhóm quyền chính, không tick ở Nhóm Phân Quyền</div>
+                                    <div class="ug-perm-code">theo tên nhóm quyền, không tick ở Nhóm Phân Quyền</div>
                                 @else
                                     <span class="text-muted">-</span>
                                 @endif

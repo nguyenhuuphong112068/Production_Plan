@@ -51,13 +51,14 @@ class ProductGroup
     }
 
     /**
-     * Nhóm không được khai báo cùng nhau cho 1 mã API (user 18/12/2026): N4 Normal, N5 Oncology + Hormone đứng một
-     * mình; N3 (1 < PDE ≤ 10) không đi cùng N1 / N2; N1 + N2 được. Bộ hợp lệ: 1 · 2 · 1,2 · 3 · 4 · 5.
+     * Nhóm không được khai báo cùng nhau cho 1 mã API (user 17/12/2026): N4 Normal, N5 Oncology + Hormone đứng một
+     * mình; 1 mã khai báo được 2 nhóm N1 + N2 hoặc N2 + N3; N1 + N3 không (PDE ≤ 1 và 1 < PDE ≤ 10 mâu thuẫn).
+     * Bộ hợp lệ: 1 · 2 · 3 · 4 · 5 · 1,2 · 2,3. (Phân loại SẢN PHẨM vẫn bỏ N3 khi có N1 / N2 - xem combine.)
      */
     public const CONFLICTS = [
         1 => [3, 4, 5],
-        2 => [3, 4, 5],
-        3 => [1, 2, 4, 5],
+        2 => [4, 5],
+        3 => [1, 4, 5],
         4 => [1, 2, 3, 5],
         5 => [1, 2, 3, 4],
     ];
@@ -78,7 +79,7 @@ class ProductGroup
             $clash = array_values(array_intersect($ids, self::CONFLICTS[$id] ?? []));
             if ($clash) {
                 return 'Không khai báo cùng lúc ' . self::label($id) . ' và ' . self::label($clash[0])
-                    . '. Chỉ được chọn: N1, N2, N1 + N2, N3, N4 hoặc N5.';
+                    . '. Chỉ được chọn: N1, N2, N3, N4, N5, N1 + N2 hoặc N2 + N3.';
             }
         }
 
@@ -88,7 +89,7 @@ class ProductGroup
     /**
      * Nhóm của sản phẩm từ nhóm của các API:
      *  - hợp mọi nhóm, bỏ Normal khi đã có nhóm khác (user 17/12/2026): N3 + N4 -> N3; N2 + N5 -> N2, N5;
-     *  - bỏ N3 (1 < PDE ≤ 10) khi có N1 (PDE ≤ 1) hoặc N2 (Kháng sinh) (user 18/12/2026): N2 + N3 -> N2; N1 + N3 -> N1.
+     *  - bỏ N3 (1 < PDE ≤ 10) khi có N1 (PDE ≤ 1) hoặc N2 (Kháng sinh) (user 17/12/2026): N2 + N3 -> N2; N1 + N3 -> N1.
      * Chỉ là Normal khi mọi API đều Normal.
      *
      * @param  array  $groupLists  mỗi phần tử là mảng mã nhóm hoặc chuỗi '2,5' của 1 API

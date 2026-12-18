@@ -26,6 +26,10 @@
 <h3>Các nút</h3>
 <ul>
     <li><b>Thêm Ca</b>, <b>Nhân bản ca này</b> / <b>Nhân bản toàn bộ ca</b>, <b>Xóa ca này</b>.</li>
+    <li>Nút nhỏ <i class="fas fa-user-clock"></i> (viền vàng, dưới nút Nhân bản ở cột <b>Phòng / Thiết Bị</b>): một lần bấm đặt
+        giờ của mọi nhân sự ở <b>mọi ca</b> của phòng bằng giờ bắt đầu / kết thúc của ca chứa họ. Chỉ đổi những người đang lệch
+        giờ ca, báo <i>Đã đặt lại giờ n nhân sự theo giờ ca — bấm Lưu để ghi</i>; đã khớp hết thì báo <i>Giờ nhân sự đã khớp giờ
+        ca</i>. Phải bấm <b>Lưu</b> thì mới ghi.</li>
     <li><b>Thêm Công Tác Khác</b>: công việc ngoài phòng sản xuất (vị trí công tác, giờ, nội dung); <i>Nhân Bản Công Tác Khác</i> sang các ngày khác.</li>
     <li><b>Tự động phân công</b>: xếp nhân sự tự động (xem <a href="#tu-dong-phan-cong">Tự động phân công</a>).</li>
     <li><b>Lưu toàn bộ lịch</b>. Tick <i>Chỉ lưu làm Gợi ý Nhân sự</i> nếu chưa muốn thành phân công chính thức.</li>

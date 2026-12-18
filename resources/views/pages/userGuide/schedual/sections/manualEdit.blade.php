@@ -4,10 +4,11 @@
     khi bấm lưu.
 </p>
 <p>
-    Tài khoản nhóm quyền chính <b>Weighing Scheduler</b> chỉ kéo / sửa / xoá được <b>lịch cân</b> và <b>Sự Kiện Khác ở
-    phòng cân</b>, chỉ thả vào phòng cân; nhóm quyền chính <b>Offline SP Scheduler</b> chỉ với <b>lịch ĐGTC Offline</b> và
+    Tài khoản nhóm quyền <b>Weighing Scheduler</b> (không có Admin / Schedualer) chỉ kéo / sửa / xoá được <b>lịch cân</b> và
+    <b>Sự Kiện Khác ở phòng cân</b>, chỉ thả vào phòng cân; nhóm quyền <b>Offline SP Scheduler</b> chỉ với <b>lịch ĐGTC Offline</b> và
     <b>Sự Kiện Khác ở khu ĐGTC</b>, chỉ thả ĐGTC vào khu liên kết với phòng ĐGSC và không sớm hơn lúc ĐGSC xong. Chọn lẫn
-    lịch khác rồi kéo hoặc xoá thì phần mềm báo và giữ nguyên (xem <a href="#phan-quyen">Quyền Truy Cập</a>).
+    lịch khác rồi kéo hoặc xoá thì phần mềm báo và giữ nguyên. Có cả hai nhóm thì làm được với cả hai loại lịch (xem
+    <a href="#phan-quyen">Quyền Truy Cập</a>).
 </p>
 
 <h3>Chọn lô</h3>
@@ -44,7 +45,8 @@
         từng thao tác kéo thả (n = số thao tác hoàn tác được).</li>
     <li>Bấm <span class="ug-emoji">💾</span> hoặc <span class="ug-key">Ctrl</span> + <span class="ug-key">S</span> để lưu.
         Thanh lô chưa lưu có viền cam đứt nét. Đóng trang khi chưa lưu thì mất các thay đổi. Khối cân nháp của
-        <a href="#sap-lich-can">Gợi ý lịch cân</a> được lưu cùng lúc; bấm ✕ ở <b>Thay đổi chưa lưu</b> thì khối nháp bị bỏ.</li>
+        <a href="#sap-lich-can">Gợi ý lịch cân</a> được lưu cùng lúc; bấm ✕ ở <b>Thay đổi chưa lưu</b> thì khối nháp bị bỏ.
+        Phần mềm từ chối lưu thì thông báo ghi <b>đúng lý do</b> (vd ngoài phạm vi nhóm quyền, khu thiếu định mức ĐGTC).</li>
     <li>Xong việc, bấm <span class="ug-emoji">📤</span> <b>Submit lịch</b> để các bộ phận khác thấy lịch mới. Submit bị chặn
         nếu còn lô vi phạm nặng hoặc chưa đạt chính sách sản lượng (xem <a href="#chinh-sach-san-luong">Chính sách sản lượng</a>).</li>
 </ol>

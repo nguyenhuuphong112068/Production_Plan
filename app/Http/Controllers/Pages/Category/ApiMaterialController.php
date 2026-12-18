@@ -34,7 +34,7 @@ class ApiMaterialController extends Controller
         $btpInfo = null;
 
         if ($ready) {
-            // Chỉ mã hiệu lực + đã duyệt trên MMS (user 18/12/2026); mã khác không hiện, không liên kết BTP
+            // Chỉ mã hiệu lực + đã duyệt trên MMS (user 17/12/2026); mã khác không hiện, không liên kết BTP
             $stats['total'] = DB::table(ApiMaterial::TABLE)->count();
             $all = ApiMaterial::whereValid(DB::table(ApiMaterial::TABLE))->orderBy('api_name')->orderBy('mat_id')->get();
 
@@ -78,7 +78,7 @@ class ApiMaterialController extends Controller
                 $codes = collect($btpInfo->apis ?? [])->pluck('mat_id')->map(fn ($m) => (string) $m)->flip();
                 $rows = $all->filter(fn ($r) => $codes->has((string) $r->mat_id));
             } else {
-                // Chỉ mã đang có trong công thức BTP (user 18/12/2026)
+                // Chỉ mã đang có trong công thức BTP (user 17/12/2026)
                 $rows = $all->filter(fn ($r) => isset($usage[(string) $r->mat_id]));
             }
 

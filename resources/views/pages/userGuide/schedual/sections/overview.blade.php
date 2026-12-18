@@ -22,7 +22,9 @@
     <li>Kế hoạch sản xuất đã có lô cần xếp (<b>Kế Hoạch › Kế Hoạch Sản Xuất</b>) và sản phẩm đã được định mức phòng,
         thời gian ở <b>Định Mức › Sản Xuất</b>. Sản phẩm chưa định mức sẽ bị báo ngay trên hộp thoại sắp lịch.</li>
     <li>Kiểm tra các ngày được chọn sẵn trong ô <i>Ngày không sắp lịch</i>: đó là
-        <a href="{{ route('pages.userGuide.show', 'duLieuGoc') }}#ngay-nghi">ngày nghỉ công ty</a>, tự lấy từ eO2 mỗi sáng.</li>
+        <a href="{{ route('pages.userGuide.show', 'duLieuGoc') }}#ngay-nghi">ngày nghỉ công ty</a>, tự lấy từ eO2 mỗi sáng,
+        trừ các ngày phân xưởng đi làm khai ở
+        <a href="{{ route('pages.userGuide.show', 'duLieuGoc') }}#ngay-lam-viec-ngoai-le">Ngày Làm Việc Ngoại Lệ</a>.</li>
     <li>Mở <b>Lịch Sản Xuất Chart</b>, bấm <span class="ug-emoji">🤖</span>, bấm <b>Tạo bản sao lưu</b> rồi chạy sắp lịch
         tự động (xem <a href="#hop-thoai-sap-lich">Hộp thoại Sắp lịch tự động</a>).</li>
     <li>Đọc thông báo kết quả, xem các lô bị tô màu cảnh báo (<a href="#mau-canh-bao">Màu cảnh báo</a>), chỉnh tay nếu

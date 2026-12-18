@@ -474,7 +474,7 @@
     cursor: help;
 }
 
-/* Cột API của Danh mục BTP (18/12/2026): tên các API (bỏ NSX) + phân loại sản phẩm; không hiện nhóm từng API */
+/* Cột API của Danh mục BTP (17/12/2026): tên các API (bỏ NSX) + phân loại sản phẩm; không hiện nhóm từng API */
 .catalog-page td.cell-api-list {
     min-width: 160px;
     max-width: 220px;
