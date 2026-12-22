@@ -87,8 +87,8 @@ class UserGuideController extends Controller
         'lichSu' => [
             'title' => 'Lịch Sử',
             'icon' => 'fas fa-history',
-            'summary' => 'Tra cứu lịch sử sản xuất và lịch sử hiệu chuẩn - bảo trì đã hoàn thành, trả lô về trạng thái chưa hoàn thành.',
-            'updated_at' => '2026-12-14',
+            'summary' => 'Tra cứu lịch sử sản xuất (trả lô về trạng thái chưa hoàn thành) và lịch sử hiệu chuẩn - bảo trì - tiện ích đã hoàn thành.',
+            'updated_at' => '2026-12-22',
         ],
         'userPolicy' => [
             'title' => 'User Policy',

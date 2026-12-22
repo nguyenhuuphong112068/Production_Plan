@@ -149,7 +149,6 @@ Route::prefix('/MaintenanceSchedual')
                 Route::put('store', 'store')->name('store');
                 Route::put('update', 'update')->name('update');
                 Route::put('deActive', 'deActive')->name('deActive');
-                Route::post('syncExternal', 'syncExternal')->name('syncExternal');
                 Route::post('autoSchedual', 'autoSchedual')->name('autoSchedual');
                 Route::post('cancelSchedule', 'cancelSchedule')->name('cancelSchedule');
                 Route::put('confirmFinish', 'confirmFinish')->name('confirmFinish');

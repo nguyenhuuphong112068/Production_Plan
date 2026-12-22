@@ -13,12 +13,8 @@ class MaintenanceSchedualController extends SchedualController
 {
     public function index()
     {
-        try {
-            $this->syncExternal(request());
-        } catch (\Exception $e) {
-            \Illuminate\Support\Facades\Log::error("Sync external failed: " . $e->getMessage());
-        }
-
+        // 21/12/2026: bỏ đồng bộ kết quả từ CAL (syncExternal). PMS không lấy Pass/Fail/Skip của BT-HC-TI;
+        // giờ thực tế + finished chỉ do Nhận / Trả phòng ở trang Thực Thi Sản Xuất ghi.
         session()->put(['title' => 'LỊCH BẢO TRÌ - HIỆU CHUẨN']);
 
         return view('app');
@@ -1187,140 +1183,6 @@ class MaintenanceSchedualController extends SchedualController
     }
 
     // Thừa kế getEvents từ SchedualController vì đã có gộp bảo trì mặc định ở đó
-
-    public function syncExternal(Request $request)
-    {
-        $production = session('user')['production_code'] ?? null;
-        $connections = ['cal1', 'cal2'];
-        $suffixes = [1, 2, 3];
-        $count = 0;
-
-        // 1. Tìm các stage_plan bảo trì chưa xong (finished = 0)
-        $pendingQuery = DB::table('stage_plan as sp')
-            ->join('plan_master as pm', 'sp.plan_master_id', '=', 'pm.id')
-            ->where('sp.stage_code', 8)
-            ->where('sp.finished', 0)
-            ->whereNotNull('pm.batch')
-            ->select('sp.id as sp_id', 'pm.batch as sch_ids', 'pm.expected_date', 'sp.deparment_code');
-            
-        if ($production && is_array($production)) {
-            $pendingQuery->whereIn('sp.deparment_code', $production);
-        } elseif ($production) {
-            $pendingQuery->where('sp.deparment_code', $production);
-        }
-
-        $pendingPlans = $pendingQuery->get(); // Lấy tất cả cột đã select ở trên
-
-        \Illuminate\Support\Facades\Log::info("syncExternal called. Production: " . json_encode($production) . ", Pending plans: " . $pendingPlans->count());
-
-        if ($pendingPlans->isEmpty()) {
-            return response()->json(['success' => true, 'message' => 'Không có lịch bảo trì nào cần đồng bộ.', 'count' => 0]);
-        }
-
-        // Bản đồ phân xưởng -> connection DB
-        $connMap = [
-            'PXV1' => 'cal1',
-            'PXTN' => 'cal1',
-            'PXV2' => 'cal2',
-            'PXDN' => 'cal2',
-            'PXVH' => 'cal2',
-        ];
-
-        // Tạo map: connection -> SCH_ID -> danh sách stage_plan
-        $connSchIdMap = [
-            'cal1' => [],
-            'cal2' => []
-        ];
-
-        foreach ($pendingPlans as $p) {
-            $conn = $connMap[$p->deparment_code] ?? null;
-            if (!$conn) continue; // Bỏ qua nếu phân xưởng không nằm trong mapping
-
-            $ids = explode(',', $p->sch_ids);
-            foreach ($ids as $id) {
-                $connSchIdMap[$conn][trim($id)][] = [
-                    'sp_id' => $p->sp_id,
-                    'expected_date' => $p->expected_date,
-                ];
-            }
-        }
-
-        DB::beginTransaction();
-        try {
-            foreach ($connections as $conn) {
-                $schIdMap = $connSchIdMap[$conn];
-                if (empty($schIdMap)) continue; // Nếu connection này không có lịch pending nào thì bỏ qua
-                
-                $allSchIds = array_keys($schIdMap);
-                foreach ($suffixes as $suffix) {
-                    try {
-                        $chunks = array_chunk($allSchIds, 500);
-                        foreach ($chunks as $chunk) {
-                            $remoteResults = DB::connection($conn)
-                                ->table("Schedule_Master_{$suffix}")
-                                ->whereIn('SCH_ID', $chunk)
-                                ->where('sch_ap_sts', 1)
-                                ->get();
-
-                            foreach ($remoteResults as $res) {
-                                $schId = (string) $res->SCH_ID;
-                                if (isset($schIdMap[$schId])) {
-                                    foreach ($schIdMap[$schId] as $key => $item) {
-                                        $spId = $item['sp_id'];
-                                        $expectedDate = $item['expected_date'];
-                                        
-                                        // Kiểm tra trùng khớp thời gian (năm-tháng) để tránh nhầm SCH_ID cũ
-                                        if ($expectedDate && $res->Sch_DueDate) {
-                                            $remoteYm = date('Y-m', strtotime($res->Sch_DueDate));
-                                            $localYm = date('Y-m', strtotime($expectedDate));
-                                            if ($remoteYm !== $localYm) {
-                                                continue; // Khác năm/tháng -> Đây là SCH_ID của năm khác, bỏ qua
-                                            }
-                                        }
-
-                                        // Map Sch_Result_Status to yields (Pass=1, Fail=0, Skip=2)
-                                        $yield = 1;
-                                        $statusRaw = trim($res->Sch_Result_Status ?? 'Pass');
-                                        if ($statusRaw == 'Fail') {
-                                            $yield = 0;
-                                        } elseif ($statusRaw == 'Skip') {
-                                            $yield = 2;
-                                        }
-
-                                        // Chỉ lấy kết quả từ CAL. Giờ thực tế + finished do Nhận / Trả phòng ở trang Thực Thi
-                                        // Sản Xuất ghi (30/10/2026); finished = 1 ở đây sẽ làm lịch không còn nhận phòng được.
-                                        DB::table('stage_plan')->where('id', $spId)->where('finished', 0)->update([
-                                            'yields' => $yield,
-                                        ]);
-                                        $count++;
-                                        
-                                        unset($schIdMap[$schId][$key]); // Xóa phần tử đã match
-                                    }
-                                    if (empty($schIdMap[$schId])) {
-                                        unset($schIdMap[$schId]);
-                                    }
-                                }
-                            }
-                        }
-                    } catch (\Exception $e) {
-                        \Illuminate\Support\Facades\Log::error("Remote DB query error {$conn} {$suffix}: " . $e->getMessage());
-                    }
-                }
-            }
-            DB::commit();
-        } catch (\Exception $e) {
-            DB::rollBack();
-            Log::error('Lỗi sync bảo trì:', ['error' => $e->getMessage()]);
-
-            return response()->json(['success' => false, 'message' => 'Lỗi đồng bộ: ' . $e->getMessage()], 500);
-        }
-
-        return response()->json([
-            'success' => true,
-            'message' => "Đã đồng bộ thành công {$count} lệnh bảo trì.",
-            'count' => $count,
-        ]);
-    }
 
     public function confirmFinish(Request $request)
     {

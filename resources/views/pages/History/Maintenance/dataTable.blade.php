@@ -1,3 +1,10 @@
+@include('pages.History._time_style')
+
+@php
+    $typeLabel = ['HC' => 'Hiệu Chuẩn', 'TB' => 'Bảo Trì', 'TI' => 'Tiện Ích'][$maintenanceType] ?? 'Bảo Trì';
+    $typeShort = ['HC' => 'HC', 'TB' => 'BT', 'TI' => 'TI'][$maintenanceType] ?? 'BT';
+@endphp
+
 <div class="content-wrapper">
     <div class="card">
         <div class="card-body">
@@ -63,55 +70,57 @@
                         <th>Mã TB Con</th>
                         <th style="width: 15%;">Tên TB Con</th>
                         <th>Phòng</th>
-                        <th>Thời Gian Thực Hiện</th>
-                        <th>Kết Quả</th>
-                        <th class="text-center" style="width: 120px;">Người Thực Hiện</th>
-                        {{-- @if (session('user')['userName'] == 'Admin' || session('user')['userName'] == '19764' || session('user')['userName'] == '19713')
-                            <th>Return</th>
-                        @endif --}}
+                        <th class="col-time">Thời Gian {{ $typeLabel }}</th>
+                        <th class="col-time">Thời Gian Vệ Sinh</th>
+                        <th class="text-center" style="width: 160px;">Người Thực Hiện/ Ngày</th>
                     </tr>
                 </thead>
                 <tbody>
+                    @php
+                        $fmtTime = fn($t) => $t ? \Carbon\Carbon::parse($t)->format('d/m/Y H:i') : null;
+                        $timeBox = fn($cls, $icon, $label, $tip, $t) =>
+                            '<div class="tf ' . $cls . '"><span class="tf-label" title="' . e($tip) . '"><i class="fas ' . $icon . '"></i>' . e($label) . '</span>' .
+                            ($fmtTime($t) ? '<span class="tf-value">' . $fmtTime($t) . '</span>' : '<span class="tf-value empty">Chưa ghi nhận</span>') .
+                            '</div>';
+                    @endphp
                     @foreach ($datas as $data)
+                        @php
+                            // Có vệ sinh sau BT: lịch có VS (title_clearning) hoặc đã nhận phòng VS
+                            $hasCleaning = trim((string) $data->title_clearning) !== '' || $data->actual_start_clearning;
+                        @endphp
                         <tr>
                             <td>{{ $loop->iteration }}
                                 @if (user_has_role('Admin'))
                                     <div> {{ $data->id }} </div>
                                 @endif
                             </td>
-                            <td>{{ $data->parent_instrument_code }}</td>
+                            <td style="white-space: nowrap;">{{ $data->parent_instrument_code }}</td>
                             <td>{{ $data->parent_instrument_name }}</td>
-                            <td>{{ $data->instrument_code }}</td>
+                            <td style="white-space: nowrap;">{{ $data->instrument_code }}</td>
                             <td>{{ $data->name }}</td>
-
                             <td> {{ $data->room_name . ' - ' . $data->room_code }} </td>
-                            @if ($data->actual_start)
-                                <td> {{ \Carbon\Carbon::parse($data->actual_start)->format('d/m/Y H:i') . ' - ' . \Carbon\Carbon::parse($data->actual_end)->format('d/m/Y H:i') }}
-                                </td>
-                            @else
-                                <td> {{ 'Chưa Xác nhận Hoàn Thành' }} </td>
-                            @endif
 
-                            <td>
-                                @if ($data->yields == 1)
-                                    <span class="badge badge-success">Pass</span>
-                                @elseif($data->yields == 0)
-                                    <span class="badge badge-danger">Fail</span>
-                                @elseif($data->yields == 2)
-                                    <span class="badge badge-warning">Skip</span>
+                            {{-- Giờ Nhận / Trả phòng ghi ở trang Thực Thi Sản Xuất (không lấy từ CAL) --}}
+                            <td class="col-time" data-order="{{ $data->actual_start }}">
+                                {!! $timeBox('tf-receive', 'fa-door-open', 'Nhận phòng', 'Thời điểm nhận phòng ' . $typeLabel, $data->actual_start) !!}
+                                {!! $timeBox('tf-end', 'fa-flag-checkered', 'Trả phòng ' . $typeShort, 'Thời điểm trả phòng kết thúc ' . $typeLabel, $data->actual_end) !!}
+                            </td>
+
+                            <td class="col-time" data-order="{{ $data->actual_start_clearning }}">
+                                @if ($hasCleaning)
+                                    {!! $timeBox('tf-clean', 'fa-broom', 'Nhận phòng VS', 'Thời điểm nhận phòng vệ sinh sau ' . $typeLabel . ($data->title_clearning ? ' (' . $data->title_clearning . ')' : ''), $data->actual_start_clearning) !!}
+                                    {!! $timeBox('tf-release', 'fa-sign-out-alt', 'Trả phòng VS', 'Thời điểm trả phòng (kết thúc vệ sinh)', $data->actual_end_clearning) !!}
                                 @else
-                                    <span class="badge badge-secondary">NA</span>
+                                    <span class="tf-none">Không vệ sinh sau {{ $typeShort }}</span>
                                 @endif
                             </td>
-                            <td class="text-center">{{ $data->finished_by }}</td>
-                            {{-- @if (session('user')['userName'] == 'Admin' || session('user')['userName'] == '19764' || session('user')['userName'] == '19713')
-                                <td class="text-center align-middle">
-                                    <button type="button" class="btn btn-return btn-danger"
-                                        data-id="{{ $data->id }}">
-                                        <i class="fas fa-undo"></i>
-                                    </button>
-                                </td>
-                            @endif --}}
+
+                            <td class="text-center">
+                                <div> {{ $data->finished_by }} </div>
+                                @if ($data->finished_date)
+                                    <div>{{ \Carbon\Carbon::parse($data->finished_date)->format('d/m/Y') }}</div>
+                                @endif
+                            </td>
                         </tr>
                     @endforeach
                 </tbody>
