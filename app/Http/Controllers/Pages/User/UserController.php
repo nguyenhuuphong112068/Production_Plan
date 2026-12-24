@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages\User;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Pages\AuditTrail\AuditTrialController;
 use App\Services\UserRoleSync;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -82,30 +83,33 @@ class UserController extends Controller
                
 
                 if ($validator->fails()) {
-                        return redirect()->back()->withErrors($validator, 'createErrors')->withInput();
+                        return redirect()->back()->withErrors($validator, 'createErrors')->withInput($request->except('passWord'));
                 }
 
                 $userGroups = $request->userGroup; // Mảng role IDs
                 $primaryRoleName = DB::table('roles')->where('id', $userGroups[0])->value('name');
 
-                $user_id = DB::table('user_management')->insertGetId([
-                        'userName' => $request->userName,
-                        'passWord' => Hash::make($request->passWord),
-                        'fullName' => $request->fullName,
-                        'userGroup' => $primaryRoleName, // Lưu role đầu tiên làm primary
-                        'deparment' => $request->deparment,
-                        'groupName' => $request->groupName,
-                        'mail' => $request->mail,
-                        'changePWdate' => today()->addDays((int) config('security.password_expiry_days', 90)),
-                        'must_change_password' => 1, // Bắt buộc đổi mật khẩu ở lần đăng nhập đầu tiên
-                        'failed_attempts' => 0,
-                        'isLocked' => 0,
-                        'prepareBy' => session('user')['fullName'] ?? 'Admin',
-                        'created_at' => now(),
-                ]);
+                DB::transaction(function () use ($request, $userGroups, $primaryRoleName) {
+                    $user_id = DB::table('user_management')->insertGetId([
+                            'userName' => $request->userName,
+                            'passWord' => Hash::make($request->passWord),
+                            'fullName' => $request->fullName,
+                            'userGroup' => $primaryRoleName, // Lưu role đầu tiên làm primary
+                            'deparment' => $request->deparment,
+                            'groupName' => $request->groupName,
+                            'mail' => $request->mail,
+                            'changePWdate' => today()->addDays((int) config('security.password_expiry_days', 90)),
+                            'must_change_password' => 1, // Bắt buộc đổi mật khẩu ở lần đăng nhập đầu tiên
+                            'failed_attempts' => 0,
+                            'isLocked' => 0,
+                            'prepareBy' => session('user')['fullName'] ?? 'Admin',
+                            'created_at' => now(),
+                    ]);
 
-                // user_role + userGroup (role chính) ghi cùng lúc
-                UserRoleSync::assign($user_id, $userGroups);
+                    // user_role + userGroup (role chính) ghi cùng lúc
+                    UserRoleSync::assign($user_id, $userGroups);
+                    AuditTrialController::log('Tạo người dùng', 'user_management', $user_id, 'NA', self::describe($user_id));
+                });
 
                 return redirect()->back()->with('success', 'Đã thêm thành công!');    
         }
@@ -138,7 +142,7 @@ class UserController extends Controller
                 $validator = Validator::make($request->all(), $rules, $messages);
                 
                 if ($validator->fails()) {
-                    return redirect()->back()->withErrors($validator, 'updateErrors')->withInput();
+                    return redirect()->back()->withErrors($validator, 'updateErrors')->withInput($request->except('passWord'));
                 } 
                 
                 $userGroups = $request->userGroup;
@@ -157,31 +161,60 @@ class UserController extends Controller
                     $updateData['passWord'] = Hash::make($request->passWord);
                 }
 
-                DB::table('user_management')->where('id', $request->id)->update($updateData);
+                DB::transaction(function () use ($request, $updateData, $userGroups) {
+                    $old = self::describe($request->id);
+                    DB::table('user_management')->where('id', $request->id)->update($updateData);
 
-                // user_role + userGroup (role chính) ghi cùng lúc
-                UserRoleSync::assign((int) $request->id, $userGroups);
+                    // user_role + userGroup (role chính) ghi cùng lúc
+                    UserRoleSync::assign((int) $request->id, $userGroups);
+                    // Chỉ ghi là có đặt lại mật khẩu, không ghi mật khẩu / hash
+                    AuditTrialController::log('Sửa người dùng', 'user_management', $request->id, $old,
+                        self::describe($request->id) . (isset($updateData['passWord']) ? ' · Đặt lại mật khẩu' : ''));
+                });
 
                 return redirect()->back()->with('success', 'Đã cập nhật thành công!');   
         }
 
         public function deActive(string|int $id){
                 
-               DB::table('user_management')->where('id', $id)->update([
-                        'isActive' => 0,
-                        'prepareBy' => session('user')['fullName'],
-                        'updated_at' => now(), 
-                ]);
+                $this->setActive($id, 0);
+
                 return redirect()->back()->with('success', 'Vô Hiệu Hóa thành công!');
         }
 
         public function active(string|int $id){
 
-               DB::table('user_management')->where('id', $id)->update([
-                        'isActive' => 1,
+                $this->setActive($id, 1);
+
+                return redirect()->back()->with('success', 'Kích Hoạt thành công!');
+        }
+
+        private function setActive(string|int $id, int $active): void
+        {
+                DB::transaction(function () use ($id, $active) {
+                    $old = self::describe($id);
+                    DB::table('user_management')->where('id', $id)->update([
+                        'isActive' => $active,
                         'prepareBy' => session('user')['fullName'],
                         'updated_at' => now(),
-                ]);
-                return redirect()->back()->with('success', 'Kích Hoạt thành công!');
+                    ]);
+                    AuditTrialController::log($active ? 'Kích hoạt người dùng' : 'Vô hiệu hoá người dùng',
+                        'user_management', $id, $old, self::describe($id));
+                });
+        }
+
+        /** Thông tin tài khoản ghi vào audit trail (không có mật khẩu) */
+        private static function describe(string|int $id): string
+        {
+                $u = DB::table('user_management')->where('id', $id)->first();
+                if (!$u) {
+                    return 'NA';
+                }
+                $roles = DB::table('user_role')->join('roles', 'roles.id', '=', 'user_role.role_id')
+                    ->where('user_role.user_id', $id)->orderBy('roles.id')->pluck('roles.name')->implode(', ');
+
+                return "User: {$u->userName} · Họ tên: {$u->fullName} · Role chính: {$u->userGroup} · Các role: {$roles}"
+                    . " · Phòng ban: {$u->deparment} · Tổ: {$u->groupName} · Mail: {$u->mail}"
+                    . ' · ' . ($u->isActive ? 'Đang dùng' : 'Vô hiệu');
         }
 }

@@ -2792,7 +2792,6 @@ class SchedualController extends Controller
                 'scope_kinds' => \App\Support\ScopedScheduler::kinds(), // [] | ['weigh'] | ['sp'] | ['weigh','sp']
                 'production' => $production,
                 'department' => $department,
-                'currentPassword' => session('user')['passWord'] ?? '',
                 'Lines' => $Lines ?? [],
                 'allLines' => $allLines ?? [],
                 // Ngày nghỉ công ty trừ ngày phân xưởng này đi làm (off_days_exception, 15/12/2026)

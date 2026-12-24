@@ -16,7 +16,7 @@ import axios from "axios";
 
 const MaintenanceSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
   setPercentShow, selectedRows, setSelectedRows, resources,
-  currentPassword, userID, userGroup, userGroupName, production, userDepartment, isMaintenance = true, maintenanceType, setMaintenanceType, onAutoSchedule, onCancelSchedule }) => {
+  userID, userGroup, userGroupName, production, userDepartment, isMaintenance = true, maintenanceType, setMaintenanceType, onAutoSchedule, onCancelSchedule }) => {
 
   const wrapperRef = useRef(null);
 

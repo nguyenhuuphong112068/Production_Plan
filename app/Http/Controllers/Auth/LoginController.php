@@ -10,6 +10,7 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
 
 class LoginController extends Controller
@@ -192,7 +193,6 @@ class LoginController extends Controller
             'userId' => $getUser->id,
             'userName' => $getUser->userName,
             'fullName' => $getUser->fullName,
-            'passWord' => $request->passWord,
             'userGroup' => $getUser->userGroup,
             'department' => $getUser->deparment,
             'group_name' => $getUser->groupName,
@@ -361,7 +361,6 @@ class LoginController extends Controller
             'userId' => $getUser->id,
             'userName' => $getUser->userName,
             'fullName' => $getUser->fullName,
-            'passWord' => $request->newPassword,
             'userGroup' => $getUser->userGroup,
             'department' => $getUser->deparment,
             // Thiếu khoá này thì /switch (đổi phân xưởng) và các trang đọc group_name lỗi 500
@@ -377,6 +376,33 @@ class LoginController extends Controller
         LoginHistory::success($getUser->id, $getUser->userName);
 
         return redirect()->route('pages.general.home');
+    }
+
+    /**
+     * Người đang đăng nhập nhập lại mật khẩu trước thao tác quan trọng (Gantt: tạo / xoá mã chiến dịch, sắp xếp lại).
+     * So với hash trong CSDL; mật khẩu không được giữ trong session hay gửi xuống trình duyệt.
+     */
+    public function confirmPassword(Request $request)
+    {
+        $user = DB::table('user_management')->where('id', session('user.userId'))->first();
+        $key = 'confirm-password:' . session('user.userId');
+
+        if (RateLimiter::tooManyAttempts($key, (int) config('security.max_login_attempts', 5))) {
+            return response()->json([
+                'ok' => false,
+                'message' => 'Nhập sai nhiều lần. Thử lại sau ' . ceil(RateLimiter::availableIn($key) / 60) . ' phút.',
+            ], 429);
+        }
+
+        if (! $user || ! $user->isActive || ! Hash::check((string) $request->input('password'), $user->passWord)) {
+            RateLimiter::hit($key, (int) config('security.lockout_minutes', 15) * 60);
+
+            return response()->json(['ok' => false, 'message' => 'Sai mật khẩu!'], 422);
+        }
+
+        RateLimiter::clear($key);
+
+        return response()->json(['ok' => true]);
     }
 
     /**

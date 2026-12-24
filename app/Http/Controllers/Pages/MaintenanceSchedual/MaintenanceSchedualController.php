@@ -140,7 +140,6 @@ class MaintenanceSchedualController extends SchedualController
                 'groupName' => $groupName,
                 'production' => $production,
                 'department' => $department,
-                'currentPassword' => session('user')['passWord'] ?? '',
                 'authorization_accept' => $authorization_accept,
                 'authorization_scheduler' => $authorization_scheduler,
 

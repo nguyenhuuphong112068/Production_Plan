@@ -1140,10 +1140,12 @@ class ScheduleRerouteService
             }
 
             // Lịch bảo trì đang giữ phòng (đã Nhận phòng, chưa Trả phòng lần cuối): phòng bận tới giờ dự kiến trả phòng,
-            // và không lô nào được chồng lên khối này, kể cả chồng giờ có sẵn trên lịch lý thuyết (28/11/2026)
+            // và không lô nào được chồng lên khối này, kể cả chồng giờ có sẵn trên lịch lý thuyết (28/11/2026).
+            // KHÔNG lấy giờ kết thúc lý thuyết (24/12/2026): bảo trì làm sớm nhiều ngày thì giờ lý thuyết còn xa, dòng nhận cùng
+            // lúc với lịch gốc (S92 23/12/2026: PDS-262 nhận cùng PDS-250, lịch 30/12) từng chặn phòng cả tuần
             $held = self::isHeldMaintenance($r); // lịch BT hoặc sự kiện khác
             if ($held && $finish !== null) {
-                $finish = max($finish, self::maintenanceProjectedFinish($r));
+                $finish = self::maintenanceProjectedFinish($r);
             }
 
             // Lô sản xuất đang giữ phòng (28/11/2026): khối = Nhận phòng → giờ dự kiến trả phòng (theo thời lượng lý thuyết,

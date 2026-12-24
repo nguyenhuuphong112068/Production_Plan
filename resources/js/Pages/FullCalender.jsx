@@ -529,7 +529,6 @@ const ScheduleTest = () => {
   const [bkcCode, setBkcCode] = useState([]);
   const [lines, setLines] = useState(['S16']);
   const [allLines, setAllLines] = useState([]);
-  const [currentPassword, setCurrentPassword] = useState(null);
   const [userID, setUserID] = useState(null);
   // Tịnh tuyến theo xác nhận hoàn thành (thử nghiệm): chỉ user được phép mới xem được lịch sử tịnh tuyến
   const [canReroute, setCanReroute] = useState(false);
@@ -673,7 +672,6 @@ const ScheduleTest = () => {
 
         if (!authorization) {
           setPlan(data.plan);
-          setCurrentPassword(data.currentPassword ?? '')
           setQuota(data.quota);
           setRoomLinks(data.room_links ?? []);
           setPackagingOnlineRooms(data.packaging_online_rooms ?? []);
@@ -8677,7 +8675,6 @@ const ScheduleTest = () => {
           resources={resources}
           type={type}
           production={production}
-          currentPassword={currentPassword}
           lines={lines}
           multiStage={multiStage}
           setMultiStage={setMultiStage}

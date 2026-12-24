@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages\User;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Pages\AuditTrail\AuditTrialController;
 use App\Support\PermissionGroups;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -95,21 +96,26 @@ class RoleController extends Controller
                 return response()->json(['error' => 'Thiếu dữ liệu role hoặc permission'], 400);
             }
 
-            if ($checked) {
-                DB::table('role_permission')->updateOrInsert([
-                    'role_id' => $roleId,
-                    'permission_id' => $permissionId,
-                ], []);
-            } else {
-                if ($roleId == self::ADMIN_ROLE_ID) {
-                    return response()->json(['error' => 'Không thể gỡ quyền của nhóm Admin'], 400);
+            if (!$checked && $roleId == self::ADMIN_ROLE_ID) {
+                return response()->json(['error' => 'Không thể gỡ quyền của nhóm Admin'], 400);
+            }
+
+            DB::transaction(function () use ($roleId, $permissionId, $checked) {
+                $row = ['role_id' => $roleId, 'permission_id' => $permissionId];
+                $had = DB::table('role_permission')->where($row)->exists();
+                if ($had === $checked) {
+                    return;
                 }
 
-                DB::table('role_permission')
-                    ->where('role_id', $roleId)
-                    ->where('permission_id', $permissionId)
-                    ->delete();
-            }
+                $checked
+                    ? DB::table('role_permission')->insert($row)
+                    : DB::table('role_permission')->where($row)->delete();
+
+                $label = 'Nhóm ' . DB::table('roles')->where('id', $roleId)->value('name')
+                    . ' · Quyền ' . DB::table('permissions')->where('id', $permissionId)->value('name') . ': ';
+                AuditTrialController::log('Đổi quyền của nhóm', 'role_permission', $roleId,
+                    $label . ($had ? 'Có' : 'Không'), $label . ($checked ? 'Có' : 'Không'));
+            });
 
             return response()->json(['success' => true]);
         } catch (\Exception $e) {
@@ -173,19 +179,25 @@ class RoleController extends Controller
                 if ($old->name !== $name) {
                     DB::table('user_management')->where('userGroup', $old->name)->update(['userGroup' => $name]);
                 }
+
+                AuditTrialController::log('Sửa nhóm quyền', 'roles', $id,
+                    "Tên: {$old->name} · Diễn giải: {$old->description}", "Tên: {$name} · Diễn giải: {$request->description}");
             });
 
             return redirect()->back()->with('success', 'Đã cập nhật nhóm quyền!');
         }
 
-        DB::table('roles')->insert([
-            'name' => $name,
-            'display_name' => $request->description,
-            'description' => $request->description,
-            'active' => 1,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        DB::transaction(function () use ($name, $request) {
+            $newId = DB::table('roles')->insertGetId([
+                'name' => $name,
+                'display_name' => $request->description,
+                'description' => $request->description,
+                'active' => 1,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            AuditTrialController::log('Tạo nhóm quyền', 'roles', $newId, 'NA', "Tên: {$name} · Diễn giải: {$request->description}");
+        });
 
         return redirect()->back()->with('success', 'Đã thêm nhóm quyền!');
     }
@@ -214,10 +226,15 @@ class RoleController extends Controller
 
         $active = $role->active ? 0 : 1;
 
-        DB::table('roles')->where('id', $id)->update([
-            'active' => $active,
-            'updated_at' => now(),
-        ]);
+        DB::transaction(function () use ($id, $role, $active) {
+            DB::table('roles')->where('id', $id)->update([
+                'active' => $active,
+                'updated_at' => now(),
+            ]);
+            $state = fn ($on) => "Nhóm {$role->name}: " . ($on ? 'Đang dùng' : 'Vô hiệu');
+            AuditTrialController::log($active ? 'Kích hoạt nhóm quyền' : 'Vô hiệu hoá nhóm quyền', 'roles', $id,
+                $state($role->active), $state($active));
+        });
 
         return redirect()->back()->with(
             'success',

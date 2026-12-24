@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages\User;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Pages\AuditTrail\AuditTrialController;
 use App\Support\PermissionGroups;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -96,22 +97,24 @@ class UserPermissionController extends Controller
                 }
             }
 
-            if ($state == 'inherit') {
-                DB::table('user_permission')
-                    ->where('user_id', $userId)
-                    ->where('permission_id', $permissionId)
-                    ->delete();
-            } else {
-                DB::table('user_permission')->updateOrInsert(
-                    [
-                        'user_id' => $userId,
-                        'permission_id' => $permissionId,
-                    ],
-                    [
-                        'is_denied' => $state == 'deny',
-                    ]
-                );
-            }
+            DB::transaction(function () use ($userId, $permissionId, $state) {
+                $row = ['user_id' => $userId, 'permission_id' => $permissionId];
+                $denied = DB::table('user_permission')->where($row)->value('is_denied');
+                $old = $denied === null ? 'inherit' : ($denied ? 'deny' : 'allow');
+                if ($old === $state) {
+                    return;
+                }
+
+                $state == 'inherit'
+                    ? DB::table('user_permission')->where($row)->delete()
+                    : DB::table('user_permission')->updateOrInsert($row, ['is_denied' => $state == 'deny']);
+
+                $names = ['inherit' => 'Theo nhóm quyền', 'allow' => 'Cho phép', 'deny' => 'Chặn'];
+                $label = 'User ' . DB::table('user_management')->where('id', $userId)->value('userName')
+                    . ' · Quyền ' . DB::table('permissions')->where('id', $permissionId)->value('name') . ': ';
+                AuditTrialController::log('Đổi quyền riêng của người dùng', 'user_permission', $userId,
+                    $label . $names[$old], $label . $names[$state]);
+            });
 
             return response()->json(['success' => true]);
         } catch (\Exception $e) {

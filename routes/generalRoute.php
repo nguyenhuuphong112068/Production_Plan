@@ -14,6 +14,9 @@ Route::post('/', [LoginController::class, 'login'])->name('login');
 
 Route::post('/changePassword', [LoginController::class, 'changePassword'])->name('changePassword');
 
+// Nhập lại mật khẩu trước thao tác quan trọng (Gantt)
+Route::post('/confirmPassword', [LoginController::class, 'confirmPassword'])->middleware(\App\Http\Middleware\CheckLogin::class)->name('confirmPassword');
+
 Route::get('/logout', [LoginController::class, 'logout'])->name('logout');
 
 Route::get('/home', [HomeController::class, 'showHomeForm'])->name('pages.general.home')->middleware(CheckLogin::class);

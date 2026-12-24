@@ -77,7 +77,6 @@ const MaintenanceCalender = () => {
   const [bkcCode, setBkcCode] = useState([]);
   const [lines, setLines] = useState(['S16']);
   const [allLines, setAllLines] = useState([]);
-  const [currentPassword, setCurrentPassword] = useState(null);
   const [userID, setUserID] = useState(null);
   const [userGroup, setUserGroup] = useState([]);
   const [userGroupName, setUserGroupName] = useState(null);
@@ -200,7 +199,6 @@ const MaintenanceCalender = () => {
 
 
           setPlan(filteredPlan);
-          setCurrentPassword(data.currentPassword ?? '')
           setQuota(data.quota);
           setOffDays(data.off_days);
           //setBkcCode(data.bkc_code);
@@ -2243,7 +2241,6 @@ const MaintenanceCalender = () => {
           selectedRows={selectedRows}
           setSelectedRows={setSelectedRows}
           resources={resources}
-          currentPassword={currentPassword}
           userID={userID}
           userGroup={userGroup}
           userGroupName={userGroupName}

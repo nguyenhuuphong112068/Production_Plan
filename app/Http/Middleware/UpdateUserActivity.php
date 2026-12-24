@@ -20,6 +20,9 @@ class UpdateUserActivity
         if (session()->has('user') && isset(session('user')['userId'])) {
             $userId = session('user')['userId'];
 
+            // Phiên mở trước 24/12/2026 còn giữ mật khẩu dạng đọc được -> xoá khỏi phiên
+            session()->forget('user.passWord');
+
             // Tài khoản bị vô hiệu hoá khi đang đăng nhập -> kết thúc phiên ngay. Đặt ở middleware
             // toàn cục (nhóm web) chứ không ở CheckLogin để không route nào lọt.
             if (! DB::table('user_management')->where('id', $userId)->value('isActive')) {

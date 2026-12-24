@@ -68,7 +68,6 @@ const AssignmentCalender = () => {
   const [bkcCode, setBkcCode] = useState([]);
   const [lines, setLines] = useState(['S16']);
   const [allLines, setAllLines] = useState([]);
-  const [currentPassword, setCurrentPassword] = useState(null);
   const [production, setProduction] = useState(null);
 
   const [activePlanMasterId, setActivePlanMasterId] = useState(null);
@@ -131,7 +130,6 @@ const AssignmentCalender = () => {
          
         if (!authorization){
           setPlan(data.plan);
-          setCurrentPassword (data.currentPassword??'')
           setQuota(data.quota);
           setOffDays (data.off_days);
           setBkcCode (data.bkc_code);
@@ -2664,7 +2662,6 @@ const AssignmentCalender = () => {
           resources={resources}
           type={type}
           production={production}
-          currentPassword={currentPassword}
           lines = {lines}
         />)}
 

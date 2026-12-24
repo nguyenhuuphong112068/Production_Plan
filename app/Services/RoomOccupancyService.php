@@ -244,7 +244,7 @@ class RoomOccupancyService
             return;
         }
 
-        $released = $this->releasedAt($ids);
+        $released = $this->releasedTurnStart($ids);
         $open = $this->openPlans($ids, $released);
         $details = $this->planDetails($open->flatten()->pluck('id')->all());
         $staff = $this->onDutyStaff($rooms);
@@ -438,7 +438,7 @@ class RoomOccupancyService
             return collect();
         }
 
-        $open = $this->openPlans($ids, $this->releasedAt($ids));
+        $open = $this->openPlans($ids, $this->releasedTurnStart($ids));
         $details = $this->planDetails($open->flatten()->pluck('id')->all());
 
         return $open->map(fn($rows) => $rows->map(fn($p) => $details->get($p->id))->filter()->values())
@@ -456,7 +456,7 @@ class RoomOccupancyService
     {
         $roomIds = array_values(array_unique(array_filter($roomIds)));
 
-        return $roomIds ? $this->openPlans($roomIds, $this->releasedAt($roomIds)) : collect();
+        return $roomIds ? $this->openPlans($roomIds, $this->releasedTurnStart($roomIds)) : collect();
     }
 
     /**
@@ -480,7 +480,7 @@ class RoomOccupancyService
             return [];
         }
 
-        $open = $this->openPlans($roomIds, $this->releasedAt($roomIds));
+        $open = $this->openPlans($roomIds, $this->releasedTurnStart($roomIds));
         $planned = DB::table('stage_plan')
             ->whereIn('id', $open->flatten()->pluck('id')->all() ?: [0])
             ->get(['id', 'stage_code', 'yields', 'start', 'end', 'start_clearning', 'end_clearning'])
@@ -573,25 +573,34 @@ class RoomOccupancyService
             ->values();
     }
 
-    /** Lần trả phòng gần nhất của từng phòng */
-    private function releasedAt(array $roomIds): array
+    /**
+     * Giờ Nhận phòng của lượt đã trả phòng gần nhất của từng phòng (MAX actual_start của các dòng đã có mốc trả phòng).
+     * 22/12/2026: trước đây lấy MAX giờ TRẢ phòng → lượt nhận chung BT có vệ sinh + HC/TI không vệ sinh (S15, 21/12):
+     * Trả phòng lúc kết thúc BT làm dòng HC xong hẳn (mốc trả = actual_end), giờ đó muộn hơn actual_start của cả lượt nên
+     * các dòng BT còn chờ / đang vệ sinh bị coi là bỏ quên → phòng hiện Sẵn sàng, mất nút Trả phòng vệ sinh.
+     */
+    private function releasedTurnStart(array $roomIds): array
     {
         return DB::table('stage_plan')
             ->whereIn('resourceId', $roomIds)
             ->where('active', 1)
+            ->whereNotNull('actual_start')
+            ->whereRaw('(' . self::RELEASE_SQL . ') IS NOT NULL')
             ->groupBy('resourceId')
-            ->selectRaw('resourceId, MAX(' . self::RELEASE_SQL . ') AS released_at')
-            ->pluck('released_at', 'resourceId')
+            ->selectRaw('resourceId, MAX(actual_start) AS turn_start')
+            ->pluck('turn_start', 'resourceId')
             ->filter()
             ->all();
     }
 
     /**
-     * Các lô đang giữ phòng: đã nhận phòng (actual_start), chưa trả phòng, nhận sau lần trả phòng gần nhất.
+     * Các lô đang giữ phòng: đã nhận phòng (actual_start), chưa trả phòng, không có lượt nhận phòng SAU nó đã được trả
+     * phòng ($released = releasedTurnStart; cùng lượt nhận - cùng actual_start - thì không loại nhau).
      * Phòng gói đầu (room.max_parallel = n > 1): lô 1 trả phòng khi lô 2 còn chạy nên không lọc lô sản xuất theo lần trả
      * phòng gần nhất; lô chỉ bị coi là bỏ quên khi đã có từ n lô nhận phòng SAU nó được trả phòng (n = PARALLEL_UNLIMITED
      * thì coi như không bao giờ). Lịch bảo trì / sự kiện khác không nhận gói đầu nên vẫn lọc theo lần trả phòng gần nhất
-     * (03/12/2026: LT2 có lịch BT 14/10 quên trả phòng vệ sinh, đổi sang không giới hạn thì hiện lại).
+     * (03/12/2026: LT2 có lịch BT 14/10 quên trả phòng vệ sinh, đổi sang không giới hạn thì hiện lại), và bị coi là bỏ
+     * quên ngay khi phòng đã nhận lượt mới hơn.
      */
     private function openPlans(array $roomIds, array $released): Collection
     {
@@ -617,11 +626,28 @@ class RoomOccupancyService
             ->get(['resourceId', 'actual_start'])
             ->groupBy('resourceId');
 
+        // Lịch BT / sự kiện khác không nằm chung phòng với lượt nhận khác: phòng đã nhận lượt mới hơn (dù chưa trả phòng) thì
+        // lịch cũ là bỏ quên Trả phòng vệ sinh (S10+S11 19/12/2026: BT chờ VS rồi nhận lô PC 22/12)
+        $notLotRooms = $open->filter(fn($p) => in_array((int) $p->stage_code, self::NOT_LOT_STAGES, true))
+            ->pluck('resourceId')->unique()->values()->all();
+        $latestStart = !$notLotRooms ? [] : DB::table('stage_plan')
+            ->whereIn('resourceId', $notLotRooms)
+            ->where('active', 1)
+            ->where('actual_start', '>=', self::TRACK_FROM)
+            ->groupBy('resourceId')
+            ->selectRaw('resourceId, MAX(actual_start) AS latest')
+            ->pluck('latest', 'resourceId')
+            ->all();
+
         return $open
-            ->filter(function ($p) use ($released, $parallel, $closed) {
+            ->filter(function ($p) use ($released, $parallel, $closed, $latestStart) {
+                $notLot = in_array((int) $p->stage_code, self::NOT_LOT_STAGES, true);
                 $n = (int) ($parallel[$p->resourceId] ?? 0);
-                if ($n && !in_array((int) $p->stage_code, self::NOT_LOT_STAGES, true)) {
+                if ($n && !$notLot) {
                     return $closed->get($p->resourceId, collect())->where('actual_start', '>', $p->actual_start)->count() < $n;
+                }
+                if ($notLot && isset($latestStart[$p->resourceId]) && $latestStart[$p->resourceId] > $p->actual_start) {
+                    return false;
                 }
                 return !isset($released[$p->resourceId]) || $p->actual_start >= $released[$p->resourceId];
             })
@@ -1332,7 +1358,7 @@ class RoomOccupancyService
             }
 
             $after = $this->stateOf($this->planDetails(
-                $this->openPlans([$room->id], $this->releasedAt([$room->id]))->get($room->id, collect())->pluck('id')->all()
+                $this->openPlans([$room->id], $this->releasedTurnStart([$room->id]))->get($room->id, collect())->pluck('id')->all()
             )->values());
 
             // Tịnh tuyến: Trả phòng lô sản xuất; Trả phòng lần cuối của lịch bảo trì (VS sau BT, hoặc HC không vệ sinh) thì
@@ -1633,7 +1659,7 @@ class RoomOccupancyService
             throw new ProductionExecutionException('❌ Không tìm thấy phòng sản xuất', 404);
         }
 
-        $ids = $this->openPlans([$room->id], $this->releasedAt([$room->id]))->get($room->id, collect())->pluck('id')->all();
+        $ids = $this->openPlans([$room->id], $this->releasedTurnStart([$room->id]))->get($room->id, collect())->pluck('id')->all();
         $plans = $this->planDetails($ids)->values();
         $state = $this->stateOf($plans);
         if (!in_array($state, $expected, true)) {

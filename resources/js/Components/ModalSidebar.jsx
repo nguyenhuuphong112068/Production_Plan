@@ -17,9 +17,23 @@ import axios from "axios";
 // Form "Tạo Mới Sự Kiện" (9. Sự Kiện Khác) lúc mở / sau khi lưu
 const EMPTY_ORDER_PLAN = { checkedClearning: false, title: null, batch: "NA", level: 1 };
 
+// Máy chủ kiểm tra mật khẩu người đang đăng nhập; sai / lỗi thì báo và trả về false.
+// Hết phiên thì axios nhận trang đăng nhập (HTML) chứ không phải { ok: true }.
+const confirmPassword = async (password) => {
+  let message = "Không kiểm tra được mật khẩu, vui lòng tải lại trang.";
+  try {
+    const res = await axios.post('/confirmPassword', { password });
+    if (res.data?.ok === true) return true;
+  } catch (err) {
+    message = err.response?.data?.message || message;
+  }
+  Swal.fire({ icon: "error", title: message, timer: 2500, showConfirmButton: false });
+  return false;
+};
+
 const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
   setPercentShow, selectedRows, setSelectedRows, resources,
-  type, currentPassword, lines, multiStage, setMultiStage,
+  type, lines, multiStage, setMultiStage,
   isMaintenance = false, excludeMaintenance = false, production }) => {
 
   const wrapperRef = useRef(null);
@@ -751,16 +765,7 @@ const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
     if (!value) return;
     const { password, sortType } = value;
 
-    if (password !== currentPassword) {
-      Swal.fire({
-        icon: "error",
-        title: "Sai mật khẩu!",
-        text: "Vui lòng thử lại.",
-        timer: 1500,
-        showConfirmButton: false,
-      });
-      return;
-    }
+    if (!(await confirmPassword(password))) return;
 
 
     if (isSaving) return;
@@ -838,16 +843,7 @@ const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
 
     if (!password) return;
 
-    if (password !== currentPassword) {
-      Swal.fire({
-        icon: "error",
-        title: "Sai mật khẩu!",
-        text: "Vui lòng thử lại.",
-        timer: 1500,
-        showConfirmButton: false,
-      });
-      return;
-    }
+    if (!(await confirmPassword(password))) return;
 
 
     if (isSaving) return;
@@ -1316,15 +1312,7 @@ const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
     // 2️⃣ Validate mật khẩu
     const { password, sortType, responseDate } = formData;
 
-    if (password !== currentPassword) {
-      Swal.fire({
-        icon: "error",
-        title: "Sai mật khẩu!",
-        timer: 1500,
-        showConfirmButton: false,
-      });
-      return;
-    }
+    if (!(await confirmPassword(password))) return;
 
     // 3️⃣ Nếu sort theo response → bắt buộc chọn dòng
 
