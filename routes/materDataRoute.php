@@ -12,15 +12,11 @@ use App\Http\Controllers\Pages\MaterData\StageGroupController;
 use App\Http\Controllers\Pages\MaterData\DepartmentController;
 use App\Http\Controllers\Pages\MaterData\BlisterMoldController;
 use App\Http\Controllers\Pages\MaterData\BlisterTypeController;
-use App\Http\Controllers\UploadDataController;
 use App\Http\Middleware\CheckLogin;
 use Illuminate\Support\Facades\Route;
 
 
 
-Route::get('/upload', [UploadDataController::class, 'index'])->name('upload.form_load');
-Route::POST('/import', [UploadDataController::class, 'import'])->name('upload.import');
-Route::POST('/import_permission', [UploadDataController::class, 'import_permission'])->name('upload.import_permission');
 
 
 Route::prefix('/materData')

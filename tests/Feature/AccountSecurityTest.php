@@ -155,6 +155,27 @@ class AccountSecurityTest extends TestCase
         $this->postJson('/confirmPassword', ['password' => self::PASSWORD])->assertStatus(429);
     }
 
+    public function test_account_locks_after_configured_attempts(): void
+    {
+        config(['security.max_login_attempts' => 2]);
+
+        $this->post('/', ['username' => 'viewer', 'passWord' => 'sai']);
+        $this->assertEquals(0, DB::table('user_management')->where('id', 2)->value('isLocked'));
+        $this->post('/', ['username' => 'viewer', 'passWord' => 'sai']);
+        $this->assertEquals(1, DB::table('user_management')->where('id', 2)->value('isLocked'));
+
+        // Đang khoá thì mật khẩu đúng cũng không vào được
+        $this->post('/', ['username' => 'viewer', 'passWord' => self::PASSWORD])->assertRedirect(route('login'));
+        $this->assertNull(session('user'));
+    }
+
+    public function test_import_pages_are_removed(): void
+    {
+        $this->get('/upload')->assertNotFound();
+        $this->post('/import')->assertNotFound();
+        $this->post('/import_permission')->assertNotFound();
+    }
+
     public function test_user_changes_are_audited_without_password(): void
     {
         $this->asAdmin();

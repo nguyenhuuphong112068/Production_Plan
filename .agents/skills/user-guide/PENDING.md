@@ -12,7 +12,7 @@ Mỗi mục: ngày · mục hướng dẫn (`<khoá>#<id mục>`) · thay đổi
 
 - 17/12/2026 · (tuỳ chọn) ảnh chưa chụp vì DB local chưa có dữ liệu: Gantt có ngày PX đi làm (nền xanh lá – bảng off_days_exception local trống), hộp thoại Khai báo nhóm API / bảng BTP sử dụng, huy hiệu 📦 đỏ / nhãn ⛔ thiếu định mức ĐGTC. Chữ hướng dẫn đã mô tả đủ.
 
-- 24/12/2026 · `phanQuyen` (mục Audit Trail / 21 CFR) · Audit Trail nay ghi thêm: tạo / sửa / vô hiệu hoá / kích hoạt người dùng, tạo / sửa / vô hiệu hoá nhóm quyền, đổi quyền của nhóm, đổi quyền riêng của người dùng (có giá trị cũ – mới, không ghi mật khẩu). Gantt: nhập sai mật khẩu xác nhận 5 lần (tạo / xoá mã chiến dịch, sắp xếp lại) phải chờ 15 phút. Việc: bổ sung chữ.
+- 24/12/2026 · `phanQuyen` (mục Audit Trail / 21 CFR) · Audit Trail nay ghi thêm: tạo / sửa / vô hiệu hoá / kích hoạt người dùng, tạo / sửa / vô hiệu hoá nhóm quyền, đổi quyền của nhóm, đổi quyền riêng của người dùng (có giá trị cũ – mới, không ghi mật khẩu). Khoá tài khoản sau 2 lần nhập sai (`AUTH_MAX_LOGIN_ATTEMPTS`, hướng dẫn tự hiện theo cấu hình). Gantt: nhập sai mật khẩu xác nhận 2 lần (tạo / xoá mã chiến dịch, sắp xếp lại) phải chờ 15 phút. Việc: bổ sung chữ.
 
 ## Đã cập nhật
 
