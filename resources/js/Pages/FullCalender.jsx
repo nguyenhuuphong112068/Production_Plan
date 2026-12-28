@@ -2448,6 +2448,7 @@ const ScheduleTest = () => {
       // = phòng chưa Trả phòng quá giờ dự kiến, chỉ đẩy các lô sau
       const auto = String(run.created_by || '').startsWith('Tự động (quét');
       const action = run.rows.some(isOverdueRow) ? 'quá giờ chưa Nhận phòng, tự động dời'
+        : delta === 0 && !run.rows.some(isSourceRow) ? 'đang giữ phòng, đẩy lô đè lên khoảng giữ phòng,'
         : auto ? 'chưa Trả phòng quá giờ dự kiến, tự động đẩy lô sau'
         : run.rows.some(isSourceRow) ? 'xác nhận sản xuất' : 'hoàn thành';
       const header = `
@@ -6165,12 +6166,18 @@ const ScheduleTest = () => {
               });
 
               axios.post('/Schedual/restore_schedualer', { bkc_code: bkcCode })
-                .then(() => {
+                .then((res) => {
+                  const { affected = 0, skipped_running: running = 0, reroute = {} } = res.data || {};
                   Swal.fire({
-                    icon: 'success',
+                    icon: reroute.errors || reroute.pending ? 'warning' : 'success',
                     title: 'Khôi phục thành công',
-                    timer: 1500,
-                    showConfirmButton: false
+                    html: [
+                      `Đã đổi lịch <b>${affected}</b> lô.`,
+                      running ? `Giữ nguyên <b>${running}</b> lô đã Nhận phòng.` : '',
+                      reroute.shifted ? `Đẩy lui <b>${reroute.shifted}</b> lô ở <b>${reroute.rooms}</b> phòng đang mở.` : '',
+                      reroute.errors || reroute.pending
+                        ? `Còn <b>${(reroute.errors || 0) + (reroute.pending || 0)}</b> phòng đang mở chưa xếp lại, lệnh quét tự động sẽ làm nốt trong khoảng 15 phút.` : '',
+                    ].filter(Boolean).join('<br>'),
                   });
 
                   setLoading(v => !v); // reload calendar

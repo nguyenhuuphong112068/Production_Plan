@@ -3,6 +3,10 @@
 namespace App\Http\Controllers\Pages\Schedual;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Pages\AuditTrail\AuditTrialController;
+use App\Console\Commands\RerouteOverdueBatches;
+use App\Services\RerouteBusyException;
+use App\Services\RerouteLock;
 use App\Services\RoomOccupancyService;
 use App\Services\ScheduleRerouteService;
 use App\Services\SchedulingLock;
@@ -20,6 +24,7 @@ use App\Services\OfflineSecondaryService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -40,6 +45,9 @@ class SchedualController extends Controller
      *  Từ 07/11/2026 cột room.require_mold không còn dùng.
      */
     public const MOLD_STAGES = [5, 7];
+
+    /** Khôi phục bản sao lưu: thời gian tối đa xếp lại các phòng đang mở trong request, phần còn lại để lệnh quét làm nốt */
+    private const RESTORE_REROUTE_SECONDS = 25;
 
     protected $moldSchedules = [];
 
@@ -6644,50 +6652,33 @@ class SchedualController extends Controller
             ], 422);
         }
 
+        $department = session('user.production_code');
+
         try {
+            // Giữ khóa tịnh tuyến: không để Nhận / Trả phòng hay lệnh quét mỗi giờ xen vào giữa lúc ghi đè lịch
+            $result = RerouteLock::run($department, function () use ($bkcCode, $department) {
+                $restored = DB::transaction(fn() => $this->restoreFromBackup($bkcCode, $department));
 
-            DB::beginTransaction();
+                // Bản sao lưu mang giờ cũ: xếp lại ngay lô đè lên các lô đang giữ phòng. Lỗi ở đây không hủy việc khôi phục
+                try {
+                    $reroute = app(ScheduleRerouteService::class)->rerouteOpenRooms($department, self::RESTORE_REROUTE_SECONDS);
+                } catch (\Throwable $e) {
+                    Log::error('Reroute after restore error', ['bkc_code' => $bkcCode, 'message' => $e->getMessage()]);
+                    $reroute = ['rooms' => 0, 'shifted' => 0, 'errors' => 1, 'pending' => 0];
+                }
+                // Còn phòng chưa xếp lại: cho lệnh quét chạy lại ở lượt 15 phút kế tiếp dù giờ này đã quét xong
+                if ($reroute['errors'] || $reroute['pending']) {
+                    Cache::forget(RerouteOverdueBatches::DONE_KEY . $department);
+                }
 
-            // Lịch sắp bị ghi đè bằng bản sao lưu -> xác nhận của Lead phải được lấy lại
-            $restoredIds = DB::table('stage_plan as sp')
-                ->join('stage_plan_bkc as bkc', 'bkc.stage_plan_id', '=', 'sp.id')
-                ->where('sp.finished', 0)
-                ->where('sp.deparment_code', session('user.production_code'))
-                ->where('bkc.bkc_code', $bkcCode)
-                ->pluck('sp.id');
+                return $restored + ['reroute' => $reroute];
+            }, 20);
 
-            $affected = DB::table('stage_plan as sp')
-                ->join('stage_plan_bkc as bkc', 'bkc.stage_plan_id', '=', 'sp.id')
-                ->where('sp.finished', 0)
-                ->where('sp.deparment_code', session('user.production_code'))
-                ->where('bkc.bkc_code', $bkcCode)
-                ->update([
-                    'sp.start' => DB::raw('bkc.start'),
-                    'sp.end' => DB::raw('bkc.end'),
-                    'sp.resourceId' => DB::raw('bkc.resourceId'),
-                    'sp.start_clearning' => DB::raw('bkc.start_clearning'),
-                    'sp.end_clearning' => DB::raw('bkc.end_clearning'),
-                    'sp.schedualed' => DB::raw('bkc.schedualed'),
-                    'sp.order_by' => DB::raw('bkc.order_by'),
-                    'sp.order_by_line' => DB::raw('bkc.order_by_line'),
-                    'sp.campaign_code' => DB::raw('bkc.campaign_code'),
-                    'sp.immediately' => DB::raw('bkc.immediately'),
-                    'sp.blister_mold_id' => DB::raw('bkc.blister_mold_id'),
-                    'sp.first_in_campaign' => DB::raw('bkc.first_in_campaign'),
+            return response()->json(['success' => true] + $result);
+        } catch (RerouteBusyException $e) {
 
-                ]);
-
-            LeadConfirmation::reset($restoredIds);
-
-            DB::commit();
-
-            return response()->json([
-                'success' => true,
-                'affected' => $affected,
-            ]);
-        } catch (\Throwable  $e) {
-
-            DB::rollBack();
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 409);
+        } catch (\Throwable $e) {
 
             Log::error('Restore scheduler error', [
                 'bkc_code' => $bkcCode,
@@ -6700,6 +6691,60 @@ class SchedualController extends Controller
                 'message' => 'Khôi phục thất bại, vui lòng kiểm tra log',
             ], 500);
         }
+    }
+
+    /**
+     * Ghi giờ / phòng của bản sao lưu $bkcCode đè lên các lô CHƯA Nhận phòng, chưa hoàn thành của phân xưởng (gọi trong
+     * transaction). Từ 28/12/2026: lô đã Nhận phòng giữ nguyên lịch (giờ lý thuyết là mốc tính giờ dự kiến trả phòng); lô có
+     * đổi được ghi người / giờ sửa, stage_plan_history và 1 dòng Audit Trail cho cả lần khôi phục.
+     *
+     * @return array{affected: int, skipped_running: int}
+     */
+    private function restoreFromBackup(string $bkcCode, string $department): array
+    {
+        $columns = ['start', 'end', 'resourceId', 'start_clearning', 'end_clearning', 'schedualed', 'order_by', 'order_by_line',
+            'campaign_code', 'immediately', 'blister_mold_id', 'first_in_campaign'];
+        $differs = '(' . implode(' OR ', array_map(fn($c) => "NOT (sp.`$c` <=> bkc.`$c`)", $columns)) . ')';
+
+        $base = fn() => DB::table('stage_plan as sp')
+            ->join('stage_plan_bkc as bkc', 'bkc.stage_plan_id', '=', 'sp.id')
+            ->where('sp.finished', 0)
+            ->where('sp.deparment_code', $department)
+            ->where('bkc.bkc_code', $bkcCode)
+            ->whereRaw($differs);
+
+        $running = $base()->whereNotNull('sp.actual_start')->distinct()->count('sp.id');
+
+        $before = $base()->whereNull('sp.actual_start')->lockForUpdate()
+            ->get(['sp.id', 'sp.submit'])->unique('id')->keyBy('id');
+
+        if ($before->isNotEmpty()) {
+            $versions = StagePlanHistory::versions($before->keys()->all());
+
+            $base()->whereNull('sp.actual_start')->update(
+                collect($columns)->mapWithKeys(fn($c) => ["sp.$c" => DB::raw("bkc.`$c`")])->all() + [
+                    'sp.schedualed_by' => session('user')['fullName'] ?? 'System',
+                    'sp.schedualed_at' => now(),
+                ]
+            );
+
+            // Lịch bị ghi đè bằng bản sao lưu -> xác nhận của Lead phải được lấy lại
+            foreach ($before->keys()->chunk(1000) as $chunk) {
+                LeadConfirmation::reset($chunk);
+
+                // Như tịnh tuyến: ghi lô đã submit hoặc đã có phiên bản; lô chưa submit lần nào thì lúc submit mới ghi
+                foreach (DB::table('stage_plan')->whereIn('id', $chunk->values()->all())->get() as $row) {
+                    if ((int) $before[$row->id]->submit === 1 || isset($versions[$row->id])) {
+                        StagePlanHistory::record($row, 'Khôi phục bản sao lưu ' . $bkcCode, ($versions[$row->id] ?? 0) + 1);
+                    }
+                }
+            }
+        }
+
+        AuditTrialController::log('Khôi phục bản sao lưu lịch', 'stage_plan', 0, 'NA',
+            "Phân xưởng {$department} · bản sao lưu {$bkcCode} · {$before->count()} lô đổi lịch · bỏ qua {$running} lô đã Nhận phòng");
+
+        return ['affected' => $before->count(), 'skipped_running' => $running];
     }
 
     protected function skipOffTime(Carbon $time, array $offDateList, ?int $roomId = null): Carbon

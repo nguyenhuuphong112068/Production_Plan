@@ -19,6 +19,7 @@ use Throwable;
  * Phân xưởng đang bật công tắc tịnh tuyến (schedule_reroute_settings.realtime_reroute), 2 bước:
  *   1. Phòng đang mở bởi lô sản xuất đã quá giờ dự kiến trả phòng (Nhận phòng + thời lượng theo lịch) từ 30 phút: coi lô xong
  *      lúc giờ quét, CHỈ đẩy lui các lô sau trên phòng và công đoạn sau (ScheduleRerouteService::rerouteOverrun, 27/11/2026).
+ *      Chưa quá giờ: đẩy lô sau bắt đầu trước giờ dự kiến trả phòng từ 30 phút (HELD_OVERLAP_MIN_SECONDS, 28/12/2026).
  *   2. Lô Cân → Đóng gói chưa Nhận phòng mà
  * giờ bắt đầu lý thuyết đã qua từ 30 phút, trong 2 ngày gần nhất, ở phòng đang KHÔNG mở (không có lô / lịch BT đã Nhận phòng
  * chưa Trả phòng), được dời tới giờ quét và CHỈ đẩy lui các lô sau (ScheduleRerouteService::rerouteOverdue). Xét lần lượt theo

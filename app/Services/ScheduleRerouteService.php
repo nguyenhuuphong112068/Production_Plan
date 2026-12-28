@@ -140,6 +140,12 @@ class ScheduleRerouteService
     public const HELD_REASON_PREFIX = 'Tịnh tuyến tự động: lô đè lên lô đang giữ phòng';
 
     /**
+     * Lần quét với phòng đang mở CHƯA quá giờ dự kiến trả phòng (user duyệt 28/12/2026): lô đứng SAU lô đang giữ phòng mà bắt đầu
+     * trước giờ dự kiến trả phòng từ ngưỡng này thì bị đẩy ra sau. Chồng ít hơn thì để khoảng trống trên lịch hấp thụ.
+     */
+    public const HELD_OVERLAP_MIN_SECONDS = 1800;
+
+    /**
      * [Nhận phòng] lịch BT / HC / TI (user duyệt 28/11/2026, thay quy tắc 07/10/2026 "nhận phòng bảo trì không tịnh tuyến"):
      * phòng bị lịch bảo trì giữ từ Nhận phòng tới giờ dự kiến trả phòng (maintenanceProjectedFinish). Lô sản xuất chưa Nhận
      * phòng nằm đè lên khoảng đó (kể cả chồng giờ có sẵn trên lịch lý thuyết) bị đẩy ra sau, các lô sau đẩy theo. Chỉ đẩy lui.
@@ -476,9 +482,71 @@ class ScheduleRerouteService
                 return $this->runMaintenanceUnlocked($fresh, self::TRIGGER_MAINTENANCE_OVERRUN, $hold['projected'], $finish);
             }
 
-            // Chưa quá giờ: chỉ đẩy lô nhận lệch thứ tự đè lên khoảng giữ phòng (độ lệch 0, không đẩy lô sau)
+            // Chưa quá giờ (độ lệch 0): đẩy lô nhận lệch thứ tự đè lên khoảng giữ phòng, và lô đứng sau bắt đầu trước giờ dự
+            // kiến trả phòng từ HELD_OVERLAP_MIN_SECONDS (28/12/2026)
             return $this->runUnlocked($fresh, self::TRIGGER_OVERRUN, $hold['overrun'] ? self::scanSlot($now) : $hold['projected'], $hold['projected']);
         }, 0);
+    }
+
+    /**
+     * Xếp lại ngay các phòng đang mở của phân xưởng (sau khi khôi phục bản sao lưu lịch, 28/12/2026): như bước 1 của lệnh quét
+     * mỗi giờ, từng phòng một. Lỗi ở 1 phòng không chặn phòng khác. Công tắc tịnh tuyến tắt thì không làm gì.
+     * Quá $maxSeconds thì dừng, số phòng chưa xét trả ở pending (nơi gọi để lệnh quét làm nốt).
+     *
+     * @return array{rooms: int, shifted: int, errors: int, pending: int}
+     */
+    public function rerouteOpenRooms(string $deparmentCode, ?int $maxSeconds = null): array
+    {
+        $startedAt = microtime(true);
+        $result = ['rooms' => 0, 'shifted' => 0, 'errors' => 0, 'pending' => 0];
+        if (! RealtimeRerouteSwitch::enabled($deparmentCode)) {
+            return $result;
+        }
+
+        $roomIds = DB::table('room')
+            ->where('deparment_code', $deparmentCode)
+            ->where('active', 1)
+            ->where('only_maintenance', 0)
+            ->whereIn('stage_code', self::OVERDUE_STAGES)
+            ->pluck('id')->map(fn($id) => (int) $id)->all();
+
+        $holds = collect(self::overrunHolds($roomIds, now()->getTimestamp()))->sortBy('projected');
+        // Giờ bắt đầu sớm nhất của lô chưa Nhận phòng trên từng phòng
+        $firstWaiting = DB::table('stage_plan')
+            ->whereIn('resourceId', $holds->keys()->all())
+            ->where('active', 1)->where('finished', 0)->whereNull('actual_start')
+            ->where('start', '>=', now()->subSeconds(self::OVERDUE_LOOKBACK_SECONDS))
+            ->groupBy('resourceId')->selectRaw('resourceId, MIN(start) as s')->pluck('s', 'resourceId');
+
+        foreach ($holds as $roomId => $hold) {
+            // Chưa quá giờ và không lô nào bắt đầu trước giờ dự kiến trả phòng: không có gì để đẩy, khỏi nạp cả lịch
+            if (! $hold['overrun'] && (! isset($firstWaiting[$roomId])
+                || Carbon::parse($firstWaiting[$roomId])->getTimestamp() >= $hold['projected'])) {
+                continue;
+            }
+            if ($maxSeconds !== null && microtime(true) - $startedAt > $maxSeconds) {
+                $result['pending']++;
+
+                continue;
+            }
+            try {
+                $r = $this->rerouteOverrun($hold['id']);
+            } catch (\Throwable $e) {
+                $result['errors']++;
+                Log::error('[Reroute] Xếp lại phòng đang mở thất bại cho stage_plan ' . $hold['id'], [
+                    'error' => $e->getMessage(),
+                    'trace' => $e->getTraceAsString(),
+                ]);
+
+                continue;
+            }
+            if ($r['run_code']) {
+                $result['rooms']++;
+                $result['shifted'] += count($r['changes']);
+            }
+        }
+
+        return $result;
     }
 
     /**
@@ -718,7 +786,9 @@ class ScheduleRerouteService
 
         // Lô gốc đang giữ phòng (Nhận phòng, ✓, quét quá giờ): lô chưa Nhận phòng đứng TRƯỚC nó trên lịch lý thuyết mà đè
         // lên khoảng giữ phòng (lô nhận lệch thứ tự) bị đẩy ra sau giờ dự kiến trả phòng (28/11/2026)
-        $seeds = $this->nodes[$source->id]['held'] ? $this->placeHeldOverlaps((int) $source->id, true) : [];
+        // Quét phòng chưa quá giờ: thêm lô đứng SAU bắt đầu trước giờ dự kiến trả phòng (28/12/2026); đã quá giờ thì propagate lo
+        $seeds = $this->nodes[$source->id]['held']
+            ? $this->placeHeldOverlaps((int) $source->id, true, $trigger === self::TRIGGER_OVERRUN && ! $propagate) : [];
 
         // Nhận phòng 1 dòng của cặp ĐGSC / ĐGTC Online, trễ dưới ngưỡng (không lan truyền): dòng kia vẫn về cùng giờ bắt đầu,
         // giữ thời lượng; các lô sau không bị đẩy (như quy tắc trễ dưới 30 phút của chính dòng được Nhận phòng)
@@ -867,10 +937,13 @@ class ScheduleRerouteService
      * tiếp nhau từ curFinish theo thứ tự trên phòng (tránh khối cố định). $onlyPlannedBefore: chỉ xét lô có giờ bắt đầu lý
      * thuyết TRƯỚC giờ bắt đầu lý thuyết của $id (lô sản xuất nhận lệch thứ tự); lô đứng sau theo dõi quy tắc trễ 30 phút /
      * quét quá giờ như cũ. Lịch bảo trì: mọi lô đè lên.
+     * $pushLater (quét phòng chưa quá giờ, 28/12/2026): xét cả lô đứng SAU, nếu bắt đầu trước curFinish từ
+     * HELD_OVERLAP_MIN_SECONDS — kể cả lô đã trôi qua trọn trước giờ Nhận phòng (chưa chạy thì vẫn phải chờ phòng), trong
+     * OVERDUE_LOOKBACK_SECONDS gần nhất như lệnh quét lô quá giờ.
      *
      * @return array<int, array{0: int, 1: string}> id lô đã đặt => [id lô ràng buộc, loại ràng buộc] (cho propagate)
      */
-    private function placeHeldOverlaps(int $id, bool $onlyPlannedBefore): array
+    private function placeHeldOverlaps(int $id, bool $onlyPlannedBefore, bool $pushLater = false): array
     {
         $h = $this->nodes[$id];
         if ($h['room'] === null) {
@@ -882,9 +955,15 @@ class ScheduleRerouteService
         $seeds = [];
         foreach ($this->roomOrder[$h['room']] ?? [] as $other) {
             $o = $this->nodes[$other];
-            if ($other === $id || ! $o['movable'] || $o['curStart'] >= $h['curFinish'] || $o['curFinish'] <= $h['curStart']
-                || $this->samePackGroup($h, $o)
-                || ($onlyPlannedBefore && $o['origStart'] >= $h['planStart'])) {
+            if ($other === $id || ! $o['movable'] || $o['curStart'] >= $h['curFinish'] || $this->samePackGroup($h, $o)) {
+                continue;
+            }
+            if ($onlyPlannedBefore && $o['origStart'] >= $h['planStart']) {
+                if (! $pushLater || $h['curFinish'] - $o['curStart'] < self::HELD_OVERLAP_MIN_SECONDS
+                    || $o['curStart'] < now()->getTimestamp() - self::OVERDUE_LOOKBACK_SECONDS) {
+                    continue;
+                }
+            } elseif ($o['curFinish'] <= $h['curStart']) {
                 continue;
             }
             $placed = $this->avoidFixedBlocks($other, $this->place($other, max($cursor, $o['curStart'])));
@@ -1004,6 +1083,7 @@ class ScheduleRerouteService
         $skipped = 0;
 
         DB::transaction(function () use ($logs, $offDays, $user, $runCode, &$restored, &$skipped) {
+            $versions = StagePlanHistory::versions($logs->pluck('stage_plan_id')->map(fn($id) => (int) $id)->unique()->values()->all());
             foreach ($logs as $log) {
                 $row = DB::table('stage_plan')->where('id', $log->stage_plan_id)->first();
 
@@ -1021,7 +1101,8 @@ class ScheduleRerouteService
                         continue;
                     }
 
-                    $this->writeSourceCleaning($row, $log->old_start_clearning, $log->old_end_clearning, self::TYPE_OF_CHANGE_UNDO);
+                    $this->writeSourceCleaning($row, $log->old_start_clearning, $log->old_end_clearning, self::TYPE_OF_CHANGE_UNDO,
+                        $versions[$row->id] ?? 0);
                     $restored++;
 
                     continue;
@@ -1044,7 +1125,7 @@ class ScheduleRerouteService
                     'end' => $log->old_end,
                     'start_clearning' => $log->old_start_clearning,
                     'end_clearning' => $log->old_end_clearning,
-                ], $offDays, $user, self::TYPE_OF_CHANGE_UNDO);
+                ], $offDays, $user, self::TYPE_OF_CHANGE_UNDO, $versions[$row->id] ?? 0);
 
                 $restored++;
             }
@@ -1953,9 +2034,11 @@ class ScheduleRerouteService
 
         DB::transaction(function () use ($runCode, $source, $deltaMinutes, $changes, $sourceChange, $reason, $offDays, $user, $department) {
             $logs = [];
+            $versions = StagePlanHistory::versions(array_merge($sourceChange ? [(int) $source->id] : [], array_keys($changes)));
 
             if ($sourceChange) {
-                $this->writeSourceCleaning($source, $sourceChange['new']['start_clearning'], $sourceChange['new']['end_clearning'], $reason);
+                $this->writeSourceCleaning($source, $sourceChange['new']['start_clearning'], $sourceChange['new']['end_clearning'], $reason,
+                    $versions[$source->id] ?? 0);
 
                 $logs[] = [
                     'run_code' => $runCode,
@@ -1985,7 +2068,7 @@ class ScheduleRerouteService
                     continue;
                 }
 
-                $this->writeTimes($row, $c['new'], $offDays, $user, $reason);
+                $this->writeTimes($row, $c['new'], $offDays, $user, $reason, $versions[$id] ?? 0);
 
                 $logs[] = [
                     'run_code' => $runCode,
@@ -2021,7 +2104,7 @@ class ScheduleRerouteService
      * Khác update(): giữ nguyên cờ submit và xác nhận của Lead (comfirm_of_lead), vì đây là dịch tự động theo
      * xác nhận hoàn thành, không phải người lập lịch sửa tay; thay đổi đã được ghi vào stage_plan_history kèm lý do.
      */
-    private function writeTimes(object $row, array $times, array $offDays, string $user, string $typeOfChange): void
+    private function writeTimes(object $row, array $times, array $offDays, string $user, string $typeOfChange, int $version): void
     {
         $update = [
             'start' => $times['start'],
@@ -2050,21 +2133,21 @@ class ScheduleRerouteService
             PackagingDate::sync($row->id, $receiveDate, 1, 'ScheduleRerouteService');
         }
 
-        $this->recordHistory($row, $typeOfChange);
+        $this->recordHistory($row, $typeOfChange, $version);
     }
 
     /**
      * Dời vệ sinh lý thuyết của lô gốc. Lô đang chạy / đã chạy nên chỉ đổi giờ vệ sinh,
      * không đụng giờ sản xuất lý thuyết và các cờ submit / xác nhận của lô.
      */
-    private function writeSourceCleaning(object $row, ?string $startClearning, ?string $endClearning, string $typeOfChange): void
+    private function writeSourceCleaning(object $row, ?string $startClearning, ?string $endClearning, string $typeOfChange, int $version): void
     {
         DB::table('stage_plan')->where('id', $row->id)->update([
             'start_clearning' => $startClearning,
             'end_clearning' => $endClearning,
         ]);
 
-        $this->recordHistory($row, $typeOfChange);
+        $this->recordHistory($row, $typeOfChange, $version);
     }
 
     /**
@@ -2075,14 +2158,15 @@ class ScheduleRerouteService
      * lúc submit sẽ ghi "Tạo Mới Lịch". Submit bỏ qua lô có phiên bản mới nhất trùng giờ, nên không bị ghi trùng.
      *
      * @param  object  $row  Dòng stage_plan TRƯỚC khi cập nhật (để lấy cờ submit cũ)
+     * @param  int  $version  số phiên bản mới nhất hiện có (StagePlanHistory::versions), 0 = chưa có
      */
-    private function recordHistory(object $row, string $typeOfChange): void
+    private function recordHistory(object $row, string $typeOfChange, int $version): void
     {
-        if ((int) $row->submit !== 1 && ! DB::table('stage_plan_history')->where('stage_plan_id', $row->id)->exists()) {
+        if ((int) $row->submit !== 1 && $version === 0) {
             return;
         }
 
-        StagePlanHistory::record(DB::table('stage_plan')->where('id', $row->id)->first(), $typeOfChange);
+        StagePlanHistory::record(DB::table('stage_plan')->where('id', $row->id)->first(), $typeOfChange, $version + 1);
     }
 
     // =====================================================================

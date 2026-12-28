@@ -14,6 +14,8 @@ Mỗi mục: ngày · mục hướng dẫn (`<khoá>#<id mục>`) · thay đổi
 
 - 24/12/2026 · `phanQuyen` (mục Audit Trail / 21 CFR) · Audit Trail nay ghi thêm: tạo / sửa / vô hiệu hoá / kích hoạt người dùng, tạo / sửa / vô hiệu hoá nhóm quyền, đổi quyền của nhóm, đổi quyền riêng của người dùng (có giá trị cũ – mới, không ghi mật khẩu). Khoá tài khoản sau 2 lần nhập sai (`AUTH_MAX_LOGIN_ATTEMPTS`, hướng dẫn tự hiện theo cấu hình). Gantt: nhập sai mật khẩu xác nhận 2 lần (tạo / xoá mã chiến dịch, sắp xếp lại) phải chờ 15 phút. Việc: bổ sung chữ.
 
+- 28/12/2026 · `schedual` (sao lưu / khôi phục, tịnh tuyến) · Khôi phục bản sao lưu: giữ nguyên lô đã Nhận phòng, đẩy lui ngay lô đè lên phòng đang mở, thông báo số lô đổi / giữ / đẩy (còn phòng chưa xếp thì lệnh quét làm nốt trong khoảng 15 phút), ghi Lịch sử thay đổi + Audit Trail. Lượt quét mỗi giờ: phòng đang mở chưa quá giờ vẫn đẩy lô sau bắt đầu trước giờ dự kiến trả phòng từ 30 phút. Việc: bổ sung chữ.
+
 ## Đã cập nhật
 
 - 12/12/2026: cập nhật một lần toàn bộ danh sách chờ 10–12/12 (chữ + 37 ảnh chụp lại + `GuidePermissions`), `pms:user-guide-check` 0 cảnh báo.

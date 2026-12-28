@@ -14,6 +14,24 @@ use Illuminate\Support\Facades\Log;
 class StagePlanHistory
 {
     /**
+     * Số phiên bản mới nhất của nhiều lô trong 1 lần đọc (stage_plan_history không có index stage_plan_id: tra từng lô là quét
+     * cả bảng mỗi lô). Lô chưa có phiên bản nào thì không có trong kết quả. Không lọc theo plan_master_id: dòng cũ để trống.
+     *
+     * @param  int[]  $stagePlanIds
+     * @return array<int, int> stage_plan_id => version
+     */
+    public static function versions(array $stagePlanIds): array
+    {
+        return $stagePlanIds ? DB::table('stage_plan_history')
+            ->whereIn('stage_plan_id', $stagePlanIds)
+            ->groupBy('stage_plan_id')
+            ->selectRaw('stage_plan_id, COALESCE(MAX(version), 0) as v')
+            ->pluck('v', 'stage_plan_id')
+            ->map(fn($v) => (int) $v)
+            ->all() : [];
+    }
+
+    /**
      * @param  object  $row  Dòng stage_plan SAU khi đã cập nhật
      * @param  int|null  $version  số phiên bản đã biết trước (bỏ qua bước tra max(version), bảng lớn không có index stage_plan_id)
      */
