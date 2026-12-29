@@ -93,6 +93,7 @@
     .rm-table tr.is-off .c-code { color: #dc3545; text-decoration: line-through; }
     .rm-tag { display: inline-block; border-radius: 4px; padding: 1px 6px; font-size: .74rem; font-weight: 600; margin: 1px 2px 1px 0; white-space: nowrap; }
     .rm-tag.machine { background: #fff4e5; color: #b45309; border: 1px solid #fde3bf; }
+    .rm-tag.print { background: #f3e8ff; color: #7e22ce; border: 1px solid #e3cffb; }
     .rm-tag.par { background: #e7f1ff; color: #1d4ed8; border: 1px solid #c9ddff; }
     .rm-tag.off { background: #fdecea; color: #c82333; }
     .rm-tag.to { background: #e6f4ea; color: #1e7e34; border: 1px solid #c3e6cb; }
@@ -225,7 +226,7 @@
                                         $packTargets = $isDGSC ? $linksBySource->get($data->id, collect()) : collect();
                                         $packSources = $isDGTC ? $linksByTarget->get($data->id, collect()) : collect();
                                         $search = mb_strtolower(implode(' ', [$data->code, $data->name, $data->main_equiment_name,
-                                            $data->production_group, $machine, $packTargets->pluck('target_code')->join(' '),
+                                            $data->production_group, $machine, (int) ($data->print_packaging ?? 0) ? 'phòng in bb' : '', $packTargets->pluck('target_code')->join(' '),
                                             $packSources->pluck('source_code')->join(' ')]));
                                     @endphp
                                     <tr class="{{ $data->active ? '' : 'is-off' }}" data-search="{{ $search }}">
@@ -235,6 +236,9 @@
                                             {{ $data->name }}
                                             @if ((int) ($data->max_parallel ?? 1) > 1)
                                                 <span class="rm-tag par" title="Số lô giữ phòng cùng lúc">{{ $parallelLabel($data->max_parallel) }}</span>
+                                            @endif
+                                            @if ((int) ($data->print_packaging ?? 0) === 1)
+                                                <span class="rm-tag print" title="Phòng in BB: khai được định mức In Bao Bì">Phòng in BB</span>
                                             @endif
                                             @if (! $data->active)
                                                 <span class="rm-tag off">Ngưng</span>
@@ -297,6 +301,7 @@
                                                 data-main_equiment_name="{{ $data->main_equiment_name }}"
                                                 data-blister_type_code="{{ $data->blister_type_code }}"
                                                 data-max_parallel="{{ $data->max_parallel ?? 1 }}"
+                                                data-print_packaging="{{ (int) ($data->print_packaging ?? 0) }}"
                                                 data-toggle="modal" data-target="#updateModal" {{ $auth_update }}>
                                                 <i class="fas fa-edit"></i>
                                             </button>
@@ -456,6 +461,7 @@
             modal.find('input[name="capacity"]').val(button.data('capacity'));
             modal.find('select[name="blister_type_code"]').val(button.data('blister_type_code'));
             modal.find('select[name="max_parallel"]').val(String(button.data('max_parallel') || 1));
+            modal.find('input[type="checkbox"][name="print_packaging"]').prop('checked', String(button.data('print_packaging')) === '1');
             roomMachineTypeToggle('update', button.data('stage_code'));
         });
 
@@ -520,7 +526,7 @@
                     var cell = function(v) {
                         return '<td class="text-center align-middle">' + (v !== null && v !== undefined ? $('<div>').text(v).html() : '') + '</td>';
                     };
-                    var fields = ['active', 'code', 'name', 'main_equiment_name', 'capacity', 'stage_code', 'blister_type_code', 'production_group', 'deparment_code'];
+                    var fields = ['active', 'code', 'name', 'main_equiment_name', 'capacity', 'stage_code', 'blister_type_code', 'print_packaging', 'production_group', 'deparment_code'];
                     var current = res.current;
                     if (current) {
                         var html = '<tr style="background-color: #e8f4f8; font-weight: bold;">';

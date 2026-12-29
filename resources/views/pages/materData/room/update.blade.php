@@ -106,7 +106,19 @@
                 @enderror
             </div>
 
-            {{-- Phòng gói đầu: 1 / 2 / không giới hạn (RoomOccupancyService::PARALLEL_OPTIONS) --}}
+            {{-- Phòng in BB (28/12/2026): chỉ phòng ĐGSC; JS roomMachineTypeToggle ẩn / hiện --}}
+                    <div class="form-group" id="update_print_packaging_container" style="display: none;">
+                        <div class="custom-control custom-checkbox">
+                            <input type="checkbox" class="custom-control-input" name="print_packaging" value="1" id="update_print_packaging">
+                            <label class="custom-control-label" for="update_print_packaging">Phòng in BB</label>
+                        </div>
+                        <small class="text-muted">Phòng in bao bì trước khi đóng gói sơ cấp. Chỉ phòng gắn cờ này mới khai được định mức In Bao Bì.</small>
+                        @error('print_packaging', 'updateErrors')
+                            <div class="alert alert-danger mt-1">{{ $message }}</div>
+                        @enderror
+                    </div>
+
+                    {{-- Phòng gói đầu: 1 / 2 / không giới hạn (RoomOccupancyService::PARALLEL_OPTIONS) --}}
             <div class="form-group">
                 <label for="max_parallel">Số lô giữ phòng cùng lúc (gói đầu)</label>
                 <select class="form-control" name="max_parallel">
@@ -157,6 +169,10 @@
 <script>
     $(document).ready(function () {
         $('#updateModal').modal('show');
+        @if ($errors->updateErrors->has('print_packaging'))
+            $('#update_print_packaging_container').show();
+            $('#update_print_packaging').prop('checked', true);
+        @endif
     });
 </script>
 @endif

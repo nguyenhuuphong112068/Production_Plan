@@ -103,6 +103,7 @@
                                 <option {{ $stage_code == 4 ? 'selected' : '' }} value=4>Trộn Hoàn Tất</option>
                                 <option {{ $stage_code == 5 ? 'selected' : '' }} value=5>Định Hình</option>
                                 <option {{ $stage_code == 6 ? 'selected' : '' }} value=6>Bao Phim</option>
+                                <option {{ $stage_code == 11 ? 'selected' : '' }} value=11>In Bao Bì</option>
                                 <option {{ $stage_code == 7 ? 'selected' : '' }} value=7>Đóng Gói Sơ Cấp (ĐGSC)</option>
                                 <option {{ $stage_code == 10 ? 'selected' : '' }} value=10>Đóng Gói Thứ Cấp (ĐGTC)</option>
                             </select>

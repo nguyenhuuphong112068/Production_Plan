@@ -44,7 +44,9 @@
                 <td>Công đoạn sau bắt đầu khi công đoạn trước của chính lô đó chưa xong. BTP cân NL nhiều lần: Pha Chế (hoặc THT)
                     so với lần cân <b>kết thúc muộn nhất</b>, chú thích ghi tên lần cân (ví dụ <i>KT Cân NL PC2</i>). BTP Pha Chế / Trộn Hoàn Tất nhiều lần:
                     lần song song thì công đoạn sau so với lần kết thúc muộn nhất (ví dụ <i>KT PC hạt</i>); lần nối tiếp thì lần sau
-                    so với lần trước. ĐGTC Online so với giờ bắt đầu ĐGSC, ĐGTC Offline so với giờ ĐGSC kết thúc.</td>
+                    so với lần trước. ĐGTC Online so với giờ bắt đầu ĐGSC, ĐGTC Offline so với giờ ĐGSC kết thúc. Khối đen ở ĐGSC mà ĐGTC
+                    đã chạy thường do khu ĐGTC <b>Nhận phòng trước</b> ĐGSC (xem
+                    <a href="#thuc-thi-dgtc-truoc-dgsc">cảnh báo khi Nhận phòng ĐGTC</a>).</td>
             </tr>
             <tr>
                 <td><span class="ug-swatch" style="background:#920000"></span></td>

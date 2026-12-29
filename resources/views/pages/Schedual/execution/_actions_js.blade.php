@@ -260,14 +260,14 @@
                         `<div class="exec-plan-size-label">Cỡ lô</div><div class="exec-plan-size">${num(p.theory)} <small>${esc(p.unit)}</small></div>`;
                     // Phòng cân: loại NL ngay sau tên sản phẩm (cùng nhãn / màu với Gantt, App\Support\WeighKind)
                     const kind = p.weigh_kind ? `<span class="exec-plan-kind" style="background:${p.weigh_kind.color}"
-                        title="Loại nguyên liệu cân">${p.weigh_kind.icon} ${esc(p.weigh_kind.label)}</span>` : '';
+                        title="${p.weigh_kind.key === 'in' ? 'Lô in bao bì trước ĐGSC' : 'Loại nguyên liệu cân'}">${p.weigh_kind.icon} ${esc(p.weigh_kind.label)}</span>` : '';
                     const meta = p.maintenance || p.event ? (p.group ? `<div class="exec-plan-meta">${esc(p.group)}</div>` : '') :
                         `<div class="exec-plan-batch">Lô <b>${esc(p.batch)}</b></div><div class="exec-plan-meta">${esc(p.codes)}</div>`;
                     return `<label class="exec-plan ${on ? 'selected' : ''} ${off ? 'disabled' : ''}">
                         <input type="${multi() ? 'checkbox' : 'radio'}" name="execPlan" value="${p.id}" ${on ? 'checked' : ''} ${off ? 'disabled' : ''}>
                         <div class="exec-plan-main">
                             <div class="exec-plan-name">${p.maintenance ? '<i class="fas fa-tools"></i> ' : p.event ? '<i class="fas fa-thumbtack"></i> ' : ''}${esc(p.product)}${p.market ? ' - ' + esc(p.market) + (p.market_flags || []).map(u => `<img src="${esc(u)}" alt="" class="exec-plan-flag" title="Thị trường ${esc(p.market)}">`).join('') : ''}${p.specification ? `<span class="exec-plan-spec" title="Qui cách đóng gói">${esc(p.specification)}</span>` : ''}${kind}
-                                ${p.is_val ? ' <span class="badge badge-primary" title="Lô thẩm định">Thẩm định</span>' : ''}${p.is_return ? ' <span class="badge badge-danger" title="Lô thu hồi dư phẩm">Thu hồi dư phẩm</span>' : ''}${same}</div>
+                                ${on && p.primary_waiting ? ` <span class="badge badge-warning" title="Phòng ĐGSC chưa Nhận phòng lô này"><i class="fas fa-exclamation-triangle"></i> ĐGSC${p.primary_waiting.room ? ' ' + esc(p.primary_waiting.room) : ''} chưa nhận phòng</span>` : ''}${p.is_val ? ' <span class="badge badge-primary" title="Lô thẩm định">Thẩm định</span>' : ''}${p.is_return ? ' <span class="badge badge-danger" title="Lô thu hồi dư phẩm">Thu hồi dư phẩm</span>' : ''}${same}</div>
                             ${meta}
                             <div class="exec-plan-meta"><i class="far fa-calendar-alt"></i> Lịch: ${esc(p.start)} → ${esc(p.end)}</div>
                         </div>
@@ -300,14 +300,43 @@
                     icon: 'warning',
                     title: changing ? 'Chọn lô sản phẩm mới' : 'Chọn lô / lịch cần nhận phòng'
                 });
-                if (changing) return send(R.changeProduct, {
+                const submit = () => changing ? send(R.changeProduct, {
                     stage_plan_ids: selected
-                }, $('#execReceiveModal'));
-                send(R.receive, {
+                }, $('#execReceiveModal')) : send(R.receive, {
                     stage_plan_ids: selected,
                     mode: receiveMode
                 }, $('#execReceiveModal'));
+                const waiting = plans.filter(p => selected.includes(p.id) && p.primary_waiting);
+                if (!waiting.length) return submit();
+                confirmPrimaryWaiting(waiting).then(r => {
+                    if (r.isConfirmed) submit();
+                });
             });
+
+            // Nhận ĐGTC khi ĐGSC cùng lô chưa Nhận phòng: lịch sẽ báo Sai trình tự (khối đen) → cảnh báo, vẫn cho nhận tiếp
+            function confirmPrimaryWaiting(waiting) {
+                const lots = waiting.map(p => {
+                    const w = p.primary_waiting;
+                    const room = w.room ? `Phòng ĐGSC <b>${esc(w.room)}</b>` : 'ĐGSC (chưa xếp phòng)';
+                    return `<div class="p-2 mb-2 border rounded"><b>${esc(p.product)} - ${esc(p.batch)}</b><br>${room} chưa Nhận phòng lô này.` +
+                        (w.holding.length ? `<br>${esc(w.room)} đang giữ: <b>${w.holding.map(esc).join(', ')}</b> · từ ${esc(w.since)}` : '') + '</div>';
+                }).join('');
+                const held = waiting.some(p => p.primary_waiting.holding.length);
+                const offline = waiting.some(p => p.primary_waiting.room && !p.primary_waiting.online);
+                return Swal.fire({
+                    icon: 'warning',
+                    title: 'ĐGSC chưa Nhận phòng',
+                    html: `<div class="text-left" style="font-size:15px">${lots}` +
+                        '<div><b>Nên làm trước:</b> ' + (held ? 'nếu phòng ĐGSC đã chạy xong lô đang giữ thì bấm <b>Trả phòng</b>, rồi ' : '') +
+                        '<b>Nhận phòng</b> ĐGSC cho lô này' + (offline ? ' (ĐGSC Offline: chạy xong ĐGSC mới nhận ĐGTC)' : '') + '.</div>' +
+                        '<div class="mt-2"><small>Nếu vẫn nhận ĐGTC bây giờ, Lịch Sản Xuất có thể báo <b>Sai trình tự</b> (khối đen).</small></div></div>',
+                    showCancelButton: true,
+                    focusCancel: true,
+                    confirmButtonText: changing ? 'Vẫn đổi sản phẩm' : 'Vẫn nhận phòng ĐGTC',
+                    cancelButtonText: 'Quay lại',
+                    confirmButtonColor: '#d97706',
+                });
+            }
 
             /* ---------- Trả phòng ---------- */
             function confirmRelease() {

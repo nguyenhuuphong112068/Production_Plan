@@ -104,7 +104,9 @@ class ExcelReportApiController extends Controller
                     ->where(function ($w) {
                         $w->where('sp.stage_code', '<=', 6)
                             ->orWhereColumn('q.finished_product_code', 'fpc.finished_product_code');
-                    });
+                    })
+                    // Phòng in BB có thể có cả định mức ĐGSC lẫn In Bao Bì (11): lấy đúng loại của dòng lịch
+                    ->whereRaw('(q.stage_code = 11) = (sp.stage_code = 11)');
             })
             ->where('sp.active', 1)
             ->where('sp.deparment_code', $production)

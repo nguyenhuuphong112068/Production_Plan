@@ -22,6 +22,7 @@ const FIRST_STAGE = 1;   // Cân nguyên liệu
 const WEIGH_EXCIPIENT = 2;   // Cân tá dược BP / nang rỗng
 const PRIMARY_PACK = 7;      // Đóng gói sơ cấp (ĐGSC)
 const SECONDARY_PACK = 10;   // Đóng gói thứ cấp (ĐGTC)
+const PRINT_PACK = 11;       // In Bao Bì: nhánh phụ, chỉ nối vào ĐGSC cùng lô
 const SVG_ID = 'lot-links-overlay';
 const MISSING_COLOR = '#0f766e';   // cùng màu khối "Thiếu lịch công đoạn liền trước"
 
@@ -49,7 +50,7 @@ const waitText = (hours) => {
 const isChainEvent = (e) => {
   const stage = Number(e.stage_code);
   return !e.is_clearning && !e.is_running && e.code
-    && ((stage >= FIRST_STAGE && stage <= PRIMARY_PACK) || stage === SECONDARY_PACK);
+    && ((stage >= FIRST_STAGE && stage <= PRIMARY_PACK) || stage === SECONDARY_PACK || stage === PRINT_PACK);
 };
 
 const stageOf = (ev) => Number(ev.extendedProps?.stage_code);
@@ -101,7 +102,7 @@ const linksOf = (apiEvents, pms) => {
     }
     // Thiếu predecessor_code: nối từ công đoạn gần nhất phía trước của cùng lô
     // (trừ Cân công đoạn 2: tá dược / nang rỗng đi thẳng vào BP / ĐH, xử lý riêng bên dưới)
-    if (!sources.length && Number(target.stage_code) > FIRST_STAGE) {
+    if (!sources.length && Number(target.stage_code) > FIRST_STAGE && Number(target.stage_code) !== PRINT_PACK) {
       const prev = chain
         .filter((s) => s.plan_master_id === target.plan_master_id
           && Number(s.stage_code) < Number(target.stage_code) && Number(s.stage_code) !== WEIGH_EXCIPIENT)
@@ -129,13 +130,21 @@ const linksOf = (apiEvents, pms) => {
   const hasIncoming = new Set(links.map((l) => l.target.id));
   chain.forEach((target) => {
     const stage = Number(target.stage_code);
-    if (hasIncoming.has(target.ev.id) || stage <= FIRST_STAGE || stage === WEIGH_EXCIPIENT) return;
+    if (hasIncoming.has(target.ev.id) || stage <= FIRST_STAGE || stage === WEIGH_EXCIPIENT || stage === PRINT_PACK) return;
     const prev = chain
       .filter((s) => s.plan_master_id === target.plan_master_id
         && Number(s.stage_code) < stage && Number(s.stage_code) !== WEIGH_EXCIPIENT)
       .sort((a, b) => Number(b.stage_code) - Number(a.stage_code))[0];
     if (prev) links.push({ source: prev.ev, target: target.ev });
   });
+
+  // In Bao Bì không là predecessor của lịch nào: nối vào ĐGSC của chính lô
+  chain
+    .filter((e) => Number(e.stage_code) === PRINT_PACK)
+    .forEach((source) => {
+      const pack = chain.find((e) => Number(e.stage_code) === PRIMARY_PACK && e.plan_master_id === source.plan_master_id);
+      if (pack) links.push({ source: source.ev, target: pack.ev });
+    });
 
   // Cân công đoạn 2 không là predecessor của lịch nào: tá dược BP vào Bao phim,
   // nang rỗng vào Định hình của cùng lô (nhận theo hậu tố tên lịch, xem w2 ở SchedualController)

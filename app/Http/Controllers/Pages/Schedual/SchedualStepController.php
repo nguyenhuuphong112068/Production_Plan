@@ -163,7 +163,7 @@ class SchedualStepController extends Controller
                 $isOverdue = false;
                 $isPlanFinished = false;
                 foreach ($stages as $s) {
-                    if ($s->stage_code >= 7 && $s->finished == 1) {
+                    if ($s->stage_code >= 7 && ! \App\Support\Stage::isPrintPackaging($s->stage_code) && $s->finished == 1) {
                         $isPlanFinished = true;
                         break;
                     }

@@ -52,12 +52,28 @@
     <li>Trước khi chạy: mở <span class="ug-emoji">🤖</span>, khối ③, bấm <b>Tạo bản sao lưu</b>. Mã sao lưu mới được thêm
         và chọn sẵn trong danh sách.</li>
     <li>Kết quả không như ý: mở lại <span class="ug-emoji">🤖</span>, chọn mã ở <b>Sao lưu / Khôi phục lịch</b>, bấm
-        <b>Khôi phục</b>, xác nhận. Lịch các lô chưa hoàn thành của phân xưởng trở về đúng lúc sao lưu.</li>
+        <b>Khôi phục</b>, xác nhận. Lịch (giờ, phòng, thứ tự, chiến dịch) các lô <b>chưa Nhận phòng</b>, chưa hoàn thành của phân
+        xưởng trở về đúng lúc sao lưu.</li>
     <li>Kiểm soát tồn BTP tự tạo bản sao lưu trước khi lùi lô; mã này hiện trong thông báo kết quả để khôi phục khi cần.</li>
 </ol>
 
+<h4>Khôi phục với các phòng đang chạy</h4>
+<ul>
+    <li>Lô <b>đã Nhận phòng</b> (đang chạy) <b>giữ nguyên</b> lịch hiện tại, không bị đưa về giờ cũ.</li>
+    <li>Bản sao lưu mang giờ cũ nên có thể có lô đè lên phòng đang mở. Khi công tắc <a href="#tinh-tuyen-lich">tịnh tuyến</a> của
+        phân xưởng đang bật, phần mềm <b>đẩy lui ngay</b> các lô đó ra sau giờ dự kiến trả phòng (như lượt quét mỗi giờ).</li>
+    <li>Thông báo <b>Khôi phục thành công</b> ghi: <i>Đã đổi lịch n lô</i>, <i>Giữ nguyên n lô đã Nhận phòng</i>, <i>Đẩy lui n lô
+        ở m phòng đang mở</i>. Hộp màu vàng <i>Còn n phòng đang mở chưa xếp lại…</i>: lệnh quét tự động làm nốt trong khoảng
+        <b>15 phút</b>.</li>
+    <li>Đang có Nhận / Trả phòng hoặc lượt quét dời lịch thì khôi phục chờ tối đa 20 giây; quá thì báo <i>Khôi phục thất bại</i>
+        kèm lý do đang bận, lịch chưa thay đổi gì, bấm lại.</li>
+    <li>Mỗi lô bị đổi ghi vào <a href="#lich-su-thay-doi">Lịch Sử Thay Đổi Lịch</a> với lý do <i>Khôi phục bản sao lưu &lt;mã&gt;</i>,
+        lần khôi phục ghi một dòng vào Audit Trail. Lô Lead đã xác nhận ở <a href="#lich-tuan">Lịch Sản Xuất Tuần</a> bị gỡ xác
+        nhận, Lead xác nhận lại.</li>
+</ul>
+
 <div class="ug-callout is-danger">
     <i class="fas fa-exclamation-circle"></i>
-    <div>Khôi phục đưa <b>toàn bộ</b> lịch chưa hoàn thành của phân xưởng về lúc sao lưu: các chỉnh tay làm sau lúc đó cũng mất. Chỉ khôi phục ngay sau
-        lần chạy cần huỷ.</div>
+    <div>Khôi phục đưa <b>toàn bộ</b> lịch chưa Nhận phòng của phân xưởng về lúc sao lưu: các chỉnh tay làm sau lúc đó cũng mất.
+        Chỉ khôi phục ngay sau lần chạy cần huỷ.</div>
 </div>

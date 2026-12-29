@@ -24,7 +24,7 @@ const LEGEND_GROUPS = [
       { color: "#f99e02ff", label: "Nguyên Liệu Hoặc Bao Bì Không Đáp Ứng Kế Hoạch" },
       { color: "#e54a4aff", label: "Không Đáp Ứng Ngày Cần Hàng Theo Kế Hoạch", tag: "block" },
       { color: "#920000ff", label: "Cảnh Báo Ngày Đáp Ứng NL/BB", tag: "block" },
-      { color: "#4d4b4bff", label: "Bắt Đầu Công Đoạn Sau < Kết Thúc Công Đoạn Trước", tag: "block" },
+      { color: "#4d4b4bff", label: "Bắt Đầu Công Đoạn Sau < Kết Thúc Công Đoạn Trước (Gồm In Bao Bì – ĐGSC)", tag: "block" },
       { color: "#0f766eff", label: "Thiếu Lịch Công Đoạn Liền Trước (vd xếp ĐGSC nhưng chưa xếp BP)", tag: "warn" },
     ],
   },

@@ -2,6 +2,26 @@
 
 Mục mới nhất ở trên cùng.
 
+## v1.18 – 29/12/2026
+
+Thư mục: `nguyen-ly/v1.18_2026-12-29/` (`.md`, `.docx`, `.pdf`)
+
+**Gợi ý ĐGTC Offline cho lô ĐGSC đang thực thi / chờ xác nhận hoàn thành** (user 29/12/2026):
+
+- 1.4 khung ĐGSC → ĐGTC, mục *Gợi ý lịch ĐGTC Offline*: chọn được cả lô ĐGSC đang thực thi (đã Nhận phòng) và chờ xác nhận hoàn thành (đã Trả phòng). Giờ ĐGSC kết thúc: lô chờ xác nhận = giờ Trả phòng; lô đang thực thi = Nhận phòng + thời lượng theo lịch, đã qua thì lấy hiện tại.
+- Bản Word v1.17 không có chỗ nào người dùng sửa tay khác file `.md` (đã so nội dung).
+
+## v1.17 – 28/12/2026
+
+Thư mục: `nguyen-ly/v1.17_2026-12-28/` (`.md`, `.docx`, `.pdf`)
+
+**In Bao Bì – công đoạn phụ trước ĐGSC** (user 28/12/2026):
+
+- Thuật ngữ: thêm **In BB**. 1.1 Dữ liệu đầu vào: thêm sản phẩm đánh dấu In Bao Bì, Phòng in BB và định mức In Bao Bì.
+- 1.4 thêm khung **In Bao Bì → ĐGSC**: độc lập Bao phim, mỗi lô in một lần, tổ ĐGSC in; in trước ĐGSC 1 – 7 ngày, ưu tiên 1 ngày; ĐGSC chừa thời gian in; sắp / dời / xoá ĐGSC thì In BB đi theo; không có chỗ thì cảnh báo; in sau ĐGSC thì tô đen.
+- 2.4 và 2.5: Kiểm soát tồn BTP xếp lại In Bao Bì theo giờ ĐGSC mới và cảnh báo lô chưa xếp được.
+- Bản Word v1.16 không có chỗ nào người dùng sửa tay khác file `.md` (đã so nội dung).
+
 ## v1.16 – 15/12/2026
 
 Thư mục: `nguyen-ly/v1.16_2026-12-15/` (`.md`, `.docx`, `.pdf`)

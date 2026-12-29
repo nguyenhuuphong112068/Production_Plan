@@ -55,7 +55,7 @@ class MaintenanceSchedualController extends SchedualController
 
             // 🔹 Ẩn lịch sản xuất nếu người dùng yêu cầu
             if (! $showProduction) {
-                $eventsRaw = $eventsRaw->filter(fn($e) => (int) $e->stage_code >= 8)->values();
+                $eventsRaw = $eventsRaw->filter(fn($e) => \App\Support\Stage::isNotLot($e->stage_code))->values();
             }
 
             $events = $eventsRaw;
@@ -422,7 +422,7 @@ class MaintenanceSchedualController extends SchedualController
         $eventsRaw = parent::getEvents($production, $viewStart, $viewEnd, true, $this->theory);
 
         if (! $showProduction) {
-            $eventsRaw = $eventsRaw->filter(fn($e) => (int) $e->stage_code >= 8)->values();
+            $eventsRaw = $eventsRaw->filter(fn($e) => \App\Support\Stage::isNotLot($e->stage_code))->values();
         }
 
         $events = $eventsRaw;
@@ -495,7 +495,7 @@ class MaintenanceSchedualController extends SchedualController
             $eventsRaw = parent::getEvents($production, $viewStart, $viewEnd, true, $this->theory);
 
             if (! $showProduction) {
-                $eventsRaw = $eventsRaw->filter(fn($e) => (int) $e->stage_code >= 8)->values();
+                $eventsRaw = $eventsRaw->filter(fn($e) => \App\Support\Stage::isNotLot($e->stage_code))->values();
             }
 
             $events = $eventsRaw;
@@ -850,7 +850,7 @@ class MaintenanceSchedualController extends SchedualController
         $eventsRaw = parent::getEvents($production, $startDate, $endDate, true, $this->theory);
 
         if (! $showProduction) {
-            $eventsRaw = $eventsRaw->filter(fn($e) => (int) $e->stage_code >= 8)->values();
+            $eventsRaw = $eventsRaw->filter(fn($e) => \App\Support\Stage::isNotLot($e->stage_code))->values();
         }
 
         $events = $eventsRaw;
@@ -1082,7 +1082,7 @@ class MaintenanceSchedualController extends SchedualController
         $eventsRaw = parent::getEvents($production, $startDate, $endDate, true, $this->theory);
 
         if (! $showProduction) {
-            $eventsRaw = $eventsRaw->filter(fn($e) => (int) $e->stage_code >= 8)->values();
+            $eventsRaw = $eventsRaw->filter(fn($e) => \App\Support\Stage::isNotLot($e->stage_code))->values();
         }
 
         $events = $eventsRaw;
@@ -1162,7 +1162,7 @@ class MaintenanceSchedualController extends SchedualController
             $eventsRaw = parent::getEvents($production, $startDate, $endDate, true, $this->theory);
 
             if (! $showProduction) {
-                $eventsRaw = $eventsRaw->filter(fn($e) => (int) $e->stage_code >= 8)->values();
+                $eventsRaw = $eventsRaw->filter(fn($e) => \App\Support\Stage::isNotLot($e->stage_code))->values();
             }
 
             $events = $eventsRaw;

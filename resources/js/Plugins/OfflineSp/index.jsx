@@ -97,6 +97,9 @@ export function useOfflineSp({ calendarRef, events, resources, authorization, se
   const [on, setOn] = useState(false);
   const [lots, setLots] = useState(null);   // danh sách từ /offline-sp/status
   const [drafts, setDrafts] = useState([]); // [{ base, block, events }]
+  // 29/12/2026: thanh ĐGSC Offline đang thực thi / chờ xác nhận (is_running, không phải khối lịch thường nên không vào
+  // selectedEvents) được bấm chọn riêng: Map id thanh → [id stage_plan ĐGSC]
+  const [runPicks, setRunPicks] = useState(() => new Map());
   const reqRef = useRef(0);
 
   // Offline SP Scheduler: mở sẵn chế độ ghép cặp một lần khi vào trang
@@ -204,16 +207,45 @@ export function useOfflineSp({ calendarRef, events, resources, authorization, se
   const byPrimary = useMemo(() => new Map((lots || []).map((l) => [String(l.primary_id), l])), [lots]);
   const draftPrimaryIds = useMemo(() => new Set(drafts.map((d) => String(d.block.lot.primary_id))), [drafts]);
 
+  /** Thanh đang thực thi / chờ XN của phòng ĐGSC Offline (có id lô) */
+  const isRunPrimary = useCallback((event) => {
+    const p = event?.extendedProps || {};
+    return !!p.is_running && Number(p.run_stage_code) === 7 && (p.plan_ids || []).length > 0
+      && !onlineRoomSet?.has(String(event.getResources?.()[0]?.id ?? p.resourceId ?? ''));
+  }, [onlineRoomSet]);
+
+  /** Bấm thanh ĐGSC Offline đang thực thi / chờ XN: chọn / bỏ chọn cho Gợi ý ĐGTC. Trả về false nếu không phải thanh đó */
+  const toggleRunning = useCallback((event) => {
+    if (!authorization || !isRunPrimary(event)) return false;
+    const key = String(event.id);
+    setRunPicks((prev) => {
+      const next = new Map(prev);
+      if (next.has(key)) next.delete(key); else next.set(key, (event.extendedProps.plan_ids || []).map(Number));
+      return next;
+    });
+    return true;
+  }, [authorization, isRunPrimary]);
+
+  const clearRunning = useCallback(() => setRunPicks((prev) => (prev.size ? new Map() : prev)), []);
+
   const classesFor = useCallback((event) => {
     if (event.display === 'background') return [];
     const p = event.extendedProps || {};
     if (p.is_sp_draft) return p.is_clearning ? [] : ['fc-sp-draft'];
+    if (p.is_running) {
+      if (!isRunPrimary(event)) return [];
+      const cls = runPicks.has(String(event.id)) ? ['is-batch-selected'] : [];
+      if (on && lots && (p.plan_ids || []).some((id) => byPrimary.get(String(id))?.state === 'need')) {
+        cls.push((p.plan_ids || []).some((id) => draftPrimaryIds.has(String(id))) ? 'fc-sp-drafted' : 'fc-sp-need');
+      }
+      return cls;
+    }
     if (!on || !lots || p.is_clearning || Number(p.stage_code) !== 7) return [];
     const lot = byPrimary.get(planId(event.id));
     if (lot?.state === 'no_quota') return ['fc-sp-noquota'];
     if (!lot || lot.state !== 'need') return [];
     return [draftPrimaryIds.has(String(lot.primary_id)) ? 'fc-sp-drafted' : 'fc-sp-need'];
-  }, [on, lots, byPrimary, draftPrimaryIds]);
+  }, [on, lots, byPrimary, draftPrimaryIds, runPicks, isRunPrimary]);
 
   /** filtered: phòng sau bộ lọc của người dùng; all: trước bộ lọc. Bật: chỉ phòng ĐGSC Offline + khu liên kết, xếp cặp */
   const filterResources = useCallback((filtered, all) => {
@@ -247,7 +279,13 @@ export function useOfflineSp({ calendarRef, events, resources, authorization, se
         && byPrimary.get(planId(ev.id))?.state === 'need')
       .map((ev) => ({ id: ev.id, stage_code: ev.extendedProps.stage_code, plan_master_id: ev.extendedProps.plan_master_id }));
     onSelect?.(list);
-  }, [calendarRef, lots, byPrimary, onSelect]);
+    // ĐGSC đang thực thi / chờ XN (thanh is_running) còn ĐGTC chưa xếp (29/12/2026)
+    const picks = new Map();
+    api.getEvents().filter((ev) => isRunPrimary(ev)
+      && ev.extendedProps.plan_ids.some((id) => byPrimary.get(String(id))?.state === 'need'))
+      .forEach((ev) => picks.set(String(ev.id), ev.extendedProps.plan_ids.map(Number)));
+    setRunPicks(picks);
+  }, [calendarRef, lots, byPrimary, onSelect, isRunPrimary]);
 
   /* ---------------- Gợi ý ---------------- */
   const selectedDrafts = useMemo(() => {
@@ -269,7 +307,8 @@ export function useOfflineSp({ calendarRef, events, resources, authorization, se
       .filter((s) => !String(s.id).includes('-theory') && [7, 10].includes(Number(s.stage_code)) && offlineSelected(s))
       .map((s) => Number(planId(s.id))).filter(Boolean),
     ...selectedDrafts.map((d) => Number(d.block.lot.id)),
-  ])], [selectedEvents, selectedDrafts, offlineSelected]);
+    ...[...runPicks.values()].flat(),
+  ])], [selectedEvents, selectedDrafts, offlineSelected, runPicks]);
 
   const currentBlocks = useCallback((exclude = new Set()) => {
     const byId = new Map(placed().map((e) => [e.id, e]));
@@ -287,7 +326,8 @@ export function useOfflineSp({ calendarRef, events, resources, authorization, se
       Swal.fire({
         icon: 'info',
         title: 'Chọn lô cần xếp ĐGTC',
-        html: 'Bấm chọn trên lịch các lô <b>ĐGSC</b> ở phòng Offline (huy hiệu 📦 cam khi bật <b>📦 ĐGTC Offline</b>) '
+        html: 'Bấm chọn trên lịch các lô <b>ĐGSC</b> ở phòng Offline (huy hiệu 📦 cam khi bật <b>📦 ĐGTC Offline</b>), '
+          + 'kể cả thanh <b>▶ đang thực thi</b> / <b>⏳ Chờ XN</b> '
           + '(hoặc bấm ☑ trong nút <b>Ghép cặp</b> để chọn hết), rồi bấm <b>Gợi ý ĐGTC</b>.',
       });
       return;
@@ -325,6 +365,7 @@ export function useOfflineSp({ calendarRef, events, resources, authorization, se
       id: e.id, start: e.start, end: e.end, resourceId: e.resourceId, title: e.title, submit: 0,
     })))]);
     onSelect?.([]);
+    clearRunning();
 
     const first = blocks.map((b) => b.start).sort()[0];
     const view = calendarRef.current?.getApi()?.view;
@@ -343,7 +384,7 @@ export function useOfflineSp({ calendarRef, events, resources, authorization, se
       cancelButtonText: 'Ở lại khung này',
     });
     if (isConfirmed && !inView) onGoto?.(toDate(first));
-  }, [authorization, selectionIds, drafts, currentBlocks, setPendingChanges, onSelect, calendarRef, onGoto, lots]);
+  }, [authorization, selectionIds, drafts, currentBlocks, setPendingChanges, onSelect, calendarRef, onGoto, lots, clearRunning]);
 
   /* ---------------- Lưu ---------------- */
   const splitChanges = useCallback((changes) => ({
@@ -385,6 +426,7 @@ export function useOfflineSp({ calendarRef, events, resources, authorization, se
 
   return {
     available, on, toggle, lots, counts, classesFor, filterResources, selectNeed,
+    toggleRunning, clearRunning, runPickCount: runPicks.size, runPicks,
     authorization, selectionCount: selectionIds.length, suggest,
     draftEvents, draftCount: drafts.length, splitChanges, saveDrafts, clearDrafts,
   };

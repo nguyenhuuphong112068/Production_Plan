@@ -101,7 +101,7 @@ class ProductionPlanController extends Controller
                 $maxStageFinished = DB::table('stage_plan')
                         ->where('finished', 1)
                         ->where('active', 1)
-                        ->where('stage_code', '!=', 8)
+                        ->whereNotIn('stage_code', Stage::NOT_PROGRESS)
                         ->where('deparment_code', $production_code)
                         ->select(
                                 'plan_master_id',
@@ -111,7 +111,7 @@ class ProductionPlanController extends Controller
 
                 $maxPossibleStage = DB::table('stage_plan')
                         ->where('active', 1)
-                        ->where('stage_code', '!=', 8)
+                        ->whereNotIn('stage_code', Stage::NOT_PROGRESS)
                         ->where('deparment_code', $production_code)
                         ->select(
                                 'plan_master_id',
@@ -460,13 +460,13 @@ class ProductionPlanController extends Controller
 
                 $maxStageFinished = DB::table('stage_plan')
                         ->where('finished', 1)
-                        ->where('stage_code', '!=', 8)
+                        ->whereNotIn('stage_code', Stage::NOT_PROGRESS)
                         ->select('plan_master_id', DB::raw('MAX(stage_code) as max_stage_code'))
                         ->groupBy('plan_master_id');
 
                 $maxPossibleStage = DB::table('stage_plan')
                         ->where('active', 1)
-                        ->where('stage_code', '!=', 8)
+                        ->whereNotIn('stage_code', Stage::NOT_PROGRESS)
                         ->select('plan_master_id', DB::raw('MAX(stage_code) as max_possible_stage_code'))
                         ->groupBy('plan_master_id');
 
@@ -597,7 +597,7 @@ class ProductionPlanController extends Controller
                                 $q->where('stage_plan.plan_list_id', $request->plan_list_id);
                         })
                         ->where('finished', 1)
-                        ->where('stage_code', '!=', 8)
+                        ->whereNotIn('stage_code', Stage::NOT_PROGRESS)
                         ->select(
                                 'plan_master_id',
                                 DB::raw('MAX(stage_code) as max_stage_code')
@@ -609,7 +609,7 @@ class ProductionPlanController extends Controller
                                 $q->where('stage_plan.plan_list_id', $request->plan_list_id);
                         })
                         ->where('active', 1)
-                        ->where('stage_code', '!=', 8)
+                        ->whereNotIn('stage_code', Stage::NOT_PROGRESS)
                         ->select(
                                 'plan_master_id',
                                 DB::raw('MAX(stage_code) as max_possible_stage_code')
@@ -2025,6 +2025,46 @@ class ProductionPlanController extends Controller
                 return redirect()->back()->with('success', 'Cập nhật trạng thái thành công!');
         }
 
+        /**
+         * Dòng lịch In Bao Bì (stage_code 11) của một lô khi Gửi kế hoạch – mỗi lô in một lần, độc lập với Bao phim:
+         * code <lô>_11, predecessor NULL, nextcessor = dòng ĐGSC <lô>_7. ĐGSC KHÔNG trỏ về dòng in (giữ công đoạn trước thật),
+         * giống Cân NL khác. Lô chia thị trường: xét ô In Bao Bì theo mã TP của từng lô (mẹ và con), dùng chung code với lô mẹ
+         * như ĐGSC. Mã không làm ĐGSC thì không có dòng in.
+         */
+        private function printPackagingRows(object $plan, $children): array
+        {
+                if (! $plan->primary_parkaging) {
+                        return [];
+                }
+
+                $rows = [];
+                foreach (collect([$plan])->concat($children) as $lot) {
+                        if (! (int) ($lot->print_packaging ?? 0) || ! $lot->primary_parkaging) {
+                                continue;
+                        }
+                        $rows[] = [
+                                'plan_list_id'        => $lot->plan_list_id,
+                                'plan_master_id'      => $lot->id,
+                                'product_caterogy_id' => $lot->product_caterogy_id,
+                                'stage_code'          => Stage::PRINT_PACKAGING,
+                                'weigh_index'         => 1,
+                                'weigh_name'          => null,
+                                'order_by'            => 6, // cùng thứ tự với ĐGSC
+                                'code'                => $plan->id . '_' . Stage::PRINT_PACKAGING,
+                                'predecessor_code'    => null,
+                                'nextcessor_code'     => $plan->id . '_' . Stage::PRIMARY_PACKAGING,
+                                'tank'                => 0,
+                                'keep_dry'            => 0,
+                                'deparment_code'      => session('user')['production_code'],
+                                'created_date'        => now(),
+                                'Theoretical_yields'  => $lot->batch_qty,
+                                'Theoretical_yields_qty' => $plan->batch_qty,
+                        ];
+                }
+
+                return $rows;
+        }
+
         public function send(Request $request)
         {
 
@@ -2083,6 +2123,7 @@ class ProductionPlanController extends Controller
                                 'intermediate_category.batch_size',
                                 'finished_product_category.primary_parkaging',
                                 'finished_product_category.secondary_parkaging',
+                                'finished_product_category.print_packaging',
                                 'finished_product_category.intermediate_code',
                                 'finished_product_category.finished_product_code',
                                 'finished_product_category.batch_qty',
@@ -2131,6 +2172,7 @@ class ProductionPlanController extends Controller
                                 'intermediate_category.batch_size',
                                 'finished_product_category.primary_parkaging',
                                 'finished_product_category.secondary_parkaging',
+                                'finished_product_category.print_packaging',
                                 'finished_product_category.intermediate_code',
                                 'finished_product_category.finished_product_code',
                                 'finished_product_category.batch_qty'
@@ -2342,6 +2384,10 @@ class ProductionPlanController extends Controller
                                         }
                                 }
                         }
+
+                        // In Bao Bì (11): công đoạn phụ của ĐGSC (user 28/12/2026)
+                        array_push($dataToInsert, ...$this->printPackagingRows($plan,
+                                $plan->percent_parkaging < 1 ? $plans_packaging->where('main_parkaging_id', $plan->id) : collect()));
                 }
 
                 DB::table('stage_plan')->insert($dataToInsert);
@@ -3070,7 +3116,7 @@ class ProductionPlanController extends Controller
                                         DB::raw('MAX(stage_code) as max_stage_code')
                                 )
                                 ->where('finished', 1)
-                                ->where("stage_code", "!=", 8)
+                                ->whereNotIn('stage_code', Stage::NOT_PROGRESS)
                                 ->when($request->plan_list_id >= 0, function ($q) use ($request) {
                                         $q->where('plan_list_id', $request->plan_list_id);
                                 })
@@ -3556,7 +3602,7 @@ class ProductionPlanController extends Controller
                 $maxStageFinished = DB::table('stage_plan')
                         ->whereIn('stage_plan.plan_master_id', $request->plan_master_ids)
                         ->where('finished', 1)
-                        ->where('stage_code', "!=", 8)
+                        ->whereNotIn('stage_code', Stage::NOT_PROGRESS)
                         ->select(
                                 'plan_master_id',
                                 DB::raw('MAX(stage_code) as max_stage_code')
@@ -3566,7 +3612,7 @@ class ProductionPlanController extends Controller
                 $maxPossibleStage = DB::table('stage_plan')
                         ->whereIn('stage_plan.plan_master_id', $request->plan_master_ids)
                         ->where('active', 1)
-                        ->where('stage_code', "!=", 8)
+                        ->whereNotIn('stage_code', Stage::NOT_PROGRESS)
                         ->select(
                                 'plan_master_id',
                                 DB::raw('MAX(stage_code) as max_possible_stage_code')
@@ -3919,12 +3965,12 @@ class ProductionPlanController extends Controller
                         ->leftJoin('source_material', 'plan_master.material_source_id', '=', 'source_material.id')
                         ->leftJoin('finished_product_category', function ($join) {
                                 $join->on('sp.product_caterogy_id', '=', 'finished_product_category.id')
-                                        ->where('sp.stage_code', '<=', 7);
+                                        ->whereNotIn('sp.stage_code', [Stage::MAINTENANCE, Stage::EVENT]);
                         })
                         ->leftJoin('intermediate_category', 'finished_product_category.intermediate_code', '=', 'intermediate_category.intermediate_code')
                         ->leftJoin('product_name', function ($join) {
                                 $join->on('intermediate_category.product_name_id', '=', 'product_name.id')
-                                        ->where('sp.stage_code', '<=', 7);
+                                        ->whereNotIn('sp.stage_code', [Stage::MAINTENANCE, Stage::EVENT]);
                         })
                         ->leftJoin('market', 'finished_product_category.market_id', '=', 'market.id')
                         ->whereRaw("DATE_FORMAT(plan_master.expected_date, '%m-%Y') = ?", [$month])
@@ -3934,7 +3980,7 @@ class ProductionPlanController extends Controller
                                 'sp.stage_code',
                                 DB::raw("
                         CASE
-                                WHEN sp.stage_code >= 8 THEN sp.title
+                                WHEN sp.stage_code IN (8, 9) THEN sp.title
                                 ELSE CONCAT(
                                 product_name.name,
                                 '-',
@@ -3965,7 +4011,7 @@ class ProductionPlanController extends Controller
                 $maxStageFinished = DB::table('stage_plan')
                         ->where('finished', 1)
                         ->where('active', 1)
-                        ->where('stage_code', '!=', 8)
+                        ->whereNotIn('stage_code', Stage::NOT_PROGRESS)
                         ->where('deparment_code', $production_code)
                         ->select(
                                 'plan_master_id',
@@ -3975,7 +4021,7 @@ class ProductionPlanController extends Controller
 
                 $maxPossibleStage = DB::table('stage_plan')
                         ->where('active', 1)
-                        ->where('stage_code', '!=', 8)
+                        ->whereNotIn('stage_code', Stage::NOT_PROGRESS)
                         ->where('deparment_code', $production_code)
                         ->select(
                                 'plan_master_id',
@@ -4160,14 +4206,14 @@ class ProductionPlanController extends Controller
                         $maxStageFinished = DB::table('stage_plan')
                                 ->where('finished', 1)
                                 ->where('active', 1)
-                                ->where('stage_code', '!=', 8)
+                                ->whereNotIn('stage_code', Stage::NOT_PROGRESS)
                                 ->where('deparment_code', $departmentCode)
                                 ->select('plan_master_id', DB::raw('MAX(stage_code) as max_stage_code'))
                                 ->groupBy('plan_master_id');
 
                         $maxPossibleStage = DB::table('stage_plan')
                                 ->where('active', 1)
-                                ->where('stage_code', '!=', 8)
+                                ->whereNotIn('stage_code', Stage::NOT_PROGRESS)
                                 ->where('deparment_code', $departmentCode)
                                 ->select('plan_master_id', DB::raw('MAX(stage_code) as max_possible_stage_code'))
                                 ->groupBy('plan_master_id');
@@ -4439,14 +4485,14 @@ class ProductionPlanController extends Controller
                         $maxStageFinished = DB::table('stage_plan')
                                 ->where('finished', 1)
                                 ->where('active', 1)
-                                ->where('stage_code', '!=', 8)
+                                ->whereNotIn('stage_code', Stage::NOT_PROGRESS)
                                 ->where('deparment_code', $departmentCode)
                                 ->select('plan_master_id', DB::raw('MAX(stage_code) as max_stage_code'))
                                 ->groupBy('plan_master_id');
 
                         $maxPossibleStage = DB::table('stage_plan')
                                 ->where('active', 1)
-                                ->where('stage_code', '!=', 8)
+                                ->whereNotIn('stage_code', Stage::NOT_PROGRESS)
                                 ->where('deparment_code', $departmentCode)
                                 ->select('plan_master_id', DB::raw('MAX(stage_code) as max_possible_stage_code'))
                                 ->groupBy('plan_master_id');

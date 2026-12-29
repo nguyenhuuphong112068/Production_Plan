@@ -32,6 +32,8 @@ class ProductionQuotaController extends Controller
                 $stage_code_room = $stage_code;
                 if ($stage_code == 2) {
                         $stage_code_room = 1;
+                } elseif (Stage::isPrintPackaging($stage_code)) {
+                        $stage_code_room = Stage::PRIMARY_PACKAGING; // phòng in BB là phòng ĐGSC
                 }
 
 
@@ -39,6 +41,8 @@ class ProductionQuotaController extends Controller
                 // PC S1); modal chỉ mở các phòng này cho dòng của BTP tách nhiều lần (data-cross, xem create.blade.php)
                 $room = DB::table('room')
                         ->where('deparment_code', $production)
+                        // In Bao Bì (11): chỉ phòng gắn cờ "Phòng in BB" (Dữ Liệu Gốc › Phòng Sản Xuất)
+                        ->when(Stage::isPrintPackaging($stage_code), fn($q) => $q->where('print_packaging', 1))
                         ->when($stage_code == 2 && $production == 'PXTN', function ($q) {
                                 return $q->where('code', 'LT2');
                         }, function ($q) use ($stage_code_room) {
@@ -165,9 +169,13 @@ class ProductionQuotaController extends Controller
                                 ->leftJoin('room', 'quota.room_id', '=', 'room.id')
                                 ->orderBy('quota.id', 'desc')
                                 ->get();
-                } elseif (Stage::isPackaging($stage_code)) {
-                        // Đóng gói theo mã TP: ĐGSC (7) chỉ mã tick ĐGSC, ĐGTC (10) chỉ mã tick ĐGTC
-                        $packFlag = $stage_code == Stage::SECONDARY_PACKAGING ? 'secondary_parkaging' : 'primary_parkaging';
+                } elseif (Stage::isByProduct($stage_code)) {
+                        // Theo mã TP: ĐGSC (7) chỉ mã tick ĐGSC, ĐGTC (10) chỉ mã tick ĐGTC, In Bao Bì (11) chỉ mã tick In Bao Bì
+                        $packFlag = match ((int) $stage_code) {
+                                Stage::SECONDARY_PACKAGING => 'secondary_parkaging',
+                                Stage::PRINT_PACKAGING => 'print_packaging',
+                                default => 'primary_parkaging',
+                        };
                         $category = "finished_product_category";
                         $joinField = "finished_product_code";
 
@@ -247,7 +255,7 @@ class ProductionQuotaController extends Controller
         }
 
         /** Các công đoạn của trang Định mức, theo thứ tự ô chọn công đoạn */
-        private const EXPORT_STAGES = [1, 2, 3, 4, 5, 6, Stage::PRIMARY_PACKAGING, Stage::SECONDARY_PACKAGING];
+        private const EXPORT_STAGES = [1, 2, 3, 4, 5, 6, Stage::PRINT_PACKAGING, Stage::PRIMARY_PACKAGING, Stage::SECONDARY_PACKAGING];
 
         private function stageLabel(int $stage_code, string $production): string
         {
@@ -258,6 +266,7 @@ class ProductionQuotaController extends Controller
                         4 => 'Trộn Hoàn Tất',
                         5 => 'Định Hình',
                         6 => 'Bao Phim',
+                        Stage::PRINT_PACKAGING => 'In Bao Bì',
                         Stage::PRIMARY_PACKAGING => 'Đóng Gói Sơ Cấp (ĐGSC)',
                         Stage::SECONDARY_PACKAGING => 'Đóng Gói Thứ Cấp (ĐGTC)',
                         default => 'Công đoạn ' . $stage_code,
@@ -313,7 +322,7 @@ class ProductionQuotaController extends Controller
                 // [tiêu đề, độ rộng, hàm lấy giá trị]
                 $cols = [['STT', 6, fn($d, $i) => $i]];
                 $cols[] = ['Mã BTP', 16, fn($d) => $d->intermediate_code];
-                if ($isPack) {
+                if (Stage::isByProduct($stage_code)) {
                         $cols[] = ['Mã TP', 16, fn($d) => $d->finished_product_code];
                 }
                 $cols[] = ['Tên Sản Phẩm', 36, fn($d) => $d->product_name];
@@ -419,6 +428,7 @@ class ProductionQuotaController extends Controller
                 if ($request->stage_code == 2) {
                         $process_code = $process_code . "_" . $request->stage_code;
                 }
+                $process_code .= Stage::printQuotaSuffix($request->stage_code); // In Bao Bì: "..._11"
 
                 // Cân NL lần ≥ 2 có mã định mức riêng "<BTP>_NA_<phòng>_L<lần>"; phòng của công đoạn khác thêm "_S<CĐ>"
                 $process_code .= WeighSplit::quotaSuffix(WeighSplit::quotaIndex($request->stage_code, $request->weigh_index));
@@ -509,10 +519,26 @@ class ProductionQuotaController extends Controller
                 if ($request->stage_code == 2) {
                         $process_code_index = "_2";
                 }
+                $process_code_index .= Stage::printQuotaSuffix($request->stage_code); // In Bao Bì: "..._11"
+
+                // In Bao Bì chỉ khai được ở phòng gắn cờ "Phòng in BB" của phân xưởng (user 28/12/2026)
+                if (Stage::isPrintPackaging($request->stage_code)) {
+                        $printRooms = DB::table('room')->whereIn('id', $selectedRooms)->where('active', 1)
+                                ->where('deparment_code', session('user')['production_code'])
+                                ->where('stage_code', Stage::PRIMARY_PACKAGING)->where('print_packaging', 1)->count();
+                        if ($printRooms !== count(array_unique($selectedRooms))) {
+                                $msg = 'Chỉ khai được định mức In Bao Bì cho phòng gắn cờ "Phòng in BB" (Dữ Liệu Gốc › Phòng Sản Xuất).';
+                                if ($request->expectsJson() || $request->ajax()) {
+                                        return response()->json(['errors' => ['create_finished_Errors' => ['room_id' => [$msg]]], 'message' => $msg], 422);
+                                }
+                                return redirect()->back()->with('error', $msg)->withInput();
+                        }
+                }
 
                 // Phòng của công đoạn khác (PC ⇄ THT) chỉ dành cho lần tách của BTP khai nhiều lần (user 11/12/2026)
                 $roomStages = DB::table('room')->whereIn('id', $selectedRooms)->pluck('stage_code', 'id');
-                $crossRooms = $roomStages->filter(fn($rs) => (int) $rs !== (int) $request->stage_code && (int) $request->stage_code !== 2);
+                $crossRooms = $roomStages->filter(fn($rs) => (int) $rs !== (int) $request->stage_code && (int) $request->stage_code !== 2
+                        && ! Stage::isPrintPackaging($request->stage_code)); // phòng in BB giữ công đoạn ĐGSC
                 if ($crossRooms->isNotEmpty()) {
                         $splitCol = WeighSplit::STAGES[(int) $request->stage_code]['ratio'] ?? null;
                         $parts = $splitCol ? WeighSplit::count(DB::table('intermediate_category')
@@ -642,7 +668,7 @@ class ProductionQuotaController extends Controller
                         return response()->json(['success' => false, 'message' => 'Không tìm thấy định mức']);
                 }
 
-                if (Stage::isPackaging($quota->stage_code)) {
+                if (Stage::isByProduct($quota->stage_code)) {
                         $quota_count = DB::table('quota')->where('finished_product_code', $quota->finished_product_code)->where('stage_code', $quota->stage_code)->where('active', 1)->count();
                 } else {
                         $quota_count = DB::table('quota')->where('intermediate_code', $quota->intermediate_code)->where('stage_code', $quota->stage_code)->where('weigh_index', $quota->weigh_index ?? 1)->where('active', 1)->count();

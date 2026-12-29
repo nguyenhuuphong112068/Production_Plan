@@ -74,6 +74,7 @@ trait ValidateSubmitLogic
 
         $maxFinishedStage = DB::table('stage_plan')
             ->where('finished', 1)
+            ->where('stage_code', '!=', \App\Support\Stage::PRINT_PACKAGING)
             ->select('plan_master_id', DB::raw('MAX(stage_code) as max_finished_stage'))
             ->groupBy('plan_master_id');
 
@@ -99,7 +100,7 @@ trait ValidateSubmitLogic
                 'sp.*',
                 DB::raw("
                     CASE
-                        WHEN sp.stage_code >=8 THEN sp.title
+                        WHEN sp.stage_code IN (8, 9) THEN sp.title
                         ELSE CONCAT(
                         product_name.name,
                         '-',

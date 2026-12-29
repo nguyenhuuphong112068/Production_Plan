@@ -143,6 +143,7 @@ class QuarantineRoomController extends Controller
                 ->leftJoin(DB::raw('(SELECT stage_plan_id, SUM(yield) as sum_yield FROM yields GROUP BY stage_plan_id) as y'), 't.id', '=', 'y.stage_plan_id')
                 ->whereNotNull('t.actual_start')
                 ->whereNotNull('t.yields')
+                ->where('t.stage_code', '!=', \App\Support\Stage::PRINT_PACKAGING) // bao bì in, không phải bán thành phẩm
                 ->where('t.active', 1)
                 ->where('t.finished', 1)
                 ->where('t2.finished', 0)
@@ -237,6 +238,7 @@ class QuarantineRoomController extends Controller
                 ->leftJoin(DB::raw('(SELECT stage_plan_id, SUM(yield) as sum_yield FROM yields GROUP BY stage_plan_id) as y'), 't.id', '=', 'y.stage_plan_id')
                 ->whereNotNull('t.start')
                 ->whereNotNull('t.yields')
+                ->where('t.stage_code', '!=', \App\Support\Stage::PRINT_PACKAGING) // bao bì in, không phải bán thành phẩm
                 ->where('t2.resourceId', $request->room_id)
                 ->where('t.active', 1)
                 ->where('t.finished', 1)

@@ -152,6 +152,7 @@ class SchedualFinisedController extends Controller
                                 DB::raw("
                         CASE 
                                 WHEN stage_plan.stage_code = 2 THEN 'Cân Nguyên Liệu Khác'
+                                WHEN stage_plan.stage_code = 11 THEN 'In Bao Bì'
                                 ELSE room.stage
                         END AS stage
                         ")
@@ -181,7 +182,10 @@ class SchedualFinisedController extends Controller
                         ->when(
                                 $stage_code == 2,
                                 fn($q) => $q->whereIn('stage_code', [1, 2]),
-                                fn($q) => $q->where('stage_code', $stage_code)
+                                // In Bao Bì (11): phòng ĐGSC gắn cờ "Phòng in BB"
+                                fn($q) => Stage::isPrintPackaging($stage_code)
+                                        ? $q->where('stage_code', Stage::PRIMARY_PACKAGING)->where('print_packaging', 1)
+                                        : $q->where('stage_code', $stage_code)
                         )
                         ->where('deparment_code', $production)
                         ->where('active', 1)

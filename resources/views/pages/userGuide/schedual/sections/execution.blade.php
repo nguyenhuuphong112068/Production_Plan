@@ -33,6 +33,29 @@
         <a href="#tinh-tuyen-lich">Tịnh tuyến lịch</a>).</li>
 </ol>
 
+<h4 id="thuc-thi-dgtc-truoc-dgsc">Nhận phòng ĐGTC khi ĐGSC cùng lô chưa Nhận phòng</h4>
+<p>
+    Nhận ĐGTC trước thì giờ ĐGTC bị chốt, lượt quét chỉ còn đẩy được ĐGSC ra sau, Lịch Sản Xuất báo <b>Sai trình tự</b> (khối
+    đen). Thường do phòng ĐGSC quên Trả phòng lô trước. Phần mềm <b>chỉ cảnh báo, không chặn</b>:
+</p>
+<ul>
+    <li>Ở khu ĐGTC, chọn lô trong hộp Nhận phòng (hoặc Đổi sản phẩm) mà ĐGSC cùng lô chưa Nhận phòng thì lô có nhãn vàng
+        <span class="badge badge-warning"><i class="fas fa-exclamation-triangle"></i> ĐGSC &lt;phòng&gt; chưa nhận phòng</span>.</li>
+    <li>Bấm Nhận phòng: hộp <b>ĐGSC chưa Nhận phòng</b> ghi phòng ĐGSC của lô, lô phòng đó đang giữ và giờ nhận, kèm việc nên làm
+        trước (phòng ĐGSC đã chạy xong lô đang giữ thì <b>Trả phòng</b>, rồi <b>Nhận phòng</b> ĐGSC cho lô này; ĐGSC Offline thì chạy
+        xong ĐGSC mới nhận ĐGTC). Bấm <b>Quay lại</b> để không nhận, hoặc <b>Vẫn nhận phòng ĐGTC</b> / <b>Vẫn đổi sản phẩm</b> để
+        làm tiếp.</li>
+    <li>Ngược lại, thẻ phòng ĐGSC có <b>khung vàng</b> khi ĐGTC cùng lô đã nhận phòng mà phòng chưa nhận: <i>ĐGTC &lt;lô&gt;
+        đã nhận phòng tại &lt;khu&gt; từ &lt;giờ&gt;, &lt;phòng&gt; chưa Nhận phòng lô này</i>, kèm việc cần bấm (phòng Bận: xong lô
+        đang giữ thì <b>Trả phòng</b> rồi <b>Nhận phòng</b> lô trên; Sẵn Sàng: <b>Nhận phòng</b>; lô cùng nhóm chia thị trường:
+        <b>Nhận lô chia TT</b>). Khung mất khi ĐGSC Nhận phòng lô đó. Màn hình công khai <i>Trạng Thái · Sản Xuất</i> không hiện
+        khung này.</li>
+</ul>
+<div class="ug-shot-row">
+    @include('pages.userGuide.shared.shot', ['src' => 'img/userGuide/schedual/thuc-thi-dgtc-canh-bao.png', 'caption' => 'Nhận phòng ĐGTC khi ĐGSC cùng lô chưa Nhận phòng'])
+    @include('pages.userGuide.shared.shot', ['src' => 'img/userGuide/schedual/thuc-thi-dgsc-nhac-dgtc.png', 'caption' => 'Thẻ phòng ĐGSC nhắc Trả phòng / Nhận phòng khi ĐGTC đã nhận trước'])
+</div>
+
 <h3>Trả phòng</h3>
 <ul>
     <li>Lô sản xuất: bấm <b>Trả phòng</b> khi xong sản xuất và vệ sinh; phòng về Sẵn Sàng. Quên Trả phòng thì sau giờ dự kiến

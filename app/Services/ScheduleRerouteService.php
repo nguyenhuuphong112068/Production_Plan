@@ -113,8 +113,8 @@ class ScheduleRerouteService
      */
     public const OVERDUE_LOOKBACK_SECONDS = 2 * 86400;
 
-    /** Công đoạn có Nhận / Trả phòng (Cân → ĐGSC, khu ĐGTC từ 10/12/2026 - RoomOccupancyService::ROOM_STAGES), lô quá giờ thuộc các công đoạn này mới bị dời. */
-    public const OVERDUE_STAGES = RoomOccupancyService::ROOM_STAGES;
+    /** Công đoạn có Nhận / Trả phòng (Cân → ĐGSC, khu ĐGTC từ 10/12/2026 - RoomOccupancyService::ROOM_STAGES; In Bao Bì từ 28/12/2026), lô quá giờ thuộc các công đoạn này mới bị dời. */
+    public const OVERDUE_STAGES = [...RoomOccupancyService::ROOM_STAGES, Stage::PRINT_PACKAGING];
 
     public const OVERDUE_REASON_PREFIX = 'Tịnh tuyến tự động: quá giờ chưa Nhận phòng';
 
@@ -1252,7 +1252,7 @@ class ScheduleRerouteService
                     }
                 }
             }
-            if (Stage::isPackaging($stage) && $r->after_parkaging_date) { // ĐGSC, ĐGTC (mã chỉ ĐGTC)
+            if (Stage::isByProduct($stage) && $r->after_parkaging_date) { // ĐGSC, ĐGTC (mã chỉ ĐGTC), In Bao Bì
                 $material = max($material ?? 0, Carbon::parse($r->after_parkaging_date)->startOfDay()->getTimestamp());
             }
 
@@ -1346,6 +1346,7 @@ class ScheduleRerouteService
             $this->nodes[$id]['pred_ids'] = $predIds;
         }
 
+        $this->linkPrintPackaging();
         $this->pairOnlinePackaging();
 
         // Thứ tự trên phòng theo giờ bắt đầu gốc
@@ -1360,6 +1361,34 @@ class ScheduleRerouteService
             foreach ($ids as $i => $id) {
                 $this->roomIndex[$id] = $i;
             }
+        }
+    }
+
+    /**
+     * In Bao Bì (11, 28/12/2026): công đoạn phụ phải xong trước ĐGSC nhưng ĐGSC chỉ trỏ predecessor về công đoạn trước thật
+     * (Bao phim...) → nối thêm dòng in CÙNG LÔ vào ràng buộc của ĐGSC: in trễ thì ĐGSC lùi theo, như công đoạn trước.
+     */
+    private function linkPrintPackaging(): void
+    {
+        if ($this->roomOnly !== null) {
+            return;
+        }
+        $prints = [];
+        foreach ($this->nodes as $id => $n) {
+            if ($n['stage'] === Stage::PRINT_PACKAGING && $n['code']) {
+                $prints[$n['pm']] = $id;
+            }
+        }
+        if (! $prints) {
+            return;
+        }
+        foreach ($this->nodes as $id => $n) {
+            if ($n['stage'] !== Stage::PRIMARY_PACKAGING || ! isset($prints[$n['pm']])) {
+                continue;
+            }
+            $printId = $prints[$n['pm']];
+            $this->nodes[$id]['pred_ids'][] = $printId;
+            $this->successorsByCode[(string) $this->nodes[$printId]['code']][] = $id;
         }
     }
 

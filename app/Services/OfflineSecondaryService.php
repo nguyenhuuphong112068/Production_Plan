@@ -97,6 +97,19 @@ class OfflineSecondaryService
     /** Giờ ĐGTC Offline được bắt đầu sớm nhất = ĐGSC kết thúc (thực tế nếu đã xong) */
     private function readyOf(object $r): ?Carbon
     {
+        // 29/12/2026: ĐGSC đang thực thi / chờ xác nhận hoàn thành cũng sắp được ĐGTC Offline:
+        //  - đã Trả phòng (actual_end, chưa ✓✓) → xong lúc Trả phòng;
+        //  - đang giữ phòng (actual_start, chưa Trả) → Nhận phòng + thời lượng theo lịch, không sớm hơn bây giờ
+        //    (cùng cách vẽ thanh "đang diễn ra" trên Gantt).
+        if ((int) $r->p_finished !== 1 && $r->p_actual_end) {
+            return Carbon::parse($r->p_actual_end);
+        }
+        if ((int) $r->p_finished !== 1 && $r->p_actual_start) {
+            $dur = ($r->p_start && $r->p_end) ? max(0, Carbon::parse($r->p_start)->diffInSeconds(Carbon::parse($r->p_end), false)) : 0;
+
+            return Carbon::parse($r->p_actual_start)->addSeconds((int) $dur)->max(now());
+        }
+
         return PackagingFlow::readyTime((object) [
             'resourceId' => $r->p_room, 'start' => $r->p_start, 'end' => $r->p_end,
             'actual_start' => $r->p_actual_start, 'actual_end' => $r->p_actual_end, 'finished' => $r->p_finished,

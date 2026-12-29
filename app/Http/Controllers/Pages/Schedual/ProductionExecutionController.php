@@ -164,6 +164,8 @@ class ProductionExecutionController extends Controller
                 $list = $request->boolean('split')
                         ? $this->service->splitCandidatePlans((int) $room->id)
                         : $this->service->candidatePlans($room, $request->input('mode'));
+                // Lô ĐGTC có ĐGSC cùng lô chưa Nhận phòng: modal gắn nhãn và hỏi xác nhận trước khi nhận (không chặn)
+                $primaryWaiting = $this->service->primaryNotReceived($list->where('stage_code', Stage::SECONDARY_PACKAGING)->pluck('id')->all());
 
                 return response()->json($list->map(fn($p) => [
                         'id'          => $p->id,
@@ -175,11 +177,11 @@ class ProductionExecutionController extends Controller
                         'type_label'  => $p->maintenance ? (RoomOccupancyService::MAINTENANCE_TYPE_LABELS[$p->maintenance_type] ?? $p->maintenance_type) : null,
                         'group'       => $p->maintenance ? $p->title . ($p->due ? ' · Tới hạn ' . $p->due : '')
                                 : ($p->event && !in_array(trim((string) $p->plan_note), ['', 'NA'], true) ? $p->plan_note : null),
-                        'market'      => Stage::isPackaging($p->stage_code) ? $p->market : null,
+                        'market'      => Stage::isByProduct($p->stage_code) ? $p->market : null,
                         // Cờ quốc gia sau mã thị trường (public/img/flags)
-                        'market_flags' => Stage::isPackaging($p->stage_code) ? MarketFlag::urls($p->market) : [],
+                        'market_flags' => Stage::isByProduct($p->stage_code) ? MarketFlag::urls($p->market) : [],
                         // Qui cách đóng gói của mã TP (specification), hiện sau thị trường (ĐGSC, ĐGTC)
-                        'specification' => Stage::isPackaging($p->stage_code) ? $p->specification : null,
+                        'specification' => Stage::isByProduct($p->stage_code) ? $p->specification : null,
                         'batch'       => $p->batch,
                         'codes'       => trim(($p->intermediate_code ?? '') . ' / ' . ($p->finished_product_code ?? ''), ' /'),
                         'btp'         => $p->intermediate_code,
@@ -197,6 +199,7 @@ class ProductionExecutionController extends Controller
                         'is_return'   => (bool) ($p->excess_pro_return_lot ?? false), // Lô thu hồi dư phẩm
                         // Phòng cân: loại NL (NL PC / Nang rỗng / NL BP...) hiện sau tên sản phẩm
                         'weigh_kind'  => WeighKind::of($p->stage_code, $p->nextcessor_code),
+                        'primary_waiting' => $primaryWaiting[$p->id] ?? null,
                 ])->values());
         }
 
@@ -327,15 +330,20 @@ class ProductionExecutionController extends Controller
                         ], $e->getCode() ?: 422);
                 }
 
+                // Card liên quan vẽ lại luôn: phòng ĐGSC Online → khu ĐGTC liên kết (có thể vừa Nhận / Trả phòng theo);
+                // khu ĐGTC → phòng ĐGSC liên kết (nhắc "ĐGTC đã nhận phòng" hiện / mất theo thao tác vừa rồi)
+                $related = match (true) {
+                        (int) $room->stage_code === Stage::SECONDARY_PACKAGING => PackagingFlow::linkedPrimaryRooms((int) $room->id),
+                        (int) $room->stage_code === Stage::PRIMARY_PACKAGING && PackagingFlow::isOnline($room->id) => PackagingFlow::linkedSecondaryRooms($room->id),
+                        default => [],
+                };
+
                 // Thao tác trả về chuỗi thông báo, hoặc mảng có 'message' + dữ liệu thêm (Trả phòng: kết quả tịnh tuyến lịch)
                 $payload = is_array($result) ? $result : ['message' => $result];
 
                 return response()->json($payload + [
                         'html'  => $this->cardHtml($room->id),
-                        // Phòng ĐGSC Online: khu ĐGTC liên kết có thể vừa Nhận / Trả phòng theo → vẽ lại luôn card các khu đó
-                        'extra' => (int) $room->stage_code === Stage::PRIMARY_PACKAGING && PackagingFlow::isOnline($room->id)
-                                ? array_values(array_filter(array_map(fn($id) => $this->cardHtml((int) $id), PackagingFlow::linkedSecondaryRooms($room->id))))
-                                : [],
+                        'extra' => array_values(array_filter(array_map(fn($id) => $this->cardHtml((int) $id), $related))),
                 ]);
         }
 

@@ -207,6 +207,8 @@
         @keyframes exec-blink { 50% { opacity: .55; } }
 
         .exec-room-body { padding: 4px 12px 8px; flex: 1; font-size: .84rem; }
+        .exec-ahead { background: #fffbeb; border: 1px solid #fcd34d; border-left: 4px solid #d97706; border-radius: 8px; padding: 7px 10px; margin-bottom: 7px; color: #78350f; line-height: 1.4; }
+        .exec-ahead-todo { margin-top: 4px; padding-top: 4px; border-top: 1px dashed #fcd34d; }
         .exec-batch {
             background: var(--sc-bg); border-left: 3px solid var(--sc); border-radius: 8px; padding: 7px 10px; margin-bottom: 6px;
         }

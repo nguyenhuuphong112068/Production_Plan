@@ -61,6 +61,12 @@
     <a href="#sap-lich-can">sắp lịch cân bán tự động</a> và cụm <b>📦 ĐGTC Offline</b> để <a href="#dgtc-offline">sắp lịch
     ĐGTC Offline</a> (chỉ hiện ở phân xưởng có phòng ĐGSC Offline).
 </p>
+<p>
+    Nút <b>Tồn BTP</b> (<i>thử nghiệm</i>, cần thêm quyền xem dòng tồn BTP) bật chế độ xem tồn bán thành phẩm trên Gantt, chỉ hiện
+    khi xem <b>slot 1 ngày</b>: đầu mỗi nhóm Định Hình / Bao Phim / Đóng Gói có dòng <b>Σ Tổng tồn chờ</b> (tồn chờ vào công đoạn
+    lúc 06:00 từng ngày, kể cả phần chưa xếp phòng), dưới mỗi phòng có dòng <b>↳ Tồn chờ vào</b>. Bấm một con số: lô nguồn sáng
+    màu cam, lô sẽ dùng phần tồn đó sáng màu xanh, lịch khác mờ đi, kèm bảng chi tiết. Dòng tồn chỉ để xem, không thả lô vào được.
+</p>
 
 <h3>Nút Khóa TTSX (phím tắt <span class="ug-key">Ctrl</span> + <span class="ug-key">L</span>)</h3>
 <p>

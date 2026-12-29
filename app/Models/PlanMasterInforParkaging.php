@@ -334,7 +334,7 @@ class PlanMasterInforParkaging extends Model
         $stages = DB::table('stage_plan')
             ->whereIn('plan_master_id', $ids)
             ->where('active', 1)
-            ->where('stage_code', '<>', self::MAINTENANCE_STAGE_CODE)
+            ->whereNotIn('stage_code', \App\Support\Stage::NOT_PROGRESS) // bỏ Bảo Trì và In Bao Bì: không phản ánh tiến độ lô
             ->select('plan_master_id', 'stage_code', 'finished', 'start', 'end', 'actual_start', 'actual_end')
             ->get()
             ->groupBy('plan_master_id');

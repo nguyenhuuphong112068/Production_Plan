@@ -253,13 +253,13 @@ class ValidationTrackingController extends Controller
 
         $maxStageFinished = DB::table('stage_plan')
             ->where('finished', 1)
-            ->where('stage_code', '!=', 8)
+            ->whereNotIn('stage_code', \App\Support\Stage::NOT_PROGRESS)
             ->select('plan_master_id', DB::raw('MAX(stage_code) as max_stage_code'))
             ->groupBy('plan_master_id');
 
         $maxPossibleStage = DB::table('stage_plan')
             ->where('active', 1)
-            ->where('stage_code', '!=', 8)
+            ->whereNotIn('stage_code', \App\Support\Stage::NOT_PROGRESS)
             ->select('plan_master_id', DB::raw('MAX(stage_code) as max_possible_stage_code'))
             ->groupBy('plan_master_id');
 

@@ -16,3 +16,6 @@
 ]])
 <p class="mt-2">Bấm <b>Quản Lý Nhóm Quyền</b> để thêm, sửa (<b>Huỷ sửa</b> để bỏ), vô hiệu / kích hoạt lại nhóm. Xem lưu ý không đổi tên
     các nhóm Admin, Schedualer, Executor ở <a href="#tong-quan">Cách phân quyền hoạt động</a>.</p>
+<p class="text-muted small">Tạo / sửa / vô hiệu hoá / kích hoạt nhóm quyền và mỗi ô quyền tick / bỏ tick được ghi vào
+    <a href="{{ route('pages.userGuide.show', 'dangNhap') }}#audit-trail">Audit Trail</a> (<i>Nhóm … · Quyền …: Có → Không</i>).
+    Không gỡ được quyền của nhóm Admin.</p>

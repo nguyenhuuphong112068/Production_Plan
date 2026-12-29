@@ -137,7 +137,7 @@ class ProductionAssignmentController extends Controller
                 'sp.title_clearning',
                 'sp.stage_code',
                 'pm.batch',
-                DB::raw('CASE WHEN sp.stage_code IN (7, 10) THEN product_name.name ELSE COALESCE(pn_btp.name, product_name.name) END as product_name')
+                DB::raw('CASE WHEN sp.stage_code IN (7, 10, 11) THEN product_name.name ELSE COALESCE(pn_btp.name, product_name.name) END as product_name')
             )
             ->get()
             ->groupBy('room_id');
@@ -1754,7 +1754,7 @@ class ProductionAssignmentController extends Controller
             'sp.title_clearning',
             'sp.stage_code',
             'pm.batch',
-            DB::raw('CASE WHEN sp.stage_code IN (7, 10) THEN product_name.name ELSE COALESCE(pn_btp.name, product_name.name) END as product_name')
+            DB::raw('CASE WHEN sp.stage_code IN (7, 10, 11) THEN product_name.name ELSE COALESCE(pn_btp.name, product_name.name) END as product_name')
         )
             ->get()
             ->groupBy('room_id');
@@ -2132,7 +2132,7 @@ class ProductionAssignmentController extends Controller
             'sp.title_clearning',
             'sp.stage_code',
             'pm.batch',
-            DB::raw('CASE WHEN sp.stage_code IN (7, 10) THEN product_name.name ELSE COALESCE(pn_btp.name, product_name.name) END as product_name')
+            DB::raw('CASE WHEN sp.stage_code IN (7, 10, 11) THEN product_name.name ELSE COALESCE(pn_btp.name, product_name.name) END as product_name')
         )->get();
 
         $events = [];

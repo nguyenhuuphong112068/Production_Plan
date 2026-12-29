@@ -49,7 +49,7 @@
     $sinceSec = $st->since ? max(0, (int) $st->since->diffInSeconds(now(), false)) : 0;
 
     if ($plan) {
-        $markets = \App\Support\Stage::isPackaging($plan->stage_code) ? $plans->pluck('market')->filter()->unique()->implode(', ') : '';
+        $markets = \App\Support\Stage::isByProduct($plan->stage_code) ? $plans->pluck('market')->filter()->unique()->implode(', ') : '';
         $title = $notLot ? $plan->title : ($plan->product_name ?? $plan->title) . ($markets !== '' ? ' - ' . $markets : '');
     }
     if ($busy || $cleaning) {
@@ -68,7 +68,7 @@
         'state'    => $st->state,
         'weighing' => in_array((int) $room->stage_code, $ROS::GROUP_STAGES, true),
         // Đóng Gói: thêm thị trường để phân biệt các lô chia thị trường (thường cùng số lô)
-        'plans'    => $plans->map(fn($p) => $p->label . (\App\Support\Stage::isPackaging($p->stage_code) && $p->market && !$p->not_lot ? ' - ' . $p->market : ''))->values(),
+        'plans'    => $plans->map(fn($p) => $p->label . (\App\Support\Stage::isByProduct($p->stage_code) && $p->market && !$p->not_lot ? ' - ' . $p->market : ''))->values(),
         'since'    => $st->since ? $fmt($st->since) : null,
         // Trạng thái sau khi Trả phòng (hộp xác nhận): bảo trì có vệ sinh → Chờ VS Sau BT
         'after'    => $busy && $notLot && $plans->every(fn($p) => $p->title_clearning)
@@ -127,6 +127,31 @@
         </div>
 
         <div class="exec-room-body">
+            {{-- ĐGTC cùng lô đã Nhận phòng mà phòng ĐGSC này chưa nhận: nhắc người ở phòng bấm Trả phòng / Nhận phòng --}}
+            @if (!$readonly && ($room->secondary_ahead ?? collect())->isNotEmpty())
+                @php
+                    $ahead = $room->secondary_ahead;
+                    // Lô được nhắc cùng nhóm chia thị trường với lô đang giữ phòng: nhận thêm, không cần Trả phòng
+                    $aheadSplit = ($st->split ?? 0) && $ahead->every(fn($a) => $a->pack_group && $plans->contains('pack_group', $a->pack_group));
+                @endphp
+                <div class="exec-ahead">
+                    @foreach ($ahead as $a)
+                        <div><i class="fas fa-exclamation-triangle"></i> ĐGTC <b>{{ $a->label }}{{ $a->market ? ' - ' . $a->market : '' }}</b>
+                            đã nhận phòng{{ $a->area ? ' tại ' . $a->area : '' }} từ <b>{{ $fmt($a->since) }}</b>, {{ $room->code }} chưa Nhận phòng lô này.</div>
+                    @endforeach
+                    <div class="exec-ahead-todo">
+                        @if ($aheadSplit)
+                            Nếu đã chạy lô này: bấm <b>Nhận lô chia TT</b>.
+                        @elseif ($busy || $cleaning)
+                            Nếu đã xong {{ $plans->pluck('label')->unique()->implode(', ') }}: bấm <b>Trả phòng</b>, rồi <b>Nhận phòng</b> lô trên.
+                        @elseif ($cleanWait)
+                            Vệ sinh sau {{ $afterWhat }} xong thì <b>Nhận phòng</b> lô trên.
+                        @else
+                            Nếu đã chạy lô này: bấm <b>Nhận phòng</b>.
+                        @endif
+                    </div>
+                </div>
+            @endif
             @if ($busy || $cleaning || $cleanWait)
                 {{-- ===== Phòng bận / sau bảo trì: lô / lịch bảo trì đang giữ phòng, đồng hồ chạy theo giây ===== --}}
                 <div class="exec-live">

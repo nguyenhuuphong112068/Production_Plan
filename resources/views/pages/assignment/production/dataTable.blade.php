@@ -1702,7 +1702,8 @@
         const group = lot => (lot.start < workDayEnd && lot.end > workDayStart) ? 0 : (lot.start >= workDayEnd ? 1 : 2);
         const lots = addLotState.lots.slice().sort((a, b) => group(a) - group(b) || (a.start < b.start ? -1 : 1));
         lots.forEach(lot => {
-            const code = lot.stage_code === 7 ? lot.tp : lot.btp;
+            const isTp = [7, 11].includes(lot.stage_code); // ĐGSC và In Bao Bì theo mã TP
+            const code = isTp ? lot.tp : lot.btp;
             if (q && (lot.name + ' ' + lot.batch + ' ' + code).toLowerCase().indexOf(q) === -1) return;
             const g = group(lot);
             const btn = (kind, label) => has(lot.sp_id, kind) ?
@@ -1710,7 +1711,7 @@
                 `<button class="btn btn-primary btn-pick-lot" data-sp-id="${lot.sp_id}" data-kind="${kind}"><i class="fas fa-plus"></i> ${label}</button>`;
             html += `<tr class="${g === 0 ? 'in-day' : (g === 2 ? 'lot-past' : '')}">
                 <td class="small">${pawEsc(fmtLotTime(lot.start, lot.end))}${g === 2 ? '<br><span class="badge badge-light">quá hạn</span>' : ''}</td>
-                <td>${pawEsc(lot.name)} <span class="text-muted small">(${lot.stage_code === 7 ? 'TP' : 'BTP'} ${pawEsc(code)})</span></td>
+                <td>${pawEsc(lot.name)} <span class="text-muted small">(${isTp ? 'TP' : 'BTP'} ${pawEsc(code)})</span></td>
                 <td>${pawEsc(lot.batch)}</td>
                 <td class="text-center add-lot-actions">${btn('SX', 'Sản xuất')} ${lot.start_clearning ? btn('VS', 'VS') : ''}</td>
             </tr>`;

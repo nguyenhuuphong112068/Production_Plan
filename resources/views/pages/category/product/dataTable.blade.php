@@ -91,6 +91,7 @@
                         <th class="col-person">Dược Sĩ Phụ Trách <small class="text-muted d-block">(theo mã BTP)</small></th>
                         {{-- Theo mã BTP: tính từ API trong công thức BTP (Danh Mục › API, 17/12/2026) --}}
                         <th class="col-group">Phân Loại Sản Phẩm <small class="text-muted d-block">(theo API của BTP)</small></th>
+                        <th class="text-center no-sort" title="Cần in bao bì trước khi thực hiện ĐGSC">In Bao Bì</th>
                         <th class="text-center no-sort">ĐGSC</th>
                         <th class="text-center no-sort">ĐGTC</th>
                         <th class="col-person">Người Tạo / Ngày Tạo</th>
@@ -154,6 +155,11 @@
                             ])
 
                             <td class="text-center align-middle">
+                                @if ($data->print_packaging)
+                                    <i class="fas fa-check-circle text-primary fs-4"></i>
+                                @endif
+                            </td>
+                            <td class="text-center align-middle">
                                 @if ($data->primary_parkaging)
                                     <i class="fas fa-check-circle text-primary fs-4"></i>
                                 @endif
@@ -184,6 +190,7 @@
                                         data-batch_size="{{ $data->batch_size }}"
                                         data-batch_qty="{{ $data->batch_qty }}"
                                         data-unit_batch_qty="{{ $data->unit_batch_qty }}"
+                                        data-print_packaging="{{ $data->print_packaging }}"
                                         data-primary_parkaging="{{ $data->primary_parkaging }}"
                                         data-secondary_parkaging="{{ $data->secondary_parkaging }}" data-toggle="modal"
                                         data-target="#update_modal" {{ $auth_update }}>
@@ -349,6 +356,18 @@
                 'primary_parkaging'));
             modal.find('input[name="secondary_parkaging"]').prop('checked', !!button.data(
                 'secondary_parkaging'));
+            modal.find('input[name="print_packaging"]').prop('checked', !!button.data('print_packaging'));
+            syncPrintPackaging(modal);
+        });
+
+        // In bao bì là công đoạn phụ của ĐGSC: bỏ tick ĐGSC thì tắt và khoá luôn ô In Bao Bì
+        function syncPrintPackaging(modal) {
+            const hasPrimary = modal.find('input[name="primary_parkaging"]').is(':checked');
+            const print = modal.find('input[name="print_packaging"]').prop('disabled', !hasPrimary);
+            if (!hasPrimary) print.prop('checked', false);
+        }
+        $('#create_modal, #update_modal').on('change', 'input[name="primary_parkaging"]', function() {
+            syncPrintPackaging($(this).closest('.modal'));
         });
 
 
@@ -602,10 +621,11 @@
 
 
 <script>
-    // 2 cột ĐGSC (primary_parkaging) / ĐGTC (secondary_parkaging) của bảng lịch sử
+    // 3 cột In Bao Bì (print_packaging) / ĐGSC (primary_parkaging) / ĐGTC (secondary_parkaging) của bảng lịch sử
     function packagingText(row) {
         var tick = function(v) { return v == 1 ? '<i class="fas fa-check-circle text-primary"></i>' : ''; };
-        return tick(row.primary_parkaging) + '</td><td class="text-center align-middle">' + tick(row.secondary_parkaging);
+        return tick(row.print_packaging) + '</td><td class="text-center align-middle">' +
+            tick(row.primary_parkaging) + '</td><td class="text-center align-middle">' + tick(row.secondary_parkaging);
     }
 
     $(document).ready(function() {

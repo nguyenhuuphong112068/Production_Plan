@@ -1,5 +1,5 @@
 <p>
-    Tra cứu mọi lần thay đổi lịch sản xuất: ai đổi, khi nào, lý do (sắp lịch tự động, kéo thả, tịnh tuyến, dời BT...).
+    Tra cứu mọi lần thay đổi lịch sản xuất: ai đổi, khi nào, lý do (sắp lịch tự động, kéo thả, tịnh tuyến, dời BT, khôi phục bản sao lưu...).
 </p>
 @include('pages.userGuide.shared.shot', ['src' => 'img/userGuide/schedual/lich-su-thay-doi.png', 'caption' => 'Màn hình Lịch Sản Xuất › Lịch Sử Thay Đổi Lịch'])
 <p class="text-muted small">Lô thẩm định và lô thu hồi dư phẩm có nhãn chữ <span class="badge badge-primary">Thẩm định</span> /

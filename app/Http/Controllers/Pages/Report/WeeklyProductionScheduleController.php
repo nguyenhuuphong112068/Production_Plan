@@ -296,6 +296,9 @@ class WeeklyProductionScheduleController extends Controller
     private static function weighKind(object $item): ?array
     {
         $stage = (int) $item->stage_code;
+        if (\App\Support\Stage::isPrintPackaging($stage)) {
+            return ['key' => 'in', 'label' => '🖨️ In BB'];
+        }
         if (!in_array($stage, [1, 2], true)) {
             return null;
         }

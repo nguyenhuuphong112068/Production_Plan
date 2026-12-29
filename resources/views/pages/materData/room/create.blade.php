@@ -99,6 +99,18 @@
                         @enderror
                     </div>
 
+                    {{-- Phòng in BB (28/12/2026): chỉ phòng ĐGSC; JS roomMachineTypeToggle ẩn / hiện --}}
+                    <div class="form-group" id="create_print_packaging_container" style="display: none;">
+                        <div class="custom-control custom-checkbox">
+                            <input type="checkbox" class="custom-control-input" name="print_packaging" value="1" id="create_print_packaging" {{ old('print_packaging') ? 'checked' : '' }}>
+                            <label class="custom-control-label" for="create_print_packaging">Phòng in BB</label>
+                        </div>
+                        <small class="text-muted">Phòng in bao bì trước khi đóng gói sơ cấp. Chỉ phòng gắn cờ này mới khai được định mức In Bao Bì.</small>
+                        @error('print_packaging', 'createErrors')
+                            <div class="alert alert-danger mt-1">{{ $message }}</div>
+                        @enderror
+                    </div>
+
                     {{-- Stage_groups --}}
                     <div class="form-group">
                         <label for="belongGroup_id">Tổ Quản Lý</label>
@@ -148,6 +160,9 @@
         stage = String(stage || '');
         const container = $('#' + prefix + '_blister_type_container');
         const select = $('#' + prefix + '_blister_type_code');
+        // Phòng in BB: chỉ phòng ĐGSC (7)
+        $('#' + prefix + '_print_packaging_container').toggle(stage === '7');
+        if (stage !== '7') $('#' + prefix + '_print_packaging').prop('checked', false);
         if (stage !== '5' && stage !== '7') {
             container.hide();
             select.val('');

@@ -167,12 +167,19 @@
                         <div class="col-md-12">
                             <div class="form-group border p-2 rounded">
                                 <!-- Cân Nguyên Liệu -->
-                                <div class="form-group row align-items-center mb-2">
+                                <div class="form-group row align-items-start mb-2">
                                     <div class="col-md-6">
                                         <div class="icheck-primary">
                                             <input type="checkbox" class="step-checkbox" id="update_checkbox1" checked
                                                 name = "primary_parkaging">
                                             <label for="update_checkbox1">Đóng Gói Sơ Cấp (ĐGSC)</label>
+                                        </div>
+                                        {{-- In bao bì: công đoạn phụ, làm trước ĐGSC; bỏ ĐGSC thì ô này tự tắt --}}
+                                        <div class="icheck-primary ml-4">
+                                            <input type="checkbox" id="update_print_packaging" name="print_packaging"
+                                                {{ $errors->updateErrors->any() && old('print_packaging') ? 'checked' : '' }}>
+                                            <label for="update_print_packaging" class="font-weight-normal">In Bao Bì
+                                                <small class="text-muted">(trước khi ĐGSC)</small></label>
                                         </div>
                                     </div>
                                     <div class="col-md-6">

@@ -71,12 +71,14 @@ export const WEIGH_KIND_LABELS = {
   'fc-weigh-kind-nang': '💊 Nang rỗng',
   'fc-weigh-kind-bp': '🖌️ NL BP',
   'fc-weigh-kind-dg': '📦 NL ĐG',
+  'fc-weigh-kind-in': '🖨️ In BB', // In Bao Bì (11), không phải lịch cân nhưng cần phân biệt với ĐGSC cùng phòng
 };
 
 export function weighKindClass(event) {
   const p = event?.extendedProps || {};
   // Thanh Nhận / Trả phòng (is_running) mang run_stage_code để không lọt vào các kiểm tra theo stage_code của lịch
   const stage = Number(p.is_running ? p.run_stage_code : p.stage_code);
+  if (stage === 11 && !p.is_clearning) return 'fc-weigh-kind-in';
   if (!WEIGH_STAGES.includes(stage) || p.is_clearning) return null;
   const next = Number(p.next_stage ?? String(p.nextcessor_code ?? '').split('_').pop()) || null;
   if (stage === 1) return next === 4 ? 'fc-weigh-kind-tht' : 'fc-weigh-kind-pc';

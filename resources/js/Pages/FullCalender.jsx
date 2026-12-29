@@ -69,8 +69,13 @@ const inScopeOf = (kinds, stageCode, roomStage, isOfflineSp = false) => kinds.so
 // định mức riêng, hậu tố "_L<lần>" (quota.weigh_index).
 const SPLIT_STAGES = [1, 3, 4];
 const weighIndexOf = (stageCode, weighIndex) => (SPLIT_STAGES.includes(Number(stageCode)) ? Math.max(1, Number(weighIndex) || 1) : 1);
+// In Bao Bì (11, 28/12/2026): công đoạn phụ của ĐGSC, chạy ở phòng ĐGSC gắn cờ "Phòng in BB", mã định mức hậu tố "_11"
+const PRINT_STAGE = 11;
+// Phòng in BB có cả lịch ĐGSC lẫn In Bao Bì → xét trùng giờ / hút / giãn lịch chung một nhóm
+const roomStageGroup = (code) => (Number(code) === PRINT_STAGE ? 7 : Number(code));
 const quotaCodesFor = (code, stageCode, weighIndex = 1) => {
   if (Number(stageCode) === 2) return [code + '_2', code];
+  if (Number(stageCode) === PRINT_STAGE) return [code + '_11'];
   const idx = weighIndexOf(stageCode, weighIndex);
   const base = idx > 1 ? `${code}_L${idx}` : code;
   // Lần tách PC / THT đặt ở phòng của công đoạn kia (THT2 cán ép ở phòng PC S1, 11/12/2026): mã định mức thêm "_S<CĐ>"
@@ -303,7 +308,7 @@ const ScheduleTest = () => {
       const start = new Date(p?.start ?? e.start).getTime();
       const end = new Date(p?.end ?? e.end).getTime();
       if (!resourceId || !(end > start)) return;
-      const key = `${resourceId}|${stage}`;
+      const key = `${resourceId}|${roomStageGroup(stage)}`;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push({ id: String(e.id), planId: String(e.plan_id), resourceId, start, end });
     });
@@ -546,17 +551,21 @@ const ScheduleTest = () => {
     4: 'Trộn Hoàn Tất',
     5: 'Định Hình',
     6: 'Bao Phim',
-    7: 'ĐGSC-ĐGTC'
+    7: 'ĐGSC-ĐGTC',
+    11: 'In Bao Bì'
   };
 
   // ĐGSC phòng Online: server xếp ĐGTC cùng giờ, báo khu ĐGTC trùng giờ / chưa liên kết (10/12/2026)
-  function showSecondaryWarnings(list) {
+  // printList: In Bao Bì chưa xếp / chưa dời theo ĐGSC được (28/12/2026)
+  function showSecondaryWarnings(list, printList) {
     const items = (list || []).filter(Boolean);
-    if (!items.length) return false;
+    const prints = (printList || []).filter(Boolean);
+    if (!items.length && !prints.length) return false;
+    const ul = (rows) => `<ul>${rows.map(w => `<li>${String(w).replace(/</g, '&lt;')}</li>`).join('')}</ul>`;
     Swal.fire({
       icon: 'warning',
-      title: 'ĐGTC Online',
-      html: `<div style="text-align:left"><ul>${items.map(w => `<li>${String(w).replace(/</g, '&lt;')}</li>`).join('')}</ul></div>`,
+      title: items.length ? (prints.length ? 'ĐGTC Online và In Bao Bì' : 'ĐGTC Online') : 'In Bao Bì chưa xếp theo ĐGSC được',
+      html: `<div style="text-align:left">${items.length ? ul(items) : ''}${prints.length ? `${items.length ? '<b>In Bao Bì:</b>' : ''}${ul(prints)}` : ''}</div>`,
       width: 720,
     });
     return true;
@@ -1577,7 +1586,7 @@ const ScheduleTest = () => {
           if (data.resources) setResources(data.resources);
           setSumBatchByStage(data.sumBatchByStage);
           setPlan(data.plan);
-          showSecondaryWarnings(data.secondary_warnings);
+          showSecondaryWarnings(data.secondary_warnings, data.print_warnings);
 
 
           setSelectedRows([]);
@@ -2748,7 +2757,7 @@ const ScheduleTest = () => {
       return { backgroundColor: '#002af9ff', textColor: '#fefefee2', violation_colors: [] };
     }
 
-    if (plan.stage_code <= 7 || plan.stage_code == 10) {
+    if (plan.stage_code <= 7 || plan.stage_code == 10 || plan.stage_code == PRINT_STAGE) {
       color_event = '#4CAF50';
     } else if (plan.stage_code == 8) {
       color_event = '#003A4F';
@@ -2803,7 +2812,19 @@ const ScheduleTest = () => {
 
     if (plan.nextcessor_code && allEventsMap[plan.nextcessor_code]) {
       let next = allEventsMap[plan.nextcessor_code];
-      if (dayjs(plan_end).isAfter(dayjs(next.start)) && dayjs(plan_start).isAfter(dayjs(next.start))) {
+      // In Bao Bì phải XONG trước khi ĐGSC bắt đầu
+      if (dayjs(plan_end).isAfter(dayjs(next.start)) && (Number(plan.stage_code) === PRINT_STAGE || dayjs(plan_start).isAfter(dayjs(next.start)))) {
+        color_event = '#4d4b4bff';
+        textColor = '#ffffff';
+        violation_colors.push('#4d4b4bff');
+      }
+    }
+
+    // ĐGSC bắt đầu trước khi In Bao Bì của chính lô xong (ĐGSC không trỏ predecessor về dòng in)
+    if (Number(plan.stage_code) === 7) {
+      const print = allEventsMap[String(plan.code ?? '').replace(/_7$/, '_11')];
+      if (print && Number(print.stage_code) === PRINT_STAGE && String(print.plan_master_id) === String(plan.plan_master_id)
+        && dayjs(print.end).isAfter(dayjs(plan_start))) {
         color_event = '#4d4b4bff';
         textColor = '#ffffff';
         violation_colors.push('#4d4b4bff');
@@ -2823,8 +2844,10 @@ const ScheduleTest = () => {
     ];
 
     // ĐGTC (10) dùng chung các mốc BB của đóng gói (7)
-    const checkStage = Number(plan.stage_code) === 10 ? 7 : plan.stage_code;
+    // In Bao Bì (11) cũng vậy, trừ hạn "Phải ĐG trước ngày"
+    const checkStage = [10, PRINT_STAGE].includes(Number(plan.stage_code)) ? 7 : plan.stage_code;
     criticalChecks.forEach(([from, to, field, operator]) => {
+      if (field === 'parkaging_before_date' && Number(plan.stage_code) === PRINT_STAGE) return;
       if (checkStage >= from && checkStage <= to && plan[field]) {
         let left = dayjs(plan[field]).startOf('day');
         let right = dayjs(plan.start).startOf('day');
@@ -2895,7 +2918,7 @@ const ScheduleTest = () => {
         let mTime = parseFloat(q.m_time) || 0;
 
         let ratio = 1;
-        if (ev.extendedProps?.percent_parkaging && (Number(ev.extendedProps?.stage_code) === 7 || Number(ev.extendedProps?.stage_code) === 1)) {
+        if (ev.extendedProps?.percent_parkaging && [1, 7, PRINT_STAGE].includes(Number(ev.extendedProps?.stage_code))) {
           ratio = parseFloat(ev.extendedProps.percent_parkaging);
         }
         pTime = pTime * ratio;
@@ -3050,6 +3073,7 @@ const ScheduleTest = () => {
     const anchors = allEvents.filter(e => {
       if (String(e.id).endsWith('-cleaning')) return false;
       if (e.extendedProps?.finished == 1) return true;
+      if (Number(e.extendedProps?.stage_code) === PRINT_STAGE) return true; // đứng yên; lưu xong server dời In BB theo ĐGSC
       if (Number(e.extendedProps?.stage_code) === 3) return true;
       if (Number(e.extendedProps?.stage_code) === 4 && !hasStage3Ancestor(e)) return true;
       return false;
@@ -3440,7 +3464,7 @@ const ScheduleTest = () => {
       let successor = allEvents.find(e => e.extendedProps?.plan_master_id === pmId && String(e.extendedProps?.predecessor_code) === String(weighingEvent.extendedProps?.code));
 
       if (!successor) {
-        let others = allEvents.filter(e => e.extendedProps?.plan_master_id === pmId && parseInt(e.extendedProps?.stage_code) > 1);
+        let others = allEvents.filter(e => e.extendedProps?.plan_master_id === pmId && parseInt(e.extendedProps?.stage_code) > 1 && Number(e.extendedProps?.stage_code) !== PRINT_STAGE);
         others.sort((a, b) => a.start - b.start);
         if (others.length > 0) successor = others[0];
       }
@@ -3727,7 +3751,7 @@ const ScheduleTest = () => {
                 trueDurMs = m_time; // Clearing time is not multiplied by percent_parkaging
               } else {
                 let ratio = 1;
-                if ((event._def.extendedProps.stage_code == 7 || event._def.extendedProps.stage_code == 1) && event._def.extendedProps.percent_parkaging) {
+                if ([1, 7, PRINT_STAGE].includes(Number(event._def.extendedProps.stage_code)) && event._def.extendedProps.percent_parkaging) {
                   ratio = event._def.extendedProps.percent_parkaging;
                 }
                 trueDurMs = (m_time + p_time) * ratio;
@@ -3920,14 +3944,14 @@ const ScheduleTest = () => {
         const allEvs = calendarApi.getEvents();
         Object.entries(firstByRes).forEach(([resId, first]) => {
           const fs = new Date(first.start).getTime();
-          const stageCode = Number(first._event?.extendedProps?.stage_code);
+          const stageCode = roomStageGroup(first._event?.extendedProps?.stage_code);
           let prevEnd = null;
           allEvs.forEach(e => {
             const id = String(e.id);
             if (movedSet.has(id) || movedSet.has(id.replace('-cleaning', '-main'))) return;
             if (e.display === 'background' || e.extendedProps?.is_personnel || id.endsWith('-theory')) return;
             if (!e.start || !e.end || String(e.getResources()[0]?.id) !== String(resId)) return;
-            if (Number(e.extendedProps?.stage_code) !== stageCode) return;
+            if (roomStageGroup(e.extendedProps?.stage_code) !== stageCode) return;
             if (e.start.getTime() > fs) return;
             if (prevEnd === null || e.end.getTime() > prevEnd) prevEnd = e.end.getTime();
           });
@@ -3971,7 +3995,7 @@ const ScheduleTest = () => {
 
         Object.entries(movedByRes).forEach(([resId, moved]) => {
           // PC (3) và THT (4) dùng chung phòng được (lần tách THT ở phòng PC, 11/12/2026) → coi là một nhóm khi giãn trong phòng
-          const roomFamily = (sc) => ([3, 4].includes(Number(sc)) ? 34 : Number(sc));
+          const roomFamily = (sc) => ([3, 4].includes(Number(sc)) ? 34 : roomStageGroup(sc));
           const stageCodes = new Set(moved.map(u => roomFamily(u._event?.extendedProps?.stage_code)));
           const minS = Math.min(...moved.map(u => new Date(u.start).getTime()));
 
@@ -4737,6 +4761,7 @@ const ScheduleTest = () => {
     const totalBatches = Math.ceil(allChanges.length / BATCH_SIZE);
     let lastData = null;
     const secondaryWarnings = [];
+    const printWarnings = [];
 
     try {
       for (let i = 0; i < totalBatches; i++) {
@@ -4765,6 +4790,7 @@ const ScheduleTest = () => {
           data = JSON.parse(data);
         }
         secondaryWarnings.push(...(data.secondary_warnings || []));
+        printWarnings.push(...(data.print_warnings || []));
         lastData = data;
       }
 
@@ -4822,7 +4848,7 @@ const ScheduleTest = () => {
           timer: weighProblems.length ? undefined : 2500,
           showConfirmButton: weighProblems.length > 0,
         });
-      } else if (!showSecondaryWarnings(secondaryWarnings)) {
+      } else if (!showSecondaryWarnings(secondaryWarnings, [...new Set(printWarnings)])) {
         Swal.fire({
           icon: 'success',
           title: 'Thành công!',
@@ -5230,7 +5256,7 @@ const ScheduleTest = () => {
             if (data.resources) setResources(data.resources);
             setSumBatchByStage(data.sumBatchByStage);
 
-            if (showSecondaryWarnings(data.secondary_warnings)) return;
+            if (showSecondaryWarnings(data.secondary_warnings, data.print_warnings)) return;
             Swal.fire({
               icon: 'success',
               title: 'Thành công',
@@ -5448,6 +5474,7 @@ const ScheduleTest = () => {
     // Reset react state
     setSelectedEvents([]);
     selectedEventsRef.current = [];
+    offlineSp.clearRunning(); // OfflineSp: thanh ĐGSC đang thực thi / chờ XN đang chọn
     setActivePlanMasterIds([]);
 
     // Tùy: gọi hàm un-highlight
@@ -6337,11 +6364,12 @@ const ScheduleTest = () => {
               const hardLate = data?.hard_deadline?.late ?? [];
               const maintShifted = data?.maintenance_shifted ?? [];
               const spPushed = data?.secondary_warnings ?? []; // ĐGTC Offline tự đẩy lùi theo ĐGSC (14/12/2026)
-              if (hardLate.length || maintShifted.length || spPushed.length) {
+              const printWarns = data?.print_warnings ?? []; // In Bao Bì chưa xếp được trước ĐGSC 1 → 7 ngày (28/12/2026)
+              if (hardLate.length || maintShifted.length || spPushed.length || printWarns.length) {
                 const fmt = (d) => d ? d.substring(0, 10).split('-').reverse().join('/') : '';
                 const fmtTime = (d) => d ? `${d.substring(8, 10)}/${d.substring(5, 7)} ${d.substring(11, 16)}` : '';
                 Swal.fire({
-                  icon: hardLate.length ? 'warning' : 'info',
+                  icon: hardLate.length || printWarns.length ? 'warning' : 'info',
                   title: hardLate.length ? 'Còn lô vi phạm hạn NL/BB' : 'Hoàn Thành Sắp Lịch',
                   width: 760,
                   html: `<div style="text-align:left;font-size:14px;max-height:60vh;overflow:auto">
@@ -6352,6 +6380,8 @@ const ScheduleTest = () => {
                         ${m.late ? ` <b style="color:#c0392b">– trễ hạn BT ${fmt(m.due)}, không còn khe trống kịp hạn</b>` : ''}</div>`).join('')}` : ''}
                     ${spPushed.length ? `<div style="margin-top:${hardLate.length || maintShifted.length ? 10 : 0}px"><b>ĐGTC Offline tự đẩy lùi theo ĐGSC:</b></div>
                       ${spPushed.map(w => `<div>• ${String(w).replace(/</g, '&lt;')}</div>`).join('')}` : ''}
+                    ${printWarns.length ? `<div style="margin-top:${hardLate.length || maintShifted.length || spPushed.length ? 10 : 0}px"><b>In Bao Bì cần xem lại (phải in trước ĐGSC 1 → 7 ngày):</b></div>
+                      ${printWarns.map(w => `<div>• ${String(w).replace(/</g, '&lt;')}</div>`).join('')}` : ''}
                   </div>`,
                 });
                 setLoading(!loading);
@@ -6857,7 +6887,7 @@ const ScheduleTest = () => {
         const planId = evt.extendedProps?.plan_id;
         if (!errorEvents.some(e => (planId && e.plan_id === planId) || (e.title === evt.title && moment(e.start).isSame(evt.start)))) {
 
-          const stageMap = { 1: 'Cân', 2: 'Cân', 3: 'Pha Chế', 4: 'Trộn Hoàn Tất', 5: 'Dập Viên / Nang', 6: 'Bao Phim', 7: 'ĐGSC', 10: 'ĐGTC' };
+          const stageMap = { 1: 'Cân', 2: 'Cân', 3: 'Pha Chế', 4: 'Trộn Hoàn Tất', 5: 'Dập Viên / Nang', 6: 'Bao Phim', 7: 'ĐGSC', 10: 'ĐGTC', 11: 'In BB' };
           const stageName = stageMap[evt.extendedProps?.stage_code] || 'Công đoạn ' + (evt.extendedProps?.stage_code || '');
           const roomName = evt.getResources && evt.getResources().length > 0 ? evt.getResources()[0].title : (evt.extendedProps?.resourceId || 'N/A');
           const fullTitle = `${evt.title} (${stageName} - ${roomName})`;
@@ -7714,6 +7744,8 @@ const ScheduleTest = () => {
   // Cập nhật mỗi lần render: FullCalendar có thể không render lại (xem MemoFullCalendar)
   // nhưng các callback của nó luôn gọi được bản handler mới nhất qua ref này.
   fcLatest.current = {
+    // OfflineSp: bấm thanh ĐGSC Offline đang thực thi / chờ XN (người không sắp được ĐGTC Offline thì bỏ qua)
+    pickRunning: (event) => { if (!weighOnly || hasSpScope) offlineSp.toggleRunning(event); },
     handleEventClick,
     handleEventChange,
     takeSnapshot,
@@ -7771,7 +7803,7 @@ const ScheduleTest = () => {
     overlapIds,
     roomWip.highlight, // RoomWip (thử nghiệm)
     weighAssist.on, weighAssist.targets, // WeighAssist
-    offlineSp.on, offlineSp.lots, offlineSp.draftCount, // OfflineSp
+    offlineSp.on, offlineSp.lots, offlineSp.draftCount, offlineSp.runPicks, // OfflineSp
   ];
 
   return (
@@ -7997,7 +8029,11 @@ const ScheduleTest = () => {
           eventDurationEditable={true}
 
 
-          eventClick={authorization ? ((info) => { if (!info.event.extendedProps.is_running) fcLatest.current.handleEventClick(info); }) : false}
+          eventClick={authorization ? ((info) => {
+            // Thanh đang thực thi / chờ XN chỉ xem; riêng ĐGSC phòng Offline bấm được để chọn cho Gợi ý ĐGTC (29/12/2026)
+            if (info.event.extendedProps.is_running) { fcLatest.current.pickRunning(info.event); return; }
+            fcLatest.current.handleEventClick(info);
+          }) : false}
           eventResize={authorization ? ((info) => fcLatest.current.handleEventChange(info)) : false}
           eventResizeStart={() => fcLatest.current.takeSnapshot()}
           eventDragStart={() => fcLatest.current.takeSnapshot()}

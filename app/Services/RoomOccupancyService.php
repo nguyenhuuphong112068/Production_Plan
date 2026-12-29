@@ -248,6 +248,7 @@ class RoomOccupancyService
         $open = $this->openPlans($ids, $released);
         $details = $this->planDetails($open->flatten()->pluck('id')->all());
         $staff = $this->onDutyStaff($rooms);
+        $ahead = $this->secondaryAhead($rooms->where('stage_code', Stage::PRIMARY_PACKAGING)->pluck('id')->all());
 
         foreach ($rooms as $room) {
             $plans = $open->get($room->id, collect())->map(fn($p) => $details->get($p->id))->filter()->values();
@@ -262,10 +263,11 @@ class RoomOccupancyService
                 'overlap' => self::canOverlap($room, $state, $plans),
                 // Đóng gói lô chia thị trường: số lô cùng nhóm chia (main_parkaging_id) còn nhận thêm được
                 'split'   => ($group = self::splitGroup($room, $state, $plans))
-                    ? $this->splitCandidateQuery($room, $group)->count() : 0,
+                    ? $this->splitCandidateQuery($room, $group, $plans)->count() : 0,
             ];
             $room->stage_group = in_array((int) $room->stage_code, self::GROUP_STAGES, true) ? 1 : (int) $room->stage_code;
             $room->staff = $staff->get($room->id, collect());
+            $room->secondary_ahead = $ahead->get($room->id, collect());
         }
 
         $undos = $this->pendingUndos($ids, $rooms->mapWithKeys(fn($r) => [$r->id => $r->st->state])->all());
@@ -723,7 +725,7 @@ class RoomOccupancyService
     private static function splitGroup(object $room, int $state, Collection $plans): ?int
     {
         if ($state !== self::BUSY || !in_array((int) $room->stage_code, self::SPLIT_STAGES, true) || $plans->isEmpty()
-            || $plans->contains(fn($p) => $p->not_lot || !$p->pack_group)) {
+            || $plans->contains(fn($p) => $p->not_lot || !$p->pack_group) || $plans->pluck('stage_code')->unique()->count() > 1) {
             return null;
         }
         $groups = $plans->pluck('pack_group')->unique();
@@ -732,9 +734,11 @@ class RoomOccupancyService
     }
 
     /** Lô cùng nhóm chia thị trường chưa nhận phòng, đã sắp lịch vào phòng này */
-    private function splitCandidateQuery(object $room, int $group)
+    private function splitCandidateQuery(object $room, int $group, Collection $held)
     {
         return $this->candidateQuery($room, self::RECEIVE_PRODUCTION)
+            // Phòng in BB: lô đang in không nhận chung với lô ĐGSC cùng nhóm (và ngược lại)
+            ->whereIn('sp.stage_code', $held->pluck('stage_code')->unique()->all())
             ->join('plan_master as spm', 'spm.id', '=', 'sp.plan_master_id')
             ->where('spm.main_parkaging_id', $group);
     }
@@ -747,7 +751,7 @@ class RoomOccupancyService
         if (!$group) {
             return collect();
         }
-        $ids = $this->splitCandidateQuery($room, $group)->orderBy('sp.start')->orderBy('sp.id')->pluck('sp.id')->all();
+        $ids = $this->splitCandidateQuery($room, $group, $room->st->plans)->orderBy('sp.start')->orderBy('sp.id')->pluck('sp.id')->all();
         $details = $this->planDetails($ids);
 
         return collect($ids)->map(fn($id) => $details->get($id))->filter()->values();
@@ -831,14 +835,15 @@ class RoomOccupancyService
             // thiếu thì cỡ lô gốc × percent_parkaging như các báo cáo.
             $row->theory = (float) $row->Theoretical_yields;
             $percent = (float) ($row->percent_parkaging ?? 1);
-            if (in_array((int) $row->stage_code, self::SPLIT_STAGES, true) && $percent > 0 && $percent < 1) {
+            if (Stage::isByProduct($row->stage_code) && $percent > 0 && $percent < 1) {
                 $row->theory = (float) $row->number_parkaging > 0
                     ? (float) $row->number_parkaging
                     : $row->theory * $percent;
             }
             $row->label = $row->not_lot
                 ? ($row->event ? $row->title : $row->equipment_label)
-                : ($row->batch ? ($row->product_name ?? $row->title) . ' - ' . $row->batch : $row->title);
+                : ($row->batch ? ($row->product_name ?? $row->title) . ' - ' . $row->batch : $row->title)
+                    . (Stage::isPrintPackaging($row->stage_code) ? ' (In BB)' : ''); // phòng ĐGSC in bao bì: phân biệt với lô đóng gói
         }
 
         return $rows->keyBy('id');
@@ -994,7 +999,9 @@ class RoomOccupancyService
         } else {
             // Phòng PC / THT nhận cả lần tách của công đoạn kia đã xếp vào phòng (11/12/2026: THT2 cán ép ở phòng PC S1);
             // điều kiện sp.resourceId = phòng bên dưới giữ cho chỉ lịch đã xếp vào phòng này mới hiện
-            $q->whereIn('sp.stage_code', $weighing ? self::GROUP_STAGES : WeighSplit::roomStages($room->stage_code));
+            $q->whereIn('sp.stage_code', $weighing ? self::GROUP_STAGES : array_merge(WeighSplit::roomStages($room->stage_code),
+                // Phòng in BB (phòng ĐGSC): nhận cả lô In Bao Bì (11) đã xếp vào phòng
+                (int) $room->stage_code === Stage::PRIMARY_PACKAGING ? [Stage::PRINT_PACKAGING] : []));
             if (self::followsPrimary($room)) {
                 $q->whereRaw('1 = 0'); // khu ĐGTC đi theo ĐGSC: lô sản xuất tự nhận khi ĐGSC Nhận phòng
             }
@@ -1037,6 +1044,85 @@ class RoomOccupancyService
         return collect($ids)->map(fn($id) => $details->get($id))->filter()->values();
     }
 
+    /**
+     * Lô ĐGTC (10) có dòng ĐGSC (7) CÙNG LÔ chưa Nhận phòng (28/12/2026): modal Nhận phòng cảnh báo và hỏi xác nhận, KHÔNG chặn.
+     * Nhận ĐGTC trước thì giờ ĐGTC cố định, lượt quét quá giờ chỉ còn đẩy ĐGSC → ĐGSC bắt đầu sau ĐGTC, Gantt báo Sai trình tự
+     * (khối đen, lô 64909). Thường do phòng ĐGSC quên Trả phòng lô trước nên trả kèm lô đang giữ phòng đó.
+     * Ghép theo code + plan_master_id: lô con chia thị trường dùng chung code ĐGSC với lô chính.
+     *
+     * @return array<int, array{room: ?string, online: bool, holding: string[], since: ?string}> id dòng ĐGTC => phòng ĐGSC
+     */
+    public function primaryNotReceived(array $secondaryIds): array
+    {
+        if (!$secondaryIds) {
+            return [];
+        }
+        $rows = DB::table('stage_plan as s')
+            ->join('stage_plan as p', fn($j) => $j->on('p.code', '=', 's.predecessor_code')->on('p.plan_master_id', '=', 's.plan_master_id'))
+            ->leftJoin('room as r', 'r.id', '=', 'p.resourceId')
+            ->whereIn('s.id', $secondaryIds)
+            ->where('s.stage_code', Stage::SECONDARY_PACKAGING)
+            ->where('p.stage_code', Stage::PRIMARY_PACKAGING)
+            ->where('p.active', 1)
+            ->where('p.finished', 0)
+            ->whereNull('p.actual_start')
+            ->get(['s.id', 'p.resourceId', 'r.code as room']);
+        if ($rows->isEmpty()) {
+            return [];
+        }
+
+        $held = $this->openPlansOf($rows->pluck('resourceId')->filter()->unique()->values()->all());
+        $labels = $this->planDetails($held->flatten(1)->pluck('id')->all());
+
+        return $rows->mapWithKeys(function ($r) use ($held, $labels) {
+            $open = $r->resourceId ? collect($held->get($r->resourceId, [])) : collect();
+
+            return [(int) $r->id => [
+                'room'    => $r->room,
+                'online'  => PackagingFlow::isOnline($r->resourceId),
+                'holding' => $open->map(fn($p) => $labels->get($p->id)?->label)->filter()->unique()->values()->all(),
+                'since'   => $open->isNotEmpty() ? Carbon::parse($open->min('actual_start'))->format('H:i d/m/Y') : null,
+            ]];
+        })->all();
+    }
+
+    /**
+     * Chiều ngược của primaryNotReceived (28/12/2026): lô đã Nhận phòng ở khu ĐGTC mà dòng ĐGSC cùng lô ở các phòng $primaryRoomIds
+     * chưa Nhận phòng → thẻ phòng ĐGSC nhắc Trả phòng lô cũ / Nhận phòng lô này. Hết nhắc khi ĐGSC Nhận phòng hoặc đã xác nhận xong.
+     *
+     * @return Collection room id ĐGSC => Collection {plan_id, label, market, pack_group, since, area}
+     */
+    private function secondaryAhead(array $primaryRoomIds): Collection
+    {
+        if (!$primaryRoomIds) {
+            return collect();
+        }
+        $rows = DB::table('stage_plan as p')
+            ->join('stage_plan as s', fn($j) => $j->on('s.predecessor_code', '=', 'p.code')->on('s.plan_master_id', '=', 'p.plan_master_id'))
+            ->leftJoin('room as a', 'a.id', '=', 's.resourceId')
+            ->whereIn('p.resourceId', $primaryRoomIds)
+            ->where('p.stage_code', Stage::PRIMARY_PACKAGING)
+            ->where('p.active', 1)
+            ->where('p.finished', 0)
+            ->whereNull('p.actual_start')
+            ->where('s.stage_code', Stage::SECONDARY_PACKAGING)
+            ->where('s.active', 1)
+            ->where('s.actual_start', '>=', self::TRACK_FROM)
+            ->orderBy('s.actual_start')
+            ->get(['p.id', 'p.resourceId', 's.actual_start', 'a.code as area']);
+        $details = $this->planDetails($rows->pluck('id')->all());
+
+        return $rows->filter(fn($r) => $details->has($r->id))->map(fn($r) => (object) [
+            'room_id'    => (int) $r->resourceId,
+            'plan_id'    => (int) $r->id,
+            'label'      => $details[$r->id]->label,
+            'market'     => $details[$r->id]->market,
+            'pack_group' => $details[$r->id]->pack_group,
+            'since'      => $r->actual_start,
+            'area'       => $r->area,
+        ])->groupBy('room_id');
+    }
+
     /* =========================================================
        THAO TÁC
        ========================================================= */
@@ -1072,7 +1158,7 @@ class RoomOccupancyService
             $split = false;
             if ($state === self::BUSY && ($group = self::splitGroup($room, $state, $held))
                 && self::receiveMode($mode) === self::RECEIVE_PRODUCTION) {
-                $split = $this->splitCandidateQuery($room, $group)->whereIn('sp.id', $stagePlanIds)->count() === count($stagePlanIds);
+                $split = $this->splitCandidateQuery($room, $group, $held)->whereIn('sp.id', $stagePlanIds)->count() === count($stagePlanIds);
                 if (!$split && !self::canOverlap($room, $state, $held)) {
                     throw new ProductionExecutionException('❌ Chia thị trường: chỉ nhận thêm lô cùng nhóm chia lô với lô đang giữ phòng ('
                         . $held->pluck('batch')->filter()->unique()->implode(', ') . '), đã sắp lịch vào phòng này và chưa nhận phòng', 409);

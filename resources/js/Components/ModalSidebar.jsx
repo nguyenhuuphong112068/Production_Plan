@@ -107,8 +107,11 @@ const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
         index_filter = 1;
       }
 
+      // In Bao Bì (11): chỉ phòng ĐGSC gắn cờ "Phòng in BB"
       const filtered = resources.filter(
-        (q) => Number(q.stage_code) == Number(index_filter) && !q.is_personnel_sub
+        (q) => (Number(index_filter) === 11
+          ? Number(q.stage_code) === 7 && Number(q.print_packaging) === 1
+          : Number(q.stage_code) == Number(index_filter)) && !q.is_personnel_sub
       );
       setOptionRooms(filtered);
 
@@ -149,7 +152,7 @@ const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
       } else if (stageFilter === 6) {
         visibleCols = allColumns.filter(col => !["pakaging_dates",
           "expired_material_date", "preperation_before_date", "blending_before_date", "allow_weight_before_date"].includes(col.field));
-      } else if (stageFilter === 7 || stageFilter === 10) {
+      } else if ([7, 10, 11].includes(stageFilter)) {
         visibleCols = allColumns.filter(col => !["weight_dates",
           "expired_material_date", "preperation_before_date", "coating_before_date", "blending_before_date", "allow_weight_before_date"].includes(col.field));
       } else if (stageFilter === 8) {
@@ -269,7 +272,7 @@ const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
 
   const isRowBlocked = (rowData) => {
     const showWeight = [1, 2, 3, 4, 5, 6].includes(stageFilter);
-    const showPkg = stageFilter === 7 || stageFilter === 10;
+    const showPkg = [7, 10, 11].includes(stageFilter);
     if (showWeight && isDateMissing(rowData.after_weigth_date)) return true;
     if (showPkg && isDateMissing(rowData.after_parkaging_date)) return true;
     return false;
@@ -472,11 +475,12 @@ const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
     6: 'Bao Phim',
     7: 'Đóng Gói Sơ Cấp',
     10: 'Đóng Gói Thứ Cấp',
+    11: 'In Bao Bì',
     8: 'Hiệu Chuẩn - Bảo Trì',
     9: 'Sự Kiện Khác',
   };
-  // Thứ tự hiển thị: ĐGTC (10) ngay sau ĐGSC (7) (Object.keys luôn xếp số tăng dần)
-  const stageOrder = [1, 2, 3, 4, 5, 6, 7, 10, 8, 9];
+  // Thứ tự hiển thị: In Bao Bì (11) ngay trước ĐGSC (7), ĐGTC (10) ngay sau (Object.keys luôn xếp số tăng dần)
+  const stageOrder = [1, 2, 3, 4, 5, 6, 11, 7, 10, 8, 9];
 
   const stageOptions = stageOrder
     .filter(key => !excludeMaintenance || Number(key) !== 8)
@@ -990,7 +994,7 @@ const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
       const name = rowData.stage_code === 9 ? (rowData.title ?? "NA") : (rowData.name ?? "NA");
       const isEventOrMaintenance = rowData.stage_code === 8 || rowData.stage_code === 9;
       const showWeight = [1, 2, 3, 4, 5, 6].includes(stageFilter) && !isEventOrMaintenance;
-      const showPkg = (stageFilter === 7 || stageFilter === 10) && !isEventOrMaintenance;
+      const showPkg = [7, 10, 11].includes(stageFilter) && !isEventOrMaintenance;
       const isWeightNotReady = showWeight && checkNotReady(rowData.after_weigth_date);
       const isPkgNotReady = showPkg && checkNotReady(rowData.after_parkaging_date);
 
@@ -1740,7 +1744,7 @@ const ModalSidebar = ({ visible, onClose, waitPlan, setPlan, percentShow,
           <Row className="align-items-center">
             <Col md={4} className='d-flex justify-content-start'>
 
-              {percentShow === "100%" && (stageFilter <= 7 || stageFilter === 10) ? (
+              {percentShow === "100%" && (stageFilter <= 7 || stageFilter === 10 || stageFilter === 11) ? (
                 <>
                   {unQuota > 0 && (
                     <div className="fc-event px-3 py-1 bg-red-400 border border-red-400 rounded text-md text-center cursor-pointer mr-3"

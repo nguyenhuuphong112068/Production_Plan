@@ -70,6 +70,9 @@
         </tbody>
     </table>
 </div>
+<p class="text-muted small">Các nút <i>hỏi mật khẩu</i> dùng mật khẩu đăng nhập của chính bạn, máy chủ kiểm tra. Nhập sai
+    {{ config('security.max_login_attempts', 5) }} lần liên tiếp thì phải chờ {{ config('security.lockout_minutes', 15) }} phút mới
+    thử lại được (xem <a href="{{ route('pages.userGuide.show', 'batDau') }}#mat-khau">Mật khẩu</a>).</p>
 
 <h3>Đổi thứ tự lô</h3>
 <p>

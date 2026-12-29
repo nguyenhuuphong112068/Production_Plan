@@ -94,6 +94,7 @@
                                 <th class="text-center align-middle">Thị Trường</th>
                                 <th class="text-center align-middle">Qui Cách</th>
                                 <th class="text-center align-middle">Cỡ Lô (Thành Phẩm)</th>
+                                <th class="text-center align-middle">In Bao Bì</th>
                                 <th class="text-center align-middle">ĐGSC</th>
                                 <th class="text-center align-middle">ĐGTC</th>
                                 <th class="text-center align-middle">Lý Do Thay Đổi</th>

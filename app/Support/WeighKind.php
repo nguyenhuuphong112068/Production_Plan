@@ -15,12 +15,17 @@ class WeighKind
         'nang' => ['label' => 'Nang rỗng', 'icon' => '💊', 'color' => '#7e22ce'],
         'bp'   => ['label' => 'NL BP',     'icon' => '🖌️', 'color' => '#be185d'],
         'dg'   => ['label' => 'NL ĐG',     'icon' => '📦', 'color' => '#475569'],
+        // In Bao Bì (stage_code 11): không phải lịch cân, dùng chung chỗ nhãn để phân biệt với lô ĐGSC cùng phòng
+        'in'   => ['label' => 'In BB',     'icon' => '🖨️', 'color' => '#6d28d9'],
     ];
 
     /** ['key', 'label', 'icon', 'color'] hoặc null nếu không phải lịch cân / không xác định được */
     public static function of($stageCode, ?string $nextcessorCode): ?array
     {
         $stage = (int) $stageCode;
+        if (Stage::isPrintPackaging($stage)) {
+            return ['key' => 'in'] + self::KINDS['in'];
+        }
         if (!in_array($stage, [1, 2], true)) {
             return null;
         }

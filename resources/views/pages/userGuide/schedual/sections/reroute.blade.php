@@ -29,8 +29,11 @@
                 <td><b>Chỉ đẩy lui</b>: coi lô đang chạy xong lúc giờ quét, đẩy các lô sau trên phòng và công đoạn sau của chúng tới giờ
                     quét (khoảng trống trên lịch hấp thụ trước). Lô đang chạy giữ nguyên. Giờ sau vẫn chưa Trả phòng thì đẩy tiếp, không
                     giới hạn thời gian. Trả phòng sớm hơn mốc đã đẩy thì lô sau
-                    vẫn giữ mốc đó (chênh dưới 1 giờ). Chưa quá giờ thì vẫn đẩy lô nhận lệch thứ tự đang đè lên khoảng giữ phòng
-                    (như dòng Nhận phòng lệch thứ tự).</td></tr>
+                    vẫn giữ mốc đó (chênh dưới 1 giờ).<br>
+                    <b>Chưa quá giờ</b> dự kiến trả phòng: lô chưa Nhận phòng đứng sau mà bắt đầu <b>trước giờ dự kiến trả phòng từ 30
+                    phút</b> trở lên (kể cả lô nhận lệch thứ tự đang đè lên khoảng giữ phòng) được đẩy ra sau giờ đó, các lô sau dịch theo;
+                    chồng ít hơn 30 phút thì để khoảng trống trên lịch hấp thụ. Lịch sử tịnh tuyến ghi <i>đang giữ phòng, đẩy lô đè lên
+                    khoảng giữ phòng</i>.</td></tr>
             <tr><td>Bấm <b>Nhận phòng BT</b> (lịch Bảo trì / Hiệu chuẩn / Tiện ích) hoặc nhận phòng <b>Sự kiện khác</b></td>
                 <td><b>Chỉ đẩy lui</b>: phòng coi như bận từ lúc nhận phòng tới <b>giờ dự kiến trả phòng</b> = giờ nhận phòng +
                     thời lượng lịch BT / sự kiện theo lý thuyết (gồm vệ sinh sau, nếu có). Lô sản xuất chưa Nhận phòng nằm đè lên khoảng này (kể cả
@@ -42,6 +45,10 @@
                     sự kiện không vệ sinh)</td>
                 <td>Dịch <b>2 chiều</b> theo giờ trả phòng, so với mốc các lô đã được đẩy theo lúc Nhận phòng BT / quét quá giờ.
                     Trả phòng phần bảo trì / sự kiện còn chờ vệ sinh thì chưa dịch.</td></tr>
+            <tr><td>Bấm <b>Khôi phục</b> bản sao lưu lịch (hộp thoại Sắp lịch tự động)</td>
+                <td>Lô đã Nhận phòng giữ nguyên; xếp lại ngay các phòng đang mở như lượt quét mỗi giờ (đẩy lui lô đè lên khoảng giữ
+                    phòng). Phòng chưa kịp xếp thì lượt quét kế tiếp (khoảng 15 phút) làm nốt. Xem
+                    <a href="#ket-qua-sao-luu">Sao lưu và khôi phục</a>.</td></tr>
             <tr><td>Bấm ✓ / ✓✓ ở Xác Nhận Hoàn Thành</td><td>Không dịch lịch.</td></tr>
         </tbody>
     </table>

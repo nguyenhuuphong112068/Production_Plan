@@ -173,6 +173,7 @@ class RoomController extends Controller
                         'deparment_code' => session('user')['production_code'],
                         'active' => true,
                         'only_maintenance' => (int) $request->stage_code === Stage::MAINTENANCE ? 1 : 0,
+                        'print_packaging' => $this->printFlagFor($request->stage_code, $request->print_packaging),
                         'prepareBy' => session('user')['fullName'],
                         'created_at' => now(),
                 ]);
@@ -202,6 +203,8 @@ class RoomController extends Controller
 
                 $room = DB::table('room')->where('code', $request->code)->first();
                 $this->checkMachineType($validator, $room->stage_code ?? null, $request->blister_type_code);
+                $printFlag = $this->printFlagFor($room->stage_code ?? null, $request->print_packaging);
+                $this->checkPrintFlag($validator, $room, $printFlag);
                 if ($validator->fails()) {
                         return redirect()->back()->withErrors($validator, 'updateErrors')->withInput();
                 }
@@ -216,6 +219,7 @@ class RoomController extends Controller
                         'max_parallel' => $request->filled('max_parallel')
                                 && array_key_exists((int) $request->max_parallel, RoomOccupancyService::PARALLEL_OPTIONS)
                                 ? (int) $request->max_parallel : ($room->max_parallel ?? 1),
+                        'print_packaging' => $printFlag,
 
                         'prepareBy' => session('user')['fullName'],
                         'updated_at' => now(),
@@ -241,6 +245,29 @@ class RoomController extends Controller
     protected function machineTypeFor($stageCode, $typeCode)
     {
         return in_array((int) $stageCode, [5, 7], true) && $typeCode !== null && $typeCode !== '' ? (int) $typeCode : null;
+    }
+
+    /** "Phòng in BB" (28/12/2026): chỉ phòng ĐGSC (7) gắn được; chỉ phòng gắn cờ mới khai được định mức In Bao Bì (11) */
+    protected function printFlagFor($stageCode, $flag): int
+    {
+        return (int) $stageCode === Stage::PRIMARY_PACKAGING && $flag ? 1 : 0;
+    }
+
+    /** Bỏ cờ khi phòng còn định mức In Bao Bì đang dùng hoặc còn lô in chưa xong trên lịch: chặn, nếu không lô in kẹt ở phòng */
+    protected function checkPrintFlag($validator, $room, int $flag): void
+    {
+        $validator->after(function ($v) use ($room, $flag) {
+            if (! $room || $flag || ! (int) ($room->print_packaging ?? 0)) {
+                return;
+            }
+            $quotas = DB::table('quota')->where('room_id', $room->id)->where('stage_code', Stage::PRINT_PACKAGING)->where('active', 1)->count();
+            $lots = DB::table('stage_plan')->where('resourceId', $room->id)->where('stage_code', Stage::PRINT_PACKAGING)
+                ->where('active', 1)->where('finished', 0)->whereNotNull('start')->count();
+            if ($quotas || $lots) {
+                $v->errors()->add('print_packaging', 'Chưa bỏ được "Phòng in BB": phòng còn '
+                    . implode(' và ', array_filter([$quotas ? $quotas . ' định mức In Bao Bì đang dùng' : null, $lots ? $lots . ' lô in chưa xong trên lịch' : null])) . '.');
+            }
+        });
     }
 
     protected function checkMachineType($validator, $stageCode, $typeCode)

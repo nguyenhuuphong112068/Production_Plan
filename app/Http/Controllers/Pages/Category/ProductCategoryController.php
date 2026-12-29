@@ -186,6 +186,8 @@ class ProductCategoryController extends Controller
                         // ĐGSC → stage_code 7, ĐGTC → stage_code 10 (thường có cả 2; có mã chỉ làm ĐGTC)
                         'primary_parkaging'=> $request->primary_parkaging == "on"? true:false,
                         'secondary_parkaging' => $request->secondary_parkaging == "on"? true:false,
+                        // In bao bì là việc phụ làm trước ĐGSC nên không có ĐGSC thì không đánh dấu
+                        'print_packaging' => $request->primary_parkaging == "on" && $request->print_packaging == "on",
                          'IsHypothesis' => 0, // chức năng tạo mã giả định đã xoá 06/11/2026
                         'deparment_code'=> session('user')['production_code'],
                         'prepared_by' => session('user')['fullName'],
@@ -234,6 +236,8 @@ class ProductCategoryController extends Controller
                         'unit_batch_qty' => $intermediate->unit_batch_qty ?? $request->unit_batch_qty,
                         'primary_parkaging'=> $request->primary_parkaging == "on"? true:false,
                         'secondary_parkaging' => $request->secondary_parkaging == "on"? true:false,
+                        // In bao bì là việc phụ làm trước ĐGSC nên không có ĐGSC thì không đánh dấu
+                        'print_packaging' => $request->primary_parkaging == "on" && $request->print_packaging == "on",
                         'change_reason' => trim($request->change_reason),
                         'prepared_by' => session('user')['fullName'],
                         'updated_at' => now(),

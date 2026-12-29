@@ -10,6 +10,11 @@ namespace App\Support;
  * Chuỗi dữ liệu: CĐ trước → ĐGSC (7) → ĐGTC (10); mã chỉ ĐGTC: CĐ trước → 10.
  * Lô gửi trước 08/12/2026 chỉ có dòng 7 = ĐGSC-ĐGTC gộp.
  * 8 = Bảo Trì - Hiệu Chuẩn - Tiện Ích, 9 = Sự Kiện Khác (không phải lô sản xuất).
+ *
+ * 11 = In Bao Bì (28/12/2026): công đoạn phụ của ĐGSC, danh mục TP tick print_packaging. NHÁNH PHỤ như Cân NL khác (2):
+ * predecessor NULL (độc lập Bao phim), nextcessor = ĐGSC; dòng ĐGSC không trỏ về nó. Chạy ở phòng ĐGSC gắn cờ
+ * room.print_packaging ("Phòng in BB"), phòng vẫn giữ stage_code 7. KHÔNG nằm trong PACKAGING / PRODUCTION: mã 11 lớn hơn
+ * ĐGSC / ĐGTC nhưng không phải công đoạn sau, nên mọi MAX(stage_code) xét tiến độ lô phải bỏ nó (NOT_PROGRESS).
  */
 final class Stage
 {
@@ -17,6 +22,7 @@ final class Stage
     public const SECONDARY_PACKAGING = 10; // ĐGTC
     public const MAINTENANCE = 8;
     public const EVENT = 9;
+    public const PRINT_PACKAGING = 11;    // In Bao Bì (công đoạn phụ trước ĐGSC)
 
     /** Công đoạn đóng gói: định mức/tên theo mã thành phẩm, chia thị trường theo main_parkaging_id */
     public const PACKAGING = [self::PRIMARY_PACKAGING, self::SECONDARY_PACKAGING];
@@ -24,6 +30,37 @@ final class Stage
     public static function isPackaging($stageCode): bool
     {
         return in_array((int) $stageCode, self::PACKAGING, true);
+    }
+
+    /** Công đoạn có định mức / tên / thị trường theo mã thành phẩm: ĐGSC, ĐGTC và In Bao Bì */
+    public const BY_PRODUCT = [self::PRIMARY_PACKAGING, self::SECONDARY_PACKAGING, self::PRINT_PACKAGING];
+
+    /** Dòng lịch không phản ánh tiến độ lô: Bảo Trì và In Bao Bì – bỏ ra khi lấy MAX(stage_code) đã xong / của lô */
+    public const NOT_PROGRESS = [self::MAINTENANCE, self::PRINT_PACKAGING];
+
+    public static function isByProduct($stageCode): bool
+    {
+        return in_array((int) $stageCode, self::BY_PRODUCT, true);
+    }
+
+    public static function isPrintPackaging($stageCode): bool
+    {
+        return (int) $stageCode === self::PRINT_PACKAGING;
+    }
+
+    /**
+     * Hậu tố quota.process_code của In Bao Bì: phòng in là phòng ĐGSC nên cùng TP + phòng có thể có cả định mức ĐGSC
+     * "<BTP>_<TP>_<phòng>" lẫn định mức in "<BTP>_<TP>_<phòng>_11" (process_code là khóa duy nhất).
+     */
+    public static function printQuotaSuffix($stageCode): string
+    {
+        return self::isPrintPackaging($stageCode) ? '_' . self::PRINT_PACKAGING : '';
+    }
+
+    /** Lô bán / dòng lịch thật (không phải Bảo Trì 8, Sự Kiện Khác 9) – thay cho các chỗ so stage_code >= 8 */
+    public static function isNotLot($stageCode): bool
+    {
+        return in_array((int) $stageCode, [self::MAINTENANCE, self::EVENT], true);
     }
 
     /**

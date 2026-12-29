@@ -58,6 +58,18 @@ final class PackagingFlow
         return self::$links[$roomId];
     }
 
+    /** Phòng ĐGSC đang liên kết với khu ĐGTC $roomId (chiều ngược của linkedSecondaryRooms) */
+    public static function linkedPrimaryRooms(int $roomId): array
+    {
+        return DB::table('room_links as l')
+            ->join('room as r', 'r.id', '=', 'l.source_room_id')
+            ->where('l.target_room_id', $roomId)
+            ->where('l.active', 1)
+            ->where('r.stage_code', Stage::PRIMARY_PACKAGING)
+            ->where('r.active', 1)
+            ->pluck('r.id')->map(fn ($id) => (int) $id)->all();
+    }
+
     /** Dòng $stageCode có công đoạn trước $predStageCode là cặp ĐGSC → ĐGTC */
     public static function isPrimaryToSecondary($predStageCode, $stageCode): bool
     {

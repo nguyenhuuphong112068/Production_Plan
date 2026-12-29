@@ -43,3 +43,9 @@
 
 <h3>Muốn quay lại lịch trước khi chạy</h3>
 <p>Dùng mã sao lưu - xem <a href="#ket-qua-sao-luu">Sao lưu và khôi phục</a>.</p>
+
+<h3>Lô ĐGSC bị khối đen "Sai trình tự" dù ĐGTC đã chạy</h3>
+<p>Khu ĐGTC đã Nhận phòng lô này trong khi phòng ĐGSC chưa Nhận phòng (thường do phòng ĐGSC quên Trả phòng lô trước). Giờ ĐGTC
+    bị chốt, lượt quét đẩy ĐGSC ra sau nên ĐGSC bắt đầu sau ĐGTC. Ở Thực Thi Sản Xuất, thẻ phòng ĐGSC có khung vàng nhắc việc:
+    Trả phòng lô cũ (nếu đã xong) rồi Nhận phòng lô này. Xem <a href="#thuc-thi-dgtc-truoc-dgsc">Nhận phòng ĐGTC khi ĐGSC chưa
+    Nhận phòng</a>.</p>

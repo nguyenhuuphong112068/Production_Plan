@@ -28,7 +28,7 @@ class UserGuideController extends Controller
             'title' => 'Bắt Đầu',
             'icon' => 'fas fa-flag-checkered',
             'summary' => 'Đăng nhập, mật khẩu và khoá tài khoản, màn hình xem nhanh không cần đăng nhập, Trang chủ, thông báo, chọn phân xưởng, các nhóm menu và thao tác chung trên màn hình danh sách.',
-            'updated_at' => '2026-12-17',
+            'updated_at' => '2026-12-28',
         ],
         'duLieuGoc' => [
             'title' => 'Dữ Liệu Gốc',
@@ -58,7 +58,7 @@ class UserGuideController extends Controller
             'title' => 'Lịch Sản Xuất',
             'icon' => 'fas fa-industry',
             'summary' => 'Lịch Sản Xuất Chart (Gantt, màu cảnh báo), Sắp lịch thủ công (danh sách KHSX, thả lô vào phòng, chỉnh lịch kéo thả, sắp lịch cân bán tự động, ghép lô cân chung), Sắp lịch tự động và nguyên lý hoạt động, Kiểm soát tồn BTP; Thực thi sản xuất (Nhận / Trả phòng, tịnh tuyến lịch), xác nhận hoàn thành, phòng biệt trữ, lịch tuần, danh sách lịch, tiến trình, đề nghị thay đổi KH, lịch sử thay đổi, thẩm định vệ sinh, nhận bao bì, sản lượng.',
-            'updated_at' => '2026-12-17',
+            'updated_at' => '2026-12-28',
         ],
         'lichHcBt' => [
             'title' => 'Lịch HC-BT',
@@ -94,19 +94,19 @@ class UserGuideController extends Controller
             'title' => 'User Policy',
             'icon' => 'fas fa-user',
             'summary' => 'Tài khoản người dùng (thêm, quyền riêng, vô hiệu), nhóm phân quyền và ma trận quyền, các nhóm quyền đặc biệt không được đổi tên.',
-            'updated_at' => '2026-12-17',
+            'updated_at' => '2026-12-28',
         ],
         'phanQuyen' => [
             'title' => 'Bảo Mật & Phân Quyền',
             'icon' => 'fas fa-shield-alt',
             'summary' => 'Cách phần mềm tính quyền, nhóm quyền chính và các nhóm quyền / phòng ban đặc biệt, cấp quyền cho người dùng, ma trận nhóm quyền × quyền theo từng nhóm menu, tuân thủ 21 CFR Part 11, quyền không còn dùng.',
-            'updated_at' => '2026-12-17',
+            'updated_at' => '2026-12-28',
         ],
         'dangNhap' => [
             'title' => 'Lịch Sử Đăng Nhập',
             'icon' => 'fas fa-key',
             'summary' => 'Lịch sử đăng nhập toàn hệ thống (kết quả, IP, phiên đang mở, xuất Excel) và nhật ký thao tác Audit Trail.',
-            'updated_at' => '2026-11-06',
+            'updated_at' => '2026-12-28',
         ],
     ];
 

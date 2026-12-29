@@ -23,8 +23,14 @@
                 <td>§11.10(e)</td>
                 <td>Nhật ký truy vết có dấu thời gian, do máy tự ghi</td>
                 <td style="font-weight: 400"><b>Audit Trail</b> (nhóm menu Lịch Sử Đăng Nhập) tự ghi người thực hiện, thời điểm,
-                    địa chỉ IP, thao tác, giá trị cũ và mới của đăng nhập và các thay đổi dữ liệu gốc, danh mục, kế hoạch, thực thi
-                    sản xuất. Thay đổi lịch được ghi riêng ở <b>Lịch Sử Thay Đổi Lịch</b>. Không có màn hình nào sửa hay xoá nhật ký.</td>
+                    địa chỉ IP, thao tác, giá trị cũ và mới của: đăng nhập / đăng xuất / đăng nhập bị chặn, đổi mật khẩu; tạo, sửa,
+                    vô hiệu hoá, kích hoạt <b>người dùng</b> và <b>nhóm quyền</b>, đổi quyền của nhóm, đổi quyền riêng của người dùng
+                    (không ghi mật khẩu); Nhận / Trả phòng, Đổi sản phẩm, Hoàn tác, khoá thực thi sản xuất; xác nhận hoàn thành;
+                    khai báo sản phẩm được phép của nhân viên; khôi phục bản sao lưu lịch (xem
+                    <a href="{{ route('pages.userGuide.show', 'dangNhap') }}#audit-trail">Nhật ký thao tác</a>).
+                    Thay đổi dữ liệu gốc, danh mục, định mức, kế hoạch ghi ở <b>Lịch Sử</b> của từng màn hình (mỗi lần sửa một
+                    phiên bản, kèm người sửa và thời điểm); thay đổi lịch ghi ở <b>Lịch Sử Thay Đổi Lịch</b>. Không có màn hình nào
+                    sửa hay xoá nhật ký.</td>
             </tr>
             <tr>
                 <td>§11.10(e)</td>
@@ -55,8 +61,10 @@
                 <td style="font-weight: 400">Mật khẩu đủ phức tạp, hết hạn sau <b>{{ config('security.password_expiry_days', 90) }} ngày</b>,
                     không dùng lại <b>{{ config('security.password_history_count', 3) }}</b> mật khẩu gần nhất, tài khoản mới phải đổi
                     mật khẩu ở lần đăng nhập đầu, khoá <b>{{ config('security.lockout_minutes', 15) }} phút</b> sau
-                    <b>{{ config('security.max_login_attempts', 5) }}</b> lần sai, lưu dạng mã hoá một chiều. Mọi lần đăng nhập thành
-                    công / thất bại được ghi vào Lịch Sử Đăng Nhập.</td>
+                    <b>{{ config('security.max_login_attempts', 5) }}</b> lần sai, lưu dạng mã hoá một chiều (không giữ trong phiên
+                    làm việc hay gửi xuống trình duyệt). Thao tác quan trọng trên Lịch Sản Xuất hỏi lại mật khẩu, máy chủ kiểm tra,
+                    sai {{ config('security.max_login_attempts', 5) }} lần thì chờ {{ config('security.lockout_minutes', 15) }} phút.
+                    Mọi lần đăng nhập thành công / thất bại được ghi vào Lịch Sử Đăng Nhập.</td>
             </tr>
         </tbody>
     </table>

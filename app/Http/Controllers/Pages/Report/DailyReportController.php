@@ -126,7 +126,8 @@ class DailyReportController extends Controller
             ->where('t.deparment_code', session('user')['production_code'])
             ->where('t2.start', '>', $reportedDate)
             ->where('room.stage_code', '!=', 8) // 🔥 Loại bỏ các phòng stage 8
-            ->where('t.stage_code', '!=', 2)
+            // Cân NL khác và In Bao Bì (28/12/2026) không phải bán thành phẩm chờ công đoạn sau
+            ->whereNotIn('t.stage_code', [2, Stage::PRINT_PACKAGING])
             ->where('t.active', 1)
             ->where('t.finished', 1)
             ->select(
@@ -313,10 +314,11 @@ class DailyReportController extends Controller
 
             ->select(
                 "sp.$group_By",
-                DB::raw("CASE WHEN sp.stage_code = 2 THEN 1 ELSE sp.stage_code END as stage_code"),
+                // In Bao Bì (11) chạy ở phòng ĐGSC: vẫn hiện là hoạt động của phòng nhưng không cộng vào sản lượng
+                DB::raw("CASE sp.stage_code WHEN 2 THEN 1 WHEN 11 THEN 7 ELSE sp.stage_code END as stage_code"),
 
                 DB::raw("CONCAT(sp.id, '-yield-', y.id) AS id"),
-                DB::raw("CONCAT(product_name.name,'-',COALESCE(plan_master.actual_batch, plan_master.batch)) AS title"),
+                DB::raw("CONCAT(product_name.name,'-',COALESCE(plan_master.actual_batch, plan_master.batch), IF(sp.stage_code = 11, ' (In BB)', '')) AS title"),
 
                 // Clamp thời gian theo khoảng cần tính
                 DB::raw("GREATEST(y.start, '$startDateStr') AS actual_start"),
@@ -325,7 +327,7 @@ class DailyReportController extends Controller
                 // 🔥 Tính yield theo overlap thật sự
                 DB::raw("
                     ROUND(
-                        y.yield *
+                        (CASE WHEN sp.stage_code = 11 THEN 0 ELSE y.yield END) *
                         TIME_TO_SEC(
                             TIMEDIFF(
                                 LEAST(y.end, '$endDateStr'),
@@ -390,7 +392,7 @@ class DailyReportController extends Controller
 
             ->select(
                 "sp.$group_By",
-                DB::raw("CASE WHEN sp.stage_code = 2 THEN 1 ELSE sp.stage_code END as stage_code"),
+                DB::raw("CASE sp.stage_code WHEN 2 THEN 1 WHEN 11 THEN 7 ELSE sp.stage_code END as stage_code"),
                 DB::raw("CONCAT(sp.id, '-clearning') AS id"),
                 DB::raw("CONCAT(COALESCE(sp.title_clearning, 'Vệ sinh'), ' (', COALESCE(CONCAT(product_name.name, '-', COALESCE(plan_master.actual_batch, plan_master.batch)), sp.title, ''), ')') AS title"),
                 DB::raw("GREATEST(sp.actual_start_clearning, '$startDateStr') AS actual_start"),
@@ -842,7 +844,8 @@ class DailyReportController extends Controller
             ->where('t.deparment_code', session('user')['production_code'])
             ->where('t2.start', '>', $reportedDate)
             ->where('next_room.stage_code', '!=', 8)
-            ->where('t.stage_code', '!=', 2)
+            // Cân NL khác và In Bao Bì (28/12/2026) không phải bán thành phẩm chờ công đoạn sau
+            ->whereNotIn('t.stage_code', [2, Stage::PRINT_PACKAGING])
             ->where('t.active', 1)
             ->where('t.finished', 1)
             ->where('next_room.id', $request->room_id)

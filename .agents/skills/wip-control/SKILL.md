@@ -72,6 +72,7 @@ Các bước khác trong vòng (`run()`): `roomStep` (đổi chỗ khối lô tr
 - Chỉ chặn vi phạm **MỚI**: `hardViolation()` bỏ qua nếu giờ cũ đã vi phạm cùng mốc (nếu không, bước ngưng nguồn không bao giờ hội tụ vì lịch xuôi đã có vi phạm sẵn).
 - Không đè giờ cùng phòng (trừ `overlap = 1`), đúng thứ tự công đoạn + thời gian chờ, không BẮT ĐẦU trong ngày nghỉ (`skipOff` nhảy tới cuối khoảng nghỉ; được chạy xuyên qua).
 - Lô đã chạy / đang chạy, lô bắt đầu trước ngày sắp lịch: khoá. Lô khai PC / THT tách nhiều lần (stage 3/4 có `weigh_index > 1`, 08/12/2026): khoá với lý do 'PC / THT tách nhiều lần' (`buildInfo`), vì `WipGate` chưa hiểu nhóm phần song song / nối tiếp. Từ 11/12/2026 `WipCoverageService::outputRowOfGroup` lấy PHẦN CHÍNH của PC / THT nhiều lần (`WeighSplit::mainOf`, nối tiếp = lần cuối) làm dòng ra, lý thuyết = 100% cỡ lô (`fullTheory`), xong thì `yields` phần chính (chỉ phần chính xác nhận sản lượng; sự kiện con `yields` NULL). Lô thẩm định VẪN được lùi (`lock_validation = false` cố định). (Cột `immediately` không còn dùng từ 06/11/2026.)
+- In Bao Bì (stage 11, 28/12/2026): không phải BTP nên không vào sổ tồn, plugin không tự dời. Chụp giờ ĐGSC (`primaryStarts`) đầu `run()`, cuối `run()` gọi `PrintPackagingScheduler::run()` xếp lại In BB theo giờ ĐGSC mới; cảnh báo ở `print_warnings` của report (skill `schedual` mục 6.5f).
 
 ## 6. An Toàn Và Kết Thúc
 

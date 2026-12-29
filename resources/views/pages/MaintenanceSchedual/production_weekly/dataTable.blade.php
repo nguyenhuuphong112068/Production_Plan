@@ -479,6 +479,10 @@
         background-color: #475569;
     }
 
+    .weigh-kind-in {
+        background-color: #6d28d9;
+    }
+
     .text-occ-running {
         color: #b45309;
     }

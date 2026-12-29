@@ -194,6 +194,7 @@ class WipThrottleService
 
         $this->overdueCampaigns = $this->freshScheduler()->overdueCampaignCodes();
         $overdueBefore = $this->overdueCampaigns;
+        $primaryBefore = app(\App\Services\PrintPackagingScheduler::class)->primaryStarts($this->productionCode);
 
         $rounds = [];
         $before = null;
@@ -317,10 +318,15 @@ class WipThrottleService
         $maintenanceShifted = $rounds === [] ? [] : app(\App\Services\MaintenanceShiftService::class)
             ->shiftOverlapping($this->productionCode, 'Dời BT-HC-TI sau lịch sản xuất (kiểm soát tồn BTP)');
 
+        // In Bao Bì (11): lô có ĐGSC vừa đổi giờ mà bao bì in chưa kịp thì xếp lại, lô chưa có lịch thì xếp thêm
+        $printWarnings = app(\App\Services\PrintPackagingScheduler::class)
+            ->run($this->productionCode, $this->startDate, null, $primaryBefore, 'In Bao Bì xếp lại theo ĐGSC (kiểm soát tồn BTP)');
+
         return $this->finish($status, $rounds, $before, $last, $began, $undoCode, [
             'out_of_scope' => $outOfScope,
             'new_overdue'  => array_values(array_diff($overdueAfter, $overdueBefore)),
             'maintenance_shifted' => $maintenanceShifted,
+            'print_warnings' => $printWarnings,
         ]);
     }
 

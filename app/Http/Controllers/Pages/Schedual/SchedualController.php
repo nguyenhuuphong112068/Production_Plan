@@ -21,6 +21,7 @@ use App\Support\WeighingScheduler;
 use App\Support\OfflineSpScheduler;
 use App\Support\ScopedScheduler;
 use App\Services\OfflineSecondaryService;
+use App\Services\PrintPackagingScheduler;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -386,6 +387,7 @@ class SchedualController extends Controller
         6 => 'BP',
         7 => 'ĐGSC',
         10 => 'ĐGTC',
+        11 => 'In BB',
     ];
 
     protected $processed_stage_code_Id = [];
@@ -401,6 +403,9 @@ class SchedualController extends Controller
 
     // plan_master_id => dòng đóng gói (ĐGSC / ĐGTC) kết thúc muộn nhất của lô
     protected $lotLastPackaging = [];
+
+    // Dòng In Bao Bì (11) của từng lô (plan_master_id => dòng): ĐGSC không trỏ về nó nên tra riêng. Xem loadLotStages().
+    protected $lotPrintPackaging = [];
 
     // Lịch có ngày bắt đầu cách hôm nay quá số ngày này thì nhắc kiểm tra nhầm năm / tháng
     const FAR_SCHEDULE_DAYS = 180;
@@ -614,6 +619,7 @@ class SchedualController extends Controller
         $has_permission_production = $is_own_department || user_has_role('Schedualer', 'Admin', 'Leader');
         $maxFinishedStage = DB::table('stage_plan')
             ->where('finished', 1)
+            ->where('stage_code', '!=', Stage::PRINT_PACKAGING) // In Bao Bì không phản ánh tiến độ lô
             ->select(
                 'plan_master_id',
                 DB::raw('MAX(stage_code) as max_finished_stage')
@@ -702,7 +708,7 @@ class SchedualController extends Controller
 
                 DB::raw("
                                 CASE
-                                        WHEN sp.stage_code >=8 THEN sp.title
+                                        WHEN sp.stage_code IN (8, 9) THEN sp.title
                                         ELSE CONCAT(
                                         product_name.name,
                                         '-',
@@ -789,6 +795,8 @@ class SchedualController extends Controller
 
                 // ĐGSC (7) + ĐGTC (10): định mức theo cả mã TP ("<BTP>_<TP>_<phòng>"); trước đây ĐGTC ra "_NA_" → Gantt không tra được định mức ĐGTC
                 DB::raw("CASE
+                                        WHEN sp.stage_code = 11 THEN
+                                        CONCAT(finished_product_category.intermediate_code, '_', finished_product_category.finished_product_code, '_', sp.resourceId, '_11')
                                         WHEN sp.stage_code IN (7, 10) THEN
                                         CONCAT(finished_product_category.intermediate_code, '_', finished_product_category.finished_product_code, '_', sp.resourceId)
                                         ELSE 
@@ -924,9 +932,9 @@ class SchedualController extends Controller
                         'source_warning' => $source_warning,
                         'source_reminder' => $source_reminder,
                         'blister_mold_code' => $plan->blister_mold_code ?? $mold_code,
-                        'market_code' => Stage::isPackaging($plan->stage_code) ? $plan->market_code : null,
-                        'market_name' => Stage::isPackaging($plan->stage_code) ? $plan->market_name : null,
-                        'market_flags' => Stage::isPackaging($plan->stage_code) ? MarketFlag::urls($plan->market_code) : [],
+                        'market_code' => Stage::isByProduct($plan->stage_code) ? $plan->market_code : null,
+                        'market_name' => Stage::isByProduct($plan->stage_code) ? $plan->market_name : null,
+                        'market_flags' => Stage::isByProduct($plan->stage_code) ? MarketFlag::urls($plan->market_code) : [],
                     ]);
                 }
 
@@ -1047,9 +1055,9 @@ class SchedualController extends Controller
                             'expected_date' => $plan->expected_date ? Carbon::parse($plan->expected_date)->format('Y-m-d') : null,
                             'mold_warning' => $mold_warning,
                             'blister_mold_code' => $plan->blister_mold_code ?? $mold_code,
-                            'market_code' => Stage::isPackaging($plan->stage_code) ? $plan->market_code : null,
-                            'market_name' => Stage::isPackaging($plan->stage_code) ? $plan->market_name : null,
-                            'market_flags' => Stage::isPackaging($plan->stage_code) ? MarketFlag::urls($plan->market_code) : [],
+                            'market_code' => Stage::isByProduct($plan->stage_code) ? $plan->market_code : null,
+                            'market_name' => Stage::isByProduct($plan->stage_code) ? $plan->market_name : null,
+                            'market_flags' => Stage::isByProduct($plan->stage_code) ? MarketFlag::urls($plan->market_code) : [],
                         ]);
 
                         // Đã xác nhận sản xuất (✓) nhưng chưa xác nhận vệ sinh: hiện vệ sinh theo kế hoạch
@@ -1657,6 +1665,7 @@ class SchedualController extends Controller
     {
         $this->lotStages = [];
         $this->lotLastPackaging = [];
+        $this->lotPrintPackaging = [];
 
         // Hạn biệt trữ sau từng công đoạn (giờ) - cùng công thức với getEvents / validateSubmit
         $q = fn($col) => "CASE WHEN ic.quarantine_time_unit = 1 THEN ic.$col * 24 ELSE ic.$col END";
@@ -1682,6 +1691,10 @@ class SchedualController extends Controller
                 ->get()
                 ->each(function ($row) {
                     $this->lotStages[$row->code] = $row;
+
+                    if (Stage::isPrintPackaging($row->stage_code)) {
+                        $this->lotPrintPackaging[$row->plan_master_id] = $row;
+                    }
 
                     // Đóng gói (ĐGSC / ĐGTC) kết thúc muộn nhất của lô
                     if (Stage::isPackaging($row->stage_code) && $row->end) {
@@ -1747,7 +1760,7 @@ class SchedualController extends Controller
         }
 
         /* 2️⃣ màu mặc định theo stage */
-        if ($plan->stage_code <= 7 || $plan->stage_code == Stage::SECONDARY_PACKAGING) {
+        if ($plan->stage_code <= 7 || Stage::isByProduct($plan->stage_code)) {
             $color_event = '#4CAF50';
         } elseif ($plan->stage_code == 8) {
             // Mặc định cho Bảo trì (BT)
@@ -1910,7 +1923,7 @@ class SchedualController extends Controller
         $selfLate = $kcsDay && $plan->end && $kcsDay->lt(Carbon::parse($plan->end)->startOfDay());
         $packLate = $kcsDay && $Stage_plan_7 && $Stage_plan_7->end && $kcsDay->lt(Carbon::parse($Stage_plan_7->end)->startOfDay());
 
-        if (($selfLate || $packLate) && ($plan->stage_code <= 7 || $plan->stage_code == Stage::SECONDARY_PACKAGING)) {
+        if (($selfLate || $packLate) && ($plan->stage_code <= 7 || Stage::isByProduct($plan->stage_code))) {
 
             $color_event = '#e54a4aff';
             $textColor = '#ffffff';
@@ -2047,7 +2060,49 @@ class SchedualController extends Controller
             }
         }
 
-        if ($plan->nextcessor_code) {
+        /* 7️⃣.1 In Bao Bì (11) – công đoạn phụ trước ĐGSC: phải XONG trước khi ĐGSC bắt đầu. ĐGSC không trỏ predecessor về
+         * dòng in nên chấm riêng ở cả hai khối: ĐGSC báo khi In BB chưa xếp / xong trễ, In BB báo khi xong sau giờ ĐGSC. */
+        $printRow = (int) $plan->stage_code === Stage::PRIMARY_PACKAGING
+            ? ($plans->first(fn($p) => Stage::isPrintPackaging($p->stage_code) && $p->plan_master_id == $plan->plan_master_id)
+                ?? $this->lotPrintPackaging[$plan->plan_master_id] ?? null)
+            : null;
+
+        if ($printRow && $plan->start && ! $this->stageScheduled($printRow)) {
+            $subtitles[] = '🧩 Thiếu lịch In BB: sản phẩm phải in bao bì trước ĐGSC nhưng lô chưa được xếp lịch in.'
+                . ' Cách xử lý: xếp In BB kết thúc trước ' . Carbon::parse($plan->start)->format('H:i d/m/y') . ' (giờ BĐ ĐGSC).';
+            $color_event = '#0f766eff';
+            $textColor = '#ffffff';
+            $violation_colors[] = '#0f766eff';
+        } elseif ($printRow && $plan_start && ($printEnd = $this->stageEndOf($printRow)) && $printEnd > $plan_start) {
+            $printEndText = Carbon::parse($printEnd)->format('H:i d/m/y');
+            $subtitles[] = '⛔ Sai trình tự: ĐGSC BĐ ' . Carbon::parse($plan_start)->format('H:i d/m/y')
+                . ' nhưng In BB tại ' . $this->roomLabel($room_code, $printRow->resourceId) . " KT {$printEndText}."
+                . " Cách xử lý: kéo In BB sớm hơn, hoặc dời ĐGSC bắt đầu từ {$printEndText} trở đi.";
+            $color_event = '#4d4b4bff';
+            $textColor = '#ffffff';
+            $violation_colors[] = '#4d4b4bff';
+            $plan->violation_predecessor_id = $printRow->id;
+            $plan->violation_predecessor_end = $printEnd;
+        }
+
+        if (Stage::isPrintPackaging($plan->stage_code)) {
+            // Lô chia thị trường dùng chung code: lấy đúng dòng ĐGSC của chính lô này
+            $primary = $plans->first(fn($p) => (int) $p->stage_code === Stage::PRIMARY_PACKAGING && $p->plan_master_id == $plan->plan_master_id)
+                ?? ($this->lotStages[$plan->nextcessor_code] ?? null);
+            $primaryStart = $primary ? $this->stageStartOf($primary) : null;
+
+            if ($primaryStart && $plan_end && $plan_end > $primaryStart) {
+                $primaryStartText = Carbon::parse($primaryStart)->format('H:i d/m/y');
+                $subtitles[] = '⛔ Sai trình tự: In BB KT ' . Carbon::parse($plan_end)->format('H:i d/m/y')
+                    . ' sau khi ĐGSC tại ' . $this->roomLabel($room_code, $primary->resourceId) . " đã BĐ {$primaryStartText}."
+                    . " Cách xử lý: kéo In BB kết thúc trước {$primaryStartText}, hoặc dời ĐGSC trễ hơn.";
+                $color_event = '#4d4b4bff';
+                $textColor = '#ffffff';
+                $violation_colors[] = '#4d4b4bff';
+                $plan->violation_successor_id = $primary->id;
+                $plan->violation_successor_start = $primaryStart;
+            }
+        } elseif ($plan->nextcessor_code) {
 
             // Công đoạn sau có thể nằm ngoài khoảng đang xem → tra cả $lotStages
             $next = $plans->firstWhere('code', $plan->nextcessor_code) ?? ($this->lotStages[$plan->nextcessor_code] ?? null);
@@ -2091,7 +2146,11 @@ class SchedualController extends Controller
 
         foreach ($criticalChecks as [$from,  $to,  $field,  $label,  $operator]) {
             // ĐGTC (10) dùng chung các mốc BB của đóng gói (7)
-            $checkStage = $plan->stage_code == Stage::SECONDARY_PACKAGING ? Stage::PRIMARY_PACKAGING : $plan->stage_code;
+            $checkStage = Stage::isByProduct($plan->stage_code) ? Stage::PRIMARY_PACKAGING : $plan->stage_code;
+            // In Bao Bì (11): cần có BB và BB còn hạn; mốc "Phải ĐG trước ngày" chỉ xét ở ĐGSC / ĐGTC
+            if (Stage::isPrintPackaging($plan->stage_code) && $field === 'parkaging_before_date') {
+                continue;
+            }
 
             if (
                 $checkStage < $from ||
@@ -2205,7 +2264,7 @@ class SchedualController extends Controller
                 DB::raw('(TIME_TO_SEC(C2_time)/60) as C2_time_minutes'),
             )
             ->where('intermediate_code', $intermediate_code)
-            ->where('finished_product_code', Stage::isPackaging($stage_code) ? $finished_product_code : 'NA')
+            ->where('finished_product_code', Stage::isByProduct($stage_code) ? $finished_product_code : 'NA')
             ->where('room_id', $room_id)
             ->where('stage_code', $stage_code)
             // Cân NL nhiều lần: mỗi lần cân một định mức (quota.weigh_index)
@@ -2280,13 +2339,13 @@ class SchedualController extends Controller
 
                 // Sản phẩm: công đoạn sản xuất 1..7 + ĐGTC (10, 11/12/2026: mục ĐGTC ở sidebar chờ sắp)
                 $join->on('sp.product_caterogy_id', '=', 'finished_product_category.id')
-                    ->whereIn('sp.stage_code', [1, 2, 3, 4, 5, 6, 7, Stage::SECONDARY_PACKAGING]);
+                    ->whereIn('sp.stage_code', [1, 2, 3, 4, 5, 6, 7, Stage::SECONDARY_PACKAGING, Stage::PRINT_PACKAGING]);
             })
             ->leftJoin('intermediate_category', 'finished_product_category.intermediate_code', '=', 'intermediate_category.intermediate_code')
             ->leftJoin('product_name', function ($join) {
 
                 $join->on('intermediate_category.product_name_id', '=', 'product_name.id')
-                    ->whereIn('sp.stage_code', [1, 2, 3, 4, 5, 6, 7, Stage::SECONDARY_PACKAGING]);
+                    ->whereIn('sp.stage_code', [1, 2, 3, 4, 5, 6, 7, Stage::SECONDARY_PACKAGING, Stage::PRINT_PACKAGING]);
             })
             ->leftJoin('market', 'finished_product_category.market_id', '=', 'market.id')
             ->select(
@@ -2390,7 +2449,7 @@ class SchedualController extends Controller
                 $key = $plan->intermediate_code . '_' . $plan->stage_code . '_' . WeighSplit::quotaIndex($plan->stage_code, $plan->weigh_index);
 
                 $matched = $quotaByIntermediate[$key] ?? collect();
-            } elseif (Stage::isPackaging($plan->stage_code)) {
+            } elseif (Stage::isByProduct($plan->stage_code)) {
 
                 $key = $plan->intermediate_code . '_' . $plan->finished_product_code . '_' . $plan->stage_code;
 
@@ -2483,6 +2542,7 @@ class SchedualController extends Controller
                 'stage_code',
                 'production_group',
                 'blister_type_code',
+                'print_packaging', // phòng in BB: chỉ các phòng này được khai định mức / xếp In Bao Bì (11)
                 DB::raw(self::ROOM_REQUIRE_MOLD_SQL . ' AS require_mold'),
                 DB::raw("
                                 CASE
@@ -2726,6 +2786,8 @@ class SchedualController extends Controller
                     // Badge "Thu hồi" (lô thu hồi dư phẩm), không gắn cho thanh vệ sinh sau BT
                     'is_return_lot' => !$cleaningAfter && $runPlans->contains(fn($p) => !empty($p->excess_pro_return_lot)),
                     'received_at' => $received->format('H:i d/m'),
+                    // id stage_plan của các lô trên thanh: ĐGSC Offline đang thực thi chọn được để Gợi ý ĐGTC (29/12/2026)
+                    'plan_ids' => $cleaningAfter ? [] : $runPlans->pluck('id')->map(fn($id) => (int) $id)->values()->all(),
                     'display' => 'block',
                 ];
             }
@@ -2762,6 +2824,8 @@ class SchedualController extends Controller
                     'is_return_lot' => $group->contains(fn($p) => !empty($p->excess_pro_return_lot)),
                     'received_at' => Carbon::parse($first->actual_start)->format('H:i d/m'),
                     'released_at' => Carbon::parse($first->released_at)->format('H:i d/m'),
+                    // ĐGSC Offline chờ xác nhận hoàn thành chọn được để Gợi ý ĐGTC (29/12/2026)
+                    'plan_ids' => $group->pluck('id')->map(fn($id) => (int) $id)->values()->all(),
                     'display' => 'block',
                 ];
             }
@@ -2932,6 +2996,8 @@ class SchedualController extends Controller
         DB::beginTransaction();
 
         try {
+
+            $primaryBefore = app(PrintPackagingScheduler::class)->primaryStarts(session('user.production_code'));
 
             // PC / THT tách nhiều lần: VS-I còn khoảng trống tới lần sau cùng lô → tạm VS-II để lô thả vào giữa có đủ vệ sinh
             $this->normalizeSplitRoomCleaning('pre');
@@ -3206,6 +3272,9 @@ class SchedualController extends Controller
                 // Thời gian của lô kế tiếp đã được tính sẵn trong manualBatchTimes()
             }
 
+            // In Bao Bì (11) là công đoạn phụ xếp trước ĐGSC: không xếp nối tiếp sang ĐGSC
+            $multi_stage = $multi_stage && ! Stage::isPrintPackaging($firstProduct['stage_code'] ?? 0);
+
             // // set lại mã chiến dịch
             if ($product['stage_code'] == 3) {
 
@@ -3324,15 +3393,18 @@ class SchedualController extends Controller
 
             // ĐGSC phòng Online: ĐGTC cùng giờ (thả ĐGSC, hoặc thả CĐ trước có xếp nối tới ĐGSC). Offline: ĐGTC sắp riêng.
             if ((int) $firstProduct['stage_code'] === Stage::PRIMARY_PACKAGING) {
-                $secondaryWarnings = $this->syncOnlineSecondary($products->pluck('id')->all(), $request->reason ?? 'Lập Lịch Thủ Công');
+                $primaryIds = $products->pluck('id')->all();
+                $secondaryWarnings = $this->syncOnlineSecondary($primaryIds, $request->reason ?? 'Lập Lịch Thủ Công');
             } elseif ($multi_stage) {
                 $pmIds = $products->pluck('plan_master_id')->filter()->unique()->values();
                 $pmIds = $pmIds->merge(DB::table('plan_master')->whereIn('main_parkaging_id', $pmIds)->pluck('id'))->unique()->values();
-                $secondaryWarnings = $this->syncOnlineSecondary(
-                    DB::table('stage_plan')->whereIn('plan_master_id', $pmIds)->where('stage_code', Stage::PRIMARY_PACKAGING)->pluck('id')->all(),
-                    $request->reason ?? 'Lập Lịch Thủ Công'
-                );
+                $primaryIds = DB::table('stage_plan')->whereIn('plan_master_id', $pmIds)->where('stage_code', Stage::PRIMARY_PACKAGING)->pluck('id')->all();
+                $secondaryWarnings = $this->syncOnlineSecondary($primaryIds, $request->reason ?? 'Lập Lịch Thủ Công');
             }
+
+            // Vừa xếp ĐGSC: In Bao Bì (11) của lô được xếp theo, trước ĐGSC 1 → 7 ngày (user 28/12/2026)
+            $printWarnings = empty($primaryIds) ? [] : app(PrintPackagingScheduler::class)
+                ->follow(session('user.production_code'), $primaryIds, $primaryBefore, 'In Bao Bì xếp theo ĐGSC');
 
             DB::commit();
         } catch (\Exception  $e) {
@@ -3367,6 +3439,7 @@ class SchedualController extends Controller
             'manual_shift_batches' => $manualShiftBatches,
             'manual_shift_minutes' => $manualShiftMinutes,
             'secondary_warnings' => $secondaryWarnings ?? [],
+            'print_warnings' => $printWarnings ?? [],
         ]);
     }
 
@@ -3508,7 +3581,7 @@ class SchedualController extends Controller
             $p_time_adj = (float) $quotaTimes['p'];
             $m_time_adj = (float) $quotaTimes['m'];
 
-            if (Stage::isPackaging($product['stage_code'])) {
+            if (Stage::isByProduct($product['stage_code'])) {
                 $pm = DB::table('plan_master')
                     ->where('id', $product['plan_master_id'])
                     ->select('only_parkaging', 'percent_parkaging')
@@ -3938,6 +4011,7 @@ class SchedualController extends Controller
             $sharedResource = null;
             $isMoveSelectedBatches = $request->input('move_selected_batches', false);
             $syncedPrimaryIds = []; // dòng đã ghi trong request (kể cả lô kéo theo chiến dịch) để đồng bộ ĐGTC Online
+            $primaryBefore = app(PrintPackagingScheduler::class)->primaryStarts(session('user.production_code'));
             // Số lô đã bị kéo lùi về mốc kết thúc công đoạn trước, và mức kéo lớn nhất (báo về frontend)
             $campaignShiftBatches = 0;
             $campaignShiftMinutes = 0;
@@ -4123,7 +4197,7 @@ class SchedualController extends Controller
                                 $reqMTime = $newMTime;
                                 $reqPTime = $pTime;
 
-                                if (Stage::isPackaging($ev->stage_code)) {
+                                if (Stage::isByProduct($ev->stage_code)) {
                                     $pm = DB::table('plan_master')->where('id', $ev->plan_master_id)->select('percent_parkaging')->first();
                                     if ($pm) {
                                         $ratio = (float) ($pm->percent_parkaging ?? 1);
@@ -4232,7 +4306,7 @@ class SchedualController extends Controller
                         if ($reqNewMTime > 0) {
                             $reqPTime = (float) $request->input('pTime', 0);
                             $task_ratio = 1;
-                            if ($original_event && Stage::isPackaging($original_event->stage_code)) {
+                            if ($original_event && Stage::isByProduct($original_event->stage_code)) {
                                 $pm = DB::table('plan_master')->where('id', $original_event->plan_master_id)->select('percent_parkaging')->first();
                                 if ($pm) {
                                     $task_ratio = (float) ($pm->percent_parkaging ?? 1);
@@ -4362,6 +4436,14 @@ class SchedualController extends Controller
                 array_merge($allManualIds, $syncedPrimaryIds),
                 is_array($request->reason) ? ($request->reason['reason'] ?? null) : $request->reason
             );
+
+            // ĐGSC đổi giờ → In Bao Bì (11) dời theo, trước ĐGSC 1 → 7 ngày (user 28/12/2026)
+            $printWarnings = app(PrintPackagingScheduler::class)->follow(
+                session('user.production_code'),
+                array_merge($allManualIds, $syncedPrimaryIds),
+                $primaryBefore,
+                'In Bao Bì dời theo ĐGSC'
+            );
             DB::commit();
 
             // ✅ Auto-reset expected_date_change = 0 cho các plan_master không còn vi phạm KCS
@@ -4452,6 +4534,7 @@ class SchedualController extends Controller
                 'campaign_shift_batches' => $campaignShiftBatches,
                 'campaign_shift_minutes' => $campaignShiftMinutes,
             'secondary_warnings' => $secondaryWarnings ?? [],
+            'print_warnings' => $printWarnings ?? [],
             ]);
         }
 
@@ -4466,6 +4549,7 @@ class SchedualController extends Controller
             'campaign_shift_batches' => $campaignShiftBatches,
             'campaign_shift_minutes' => $campaignShiftMinutes,
             'secondary_warnings' => $secondaryWarnings ?? [],
+            'print_warnings' => $printWarnings ?? [],
         ]);
     }
 
@@ -4560,13 +4644,15 @@ class SchedualController extends Controller
      * Phạm vi xoá lan tỏa từ lịch $plan (cùng lô): chính nó + mọi công đoạn sau. Công đoạn tách nhiều lần (PC, THT -
      * WeighSplit), song song hay nối tiếp đều như nhau (user 10/12/2026): xoá lần k thì xoá cả các lần sau nó
      * (xoá PC1 → xoá PC2, xoá THT1 → xoá THT2), giữ các lần trước (xoá PC2 → giữ PC1).
+     * In Bao Bì (11) là công đoạn phụ của ĐGSC: xoá theo khi xoá ĐGSC hoặc công đoạn trước ĐGSC, giữ khi chỉ xoá ĐGTC (10).
      */
     private function deleteCascadeScope(object $plan): \Closure
     {
         $stage = (int) $plan->stage_code;
 
         return function ($q) use ($plan, $stage) {
-            $q->where('stage_code', '>', $stage)
+            $q->where(fn($later) => $later->where('stage_code', '>', $stage)
+                    ->when($stage > Stage::PRIMARY_PACKAGING, fn($x) => $x->where('stage_code', '!=', Stage::PRINT_PACKAGING)))
                 ->orWhere(function ($same) use ($plan, $stage) {
                     $same->where('stage_code', $stage);
                     if (WeighSplit::isSplitStage($stage)) {
@@ -4822,6 +4908,15 @@ class SchedualController extends Controller
                     $ids = $ids->merge($relatedIds)->unique();
                 }
             }
+
+            // In Bao Bì (11) đứng trước ĐGSC tới 7 ngày nên có thể nằm trước ngày bắt đầu xoá: xoá ĐGSC thì xoá theo
+            $ids = $ids->merge(DB::table('stage_plan')
+                ->where('stage_code', Stage::PRINT_PACKAGING)
+                ->where('active', 1)
+                ->whereNotNull('start')
+                ->whereIn('plan_master_id', DB::table('stage_plan')->whereIn('id', $ids)
+                    ->where('stage_code', Stage::PRIMARY_PACKAGING)->pluck('plan_master_id'))
+                ->pluck('id'))->unique();
 
             // Lịch đang thực thi (đã Nhận phòng) và lịch đã hoàn thành giữ nguyên — kể cả khi bị gộp theo chiến dịch
             // hay theo công đoạn sau của lô (2 bước đó không lọc finished)
@@ -5219,7 +5314,7 @@ class SchedualController extends Controller
                 }
 
                 // 2. Với các stage_code >= 8 (bảo trì hoặc khác), chỉ cập nhật title
-                if ($plan->stage_code > 7) {
+                if ($plan->stage_code > 7 && ! Stage::isPrintPackaging($plan->stage_code)) {
 
                     DB::table('stage_plan')->where('id', $id)->update(['title_clearning' => $clearning_type]);
 
@@ -5901,7 +5996,7 @@ class SchedualController extends Controller
             ->leftJoin('plan_master', 'sp.plan_master_id', '=', 'plan_master.id')
             ->leftJoin('finished_product_category', function ($join) {
                 $join->on('sp.product_caterogy_id', '=', 'finished_product_category.id')
-                    ->where('sp.stage_code', '<=', 7);
+                    ->whereNotIn('sp.stage_code', [Stage::MAINTENANCE, Stage::EVENT]);
             })
             ->leftJoin('product_name as p1', 'finished_product_category.product_name_id', '=', 'p1.id')
             ->leftJoin('intermediate_category', function ($join) {
@@ -7391,6 +7486,9 @@ class SchedualController extends Controller
 
         // $this->schedulestartbackward($start_date, $waite_time);
 
+        // Giờ ĐGSC trước lượt sắp lịch: lô nào đổi giờ thì In Bao Bì (11) xếp lại theo
+        $primaryBefore = app(PrintPackagingScheduler::class)->primaryStarts(session('user.production_code'));
+
         // / chạy theo line
         if ($request->runType == 'line') {
 
@@ -7399,8 +7497,10 @@ class SchedualController extends Controller
             $this->normalizeSplitRoomCleaning('pre');
             $this->scheduleLine($request->lines, $request->stage_plan_ids, $stage_code_line, 0, 0, $start_date);
             $this->normalizeSplitRoomCleaning('post');
+            $maintenanceShifted = $this->shiftMaintenanceAfterSchedule();
+            $printWarnings = (int) $stage_code_line === Stage::PRIMARY_PACKAGING ? $this->schedulePrintPackaging($start_date, $primaryBefore) : [];
 
-            return response()->json(['maintenance_shifted' => $this->shiftMaintenanceAfterSchedule()]);
+            return response()->json(['maintenance_shifted' => $maintenanceShifted, 'print_warnings' => $printWarnings]);
         }
 
         // PC / THT tách nhiều lần (11/12/2026): VS-I giữa 2 lần cùng lô còn khoảng trống → tạm VS-II cho lượt xếp (lô chen vào có
@@ -7418,9 +7518,19 @@ class SchedualController extends Controller
 
         $maintenanceShifted = $this->shiftMaintenanceAfterSchedule();
 
+        // In Bao Bì (11): xếp lùi từ giờ ĐGSC vừa có, sau khi mọi lịch khác đã yên vị
+        $printWarnings = $selectedStep === Stage::PRIMARY_PACKAGING ? $this->schedulePrintPackaging($start_date, $primaryBefore) : [];
+
         $overdueCampaigns = $this->scanOverdueTasks();
 
-        return response()->json(['overdueCampaigns' => $overdueCampaigns, 'hard_deadline' => $hardDeadline, 'maintenance_shifted' => $maintenanceShifted, 'secondary_warnings' => $offlinePushed]);
+        return response()->json(['overdueCampaigns' => $overdueCampaigns, 'hard_deadline' => $hardDeadline, 'maintenance_shifted' => $maintenanceShifted, 'secondary_warnings' => $offlinePushed, 'print_warnings' => $printWarnings]);
+    }
+
+    /** Xếp In Bao Bì theo ĐGSC; trả về cảnh báo các lô chưa xếp được (App\Services\PrintPackagingScheduler) */
+    protected function schedulePrintPackaging(?Carbon $start_date, array $primaryBefore): array
+    {
+        return app(PrintPackagingScheduler::class)
+            ->run(session('user.production_code'), $start_date, $this->offDate, $primaryBefore, 'In Bao Bì xếp lại theo ĐGSC (sắp lịch tự động)');
     }
 
     /** Dời lịch BT-HC-TI bị chiến dịch xếp đè lên ra khe trống kế tiếp trong phòng */
@@ -7838,6 +7948,9 @@ class SchedualController extends Controller
         // PC / THT tách: trả VS-II cho lịch VS-I còn khoảng trống tới lần sau cùng lô, để lô chen vào có đủ vệ sinh (11/12/2026)
         $this->normalizeSplitRoomCleaning('pre');
 
+        // Giờ ĐGSC trước khi xoá để sắp lại: lô nào đổi giờ thì In Bao Bì (11) xếp lại theo
+        $primaryBefore = app(PrintPackagingScheduler::class)->primaryStarts(session('user.production_code'));
+
         // --- BƯỚC 3: ROLLBACK LỊCH CHỌN LỌC ---
         // Lịch đã hoàn thành / đang thực thi (đã Nhận phòng) giữ nguyên như Xóa lịch: mất resourceId thì Lịch sử sản xuất
         // mất phòng, phòng hiện Sẵn sàng dù lô còn trong phòng
@@ -7946,7 +8059,13 @@ class SchedualController extends Controller
 
         $this->normalizeSplitRoomCleaning('post');
 
-        return response()->json(['status' => 'Pass 2 Completed', 'maintenance_shifted' => $this->shiftMaintenanceAfterSchedule()]);
+        $maintenanceShifted = $this->shiftMaintenanceAfterSchedule();
+
+        return response()->json([
+            'status' => 'Pass 2 Completed',
+            'maintenance_shifted' => $maintenanceShifted,
+            'print_warnings' => $this->schedulePrintPackaging($start_date, $primaryBefore),
+        ]);
     }
 
     protected function scheduleOverdueCampaigns($overdueCampaigns, Request $request, $start_date)
@@ -9039,6 +9158,59 @@ class SchedualController extends Controller
         return null;
     }
 
+    /** @var array<int, object>|null plan_master_id => dòng In Bao Bì chưa in của phân xưởng, nạp 1 lần mỗi lượt sắp lịch */
+    protected ?array $pendingPrintRows = null;
+
+    /**
+     * Lô phải In Bao Bì (11): ĐGSC bắt đầu sau khi in xong ít nhất 1 ngày (PrintPackagingScheduler::LEAD_MIN). In BB đã có
+     * lịch → tính từ giờ kết thúc in; chưa có lịch → chừa đủ thời gian in (định mức In BB nhanh nhất) tính từ ngày có đủ BB /
+     * ngày bắt đầu sắp lịch, phần xếp chỗ in do schedulePrintPackaging() làm sau cùng. Chưa có định mức In BB thì không ràng
+     * buộc (sẽ cảnh báo).
+     */
+    protected function printPackagingReady($task, ?Carbon $start_date): ?Carbon
+    {
+        if ((int) ($task->stage_code ?? 0) !== Stage::PRIMARY_PACKAGING) {
+            return null;
+        }
+
+        $this->pendingPrintRows ??= DB::table('stage_plan as s')
+            ->join('plan_master as pm', 'pm.id', '=', 's.plan_master_id')
+            ->join('finished_product_category as fpc', 'fpc.id', '=', 's.product_caterogy_id')
+            ->where('s.stage_code', Stage::PRINT_PACKAGING)
+            ->where('s.deparment_code', session('user.production_code'))
+            ->where('s.active', 1)
+            ->where('s.finished', 0)
+            ->select('s.plan_master_id', 's.end', 'pm.after_parkaging_date', 'pm.percent_parkaging')
+            ->selectSub(
+                DB::table('quota as q')->join('room as r', 'r.id', '=', 'q.room_id')
+                    ->whereColumn('q.intermediate_code', 'fpc.intermediate_code')
+                    ->whereColumn('q.finished_product_code', 'fpc.finished_product_code')
+                    ->where('q.stage_code', Stage::PRINT_PACKAGING)->where('q.active', 1)
+                    ->where('r.active', 1)->where('r.print_packaging', 1)
+                    ->selectRaw('MIN(TIME_TO_SEC(q.p_time) + TIME_TO_SEC(q.m_time))'),
+                'print_seconds'
+            )
+            ->get()->keyBy('plan_master_id')->all();
+
+        $row = $this->pendingPrintRows[$task->plan_master_id] ?? null;
+        if (! $row) {
+            return null;
+        }
+        if ($row->end) {
+            return Carbon::parse($row->end)->addSeconds(PrintPackagingScheduler::LEAD_MIN);
+        }
+        if (! $row->print_seconds) {
+            return null;
+        }
+
+        $from = collect([Carbon::now(), $start_date, $row->after_parkaging_date ? Carbon::parse($row->after_parkaging_date) : null])
+            ->filter()->max()->copy();
+        // Làm tròn lên 15 phút theo lưới Gantt
+        $ts = $from->addSeconds((int) round($row->print_seconds * ((float) ($row->percent_parkaging ?? 1) ?: 1)) + PrintPackagingScheduler::LEAD_MIN)->getTimestamp();
+
+        return Carbon::createFromTimestamp((int) (ceil($ts / 900) * 900), config('app.timezone'));
+    }
+
     /**
      * Công đoạn tách nhiều lần (08/12/2026, App\Support\WeighSplit): weigh_index dùng để tra định mức của $task
      * (Cân NL / PC / THT theo lần, công đoạn khác luôn 1). Task chưa select sp.weigh_index thì đọc từ DB.
@@ -9437,6 +9609,11 @@ class SchedualController extends Controller
         if ($extraEarliest = $this->extraEarliestStart($task)) {
 
             $candidates[] = $extraEarliest;
+        }
+
+        if ($printReady = $this->printPackagingReady($task, $start_date)) {
+
+            $candidates[] = $printReady;
         }
 
         if ($task->predecessor_code != null) {
@@ -10016,6 +10193,11 @@ class SchedualController extends Controller
             if ($extraEarliest = $this->extraEarliestStart($campaignTask)) {
 
                 $candidates[] = $extraEarliest;
+            }
+
+            if ($printReady = $this->printPackagingReady($campaignTask, $start_date)) {
+
+                $candidates[] = $printReady;
             }
         }
 
@@ -11937,7 +12119,7 @@ class SchedualController extends Controller
                 $key = ($product['intermediate_code'] ?? '') . '_' . $stage_code . '_' . WeighSplit::quotaIndex($stage_code, $product['weigh_index'] ?? 1);
 
                 $matched = $quotaByIntermediate[$key] ?? collect();
-            } elseif (Stage::isPackaging($stage_code)) {
+            } elseif (Stage::isByProduct($stage_code)) {
 
                 $key = ($product['intermediate_code'] ?? '') . '_' . ($product['finished_product_code'] ?? '') . '_' . $stage_code;
 

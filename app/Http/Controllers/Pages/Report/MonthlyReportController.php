@@ -294,6 +294,7 @@ class MonthlyReportController extends Controller
             ->whereNotNull('sp.start')
             ->whereNotNull('sp.resourceId')
             ->where('sp.deparment_code', session('user')['production_code'])
+            ->where('sp.stage_code', '!=', \App\Support\Stage::PRINT_PACKAGING) // In Bao Bì không tính sản lượng phòng ĐGSC
             ->whereRaw('(sp.start < ? AND sp.end > ?)', [$endDateStr, $startDateStr])
             ->select(
                 "sp.resourceId",
@@ -331,6 +332,7 @@ class MonthlyReportController extends Controller
             ->where('sp.active', 1) // 🔥 Chỉ lấy sản lượng của những lô đang hoạt động
             ->whereNotNull('sp.resourceId')
             ->where('sp.deparment_code', session('user')['production_code'])
+            ->where('sp.stage_code', '!=', \App\Support\Stage::PRINT_PACKAGING) // In Bao Bì không tính sản lượng phòng ĐGSC
             ->whereRaw('(y.start < ? AND y.end > ?)', [$endDateStr, $startDateStr])
             ->select(
                 'sp.resourceId',
