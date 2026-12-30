@@ -3,14 +3,7 @@
     <div class="card">
         <div class="card-header mt-4"></div>
         @php
-            $stage_name = [
-                1 => 'Cân Nguyên Liệu',
-                3 => 'Pha Chế',
-                4 => 'Trộn Hoàn Tất',
-                5 => 'Định Hình',
-                6 => 'Bao Phim',
-                7 => 'ĐGSC - ĐGTC',
-            ];
+            $stage_name = \App\Http\Controllers\Pages\Report\DailyReportController::STAGE_NAME; // dùng chung Báo cáo ngày: 7 ĐGSC, 10 ĐGTC
         @endphp
         <!-- /.card-Body -->
         <div class="card-body">
@@ -118,7 +111,7 @@
                                                 style="width: 20px; height: 20px; padding: 0; line-height: 0;"
                                                 data-stage="{{ $data->stage_code }}">+</button>
 
-                                            Công Đoạn {{ $stage_name[$data->stage_code] }}
+                                            Công Đoạn {{ $stage_name[$data->stage_code] ?? $data->stage_code }}
                                         </td>
                                     </tr>
                                     @php $stage_code_current = $data->stage_code; @endphp
