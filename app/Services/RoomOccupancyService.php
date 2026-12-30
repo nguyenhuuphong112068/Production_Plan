@@ -835,7 +835,7 @@ class RoomOccupancyService
             // thiếu thì cỡ lô gốc × percent_parkaging như các báo cáo.
             $row->theory = (float) $row->Theoretical_yields;
             $percent = (float) ($row->percent_parkaging ?? 1);
-            if (Stage::isByProduct($row->stage_code) && $percent > 0 && $percent < 1) {
+            if (Stage::isPackaging($row->stage_code) && $percent > 0 && $percent < 1) {
                 $row->theory = (float) $row->number_parkaging > 0
                     ? (float) $row->number_parkaging
                     : $row->theory * $percent;

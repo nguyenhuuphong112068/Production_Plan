@@ -195,6 +195,14 @@
 
             @endphp
 
+            @if ($calFailed)
+                <div class="alert alert-warning py-2 small" id="cal_failed_notice">
+                    <i class="fas fa-plug"></i> Không đọc được <b>{{ implode(', ', $calFailed) }}</b>: đang hiện danh sách
+                    đã lưu trên PMS, có thể thiếu thiết bị mới; cột <b>Vị Trí Lắp Đặt</b> để trống. Vui lòng tải lại sau
+                    hoặc báo IT kiểm tra kết nối.
+                </div>
+            @endif
+
             <table id="data_table_instrument" class="table table-bordered table-striped">
 
                 <thead style = "position: sticky; top: 60px; background-color: white; z-index: 1020">

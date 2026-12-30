@@ -54,9 +54,10 @@ class EmployeeRosterSync
      * @param bool $fresh bỏ qua cache danh sách 6h (xem `ShiftApiService::roster`).
      *        Command chạy nền để mặc định false vì nó vốn là nơi nạp cache đó;
      *        thao tác do người dùng bấm thì phải bật.
+     * @param bool $force bỏ qua chốt chặn "thiếu người bất thường" (đã kiểm tra trên eO2 là giảm thật)
      * @return array{synced:bool, employees:int, reason:?string}
      */
-    public function refresh(string $departmentCode, ?int $timeout = null, bool $fresh = false): array
+    public function refresh(string $departmentCode, ?int $timeout = null, bool $fresh = false, bool $force = false): array
     {
         $depId = self::DEPARTMENTS[$departmentCode] ?? null;
         if (!$depId) {
@@ -68,7 +69,7 @@ class EmployeeRosterSync
 
         $rosters = $this->shiftApi->roster($departments, now(), $timeout, $fresh);
 
-        return $this->applyRosters($departmentCode, $depId, $rosters);
+        return $this->applyRosters($departmentCode, $depId, $rosters, $force);
     }
 
     /**
@@ -118,7 +119,7 @@ class EmployeeRosterSync
      *
      * @param array $rosters [departmentId => [code => name]]
      */
-    private function applyRosters(string $departmentCode, int $depId, array $rosters): array
+    private function applyRosters(string $departmentCode, int $depId, array $rosters, bool $force = false): array
     {
         // Bộ phận chính không lấy được -> bỏ hẳn lần đồng bộ này, nếu không sẽ
         // vô hiệu hoá nhầm toàn bộ nhân sự của bộ phận.
@@ -160,6 +161,16 @@ class EmployeeRosterSync
         // Nếu API kho lỗi, coi các mã kho hợp lệ như vẫn còn trong API để không bị vô hiệu hóa nhầm
         if ($departmentCode === 'PXV1' && !$api17Ok) {
             $apiEmployeeCodes = array_merge($apiEmployeeCodes, $warehouseAllowedCodes);
+        }
+
+        $abnormal = $force ? null : $this->abnormalDrop($departmentCode, $rosters[$depId], $apiEmployeeCodes);
+        if ($abnormal !== null) {
+            Log::warning('Dong bo nhan su bi chan: danh sach eO2 thieu nguoi bat thuong', [
+                'department' => $departmentCode,
+                'reason' => $abnormal,
+            ]);
+
+            return ['synced' => false, 'employees' => 0, 'reason' => $abnormal];
         }
 
         DB::transaction(function () use ($employeesFromApi, $apiEmployeeCodes, $departmentCode, $warehouseAllowedCodes) {
@@ -296,5 +307,42 @@ class EmployeeRosterSync
         );
 
         return ['synced' => true, 'employees' => count($employeesFromApi), 'reason' => null];
+    }
+
+    /**
+     * Danh sách eO2 có thiếu người bất thường so với PMS không (xem shiftapi.roster_max_missing).
+     * QA không vô hiệu hoá theo eO2 nên không cần chặn.
+     *
+     * @return string|null lý do chặn, null = bình thường
+     */
+    private function abnormalDrop(string $departmentCode, array $mainRoster, array $apiEmployeeCodes): ?string
+    {
+        if ($departmentCode === 'QA') {
+            return null;
+        }
+
+        $active = DB::table('employee_assignments as ea')
+            ->join('employees as e', 'ea.employees_id', '=', 'e.id')
+            ->where('ea.production_code', $departmentCode)
+            ->where('ea.active', 1)
+            ->distinct()
+            ->pluck('e.code')
+            ->map(fn($code) => (string) $code)
+            ->all();
+        $total = count($active);
+        if ($total === 0) {
+            return null;
+        }
+        if ($mainRoster === []) {
+            return "eO2 trả danh sách rỗng (PMS đang có {$total} người) - bất thường, không đồng bộ";
+        }
+
+        $missing = count(array_diff($active, array_map('strval', $apiEmployeeCodes)));
+        $overCount = $missing > (int) config('shiftapi.roster_max_missing', 5);
+        $overPercent = $missing * 100 > $total * (float) config('shiftapi.roster_max_missing_percent', 10);
+
+        return $overCount && $overPercent
+            ? "Danh sách eO2 thiếu {$missing}/{$total} người đang hoạt động - bất thường, không đồng bộ"
+            : null;
     }
 }

@@ -2,6 +2,16 @@
 
 Mục mới nhất ở trên cùng.
 
+## v1.19 – 29/12/2026
+
+Thư mục: `nguyen-ly/v1.19_2026-12-29/` (`.md`, `.docx`, `.pdf`)
+
+**In Bao Bì: lô chia thị trường và lô hết chỗ trong khung** (user 29/12/2026):
+
+- 1.4 khung In Bao Bì → ĐGSC: lô chia thị trường chung một lịch in với lô chính, in trọn lô, tính theo ĐGSC sớm nhất trong nhóm; chỉ xoá lịch in khi cả nhóm không còn lịch ĐGSC.
+- Hết chỗ trong khung 1 – 7 ngày thì xếp sớm hơn 7 ngày, gần ĐGSC nhất có thể (trước đây chỉ cảnh báo). Chỉ còn cảnh báo khi không có chỗ nào in xong trước ĐGSC 1 ngày hoặc chưa có định mức.
+- Bản Word v1.18 không có chỗ nào người dùng sửa tay khác file `.md` (đã so nội dung).
+
 ## v1.18 – 29/12/2026
 
 Thư mục: `nguyen-ly/v1.18_2026-12-29/` (`.md`, `.docx`, `.pdf`)

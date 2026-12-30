@@ -13,14 +13,17 @@ use Illuminate\Support\Facades\DB;
 /**
  * Xếp lịch In Bao Bì (stage 11) theo ĐGSC, dùng chung cho sắp lịch tự động và thủ công (user 28/12/2026).
  *
- * In Bao Bì là công đoạn phụ của ĐGSC, độc lập với Bao phim: mỗi lô in một lần, in XONG trước khi ĐGSC của chính lô đó bắt
- * đầu 1 → 7 ngày, ưu tiên 1 ngày. Xếp LÙI từ mốc 1 ngày trước ĐGSC, phòng nào in được trễ nhất trong khung thì chọn.
+ * In Bao Bì là công đoạn phụ của ĐGSC, độc lập với Bao phim: mỗi lô in một lần, in XONG trước khi ĐGSC của lô bắt đầu
+ * 1 → 7 ngày, ưu tiên 1 ngày. Xếp LÙI từ mốc 1 ngày trước ĐGSC, phòng nào in được trễ nhất trong khung thì chọn.
+ *  - Lô chia thị trường: cả lô chính lẫn lô chia chung MỘT dòng in (nextcessor_code = code ĐGSC dùng chung), in trọn lô,
+ *    tính theo ĐGSC bắt đầu SỚM NHẤT trong nhóm (user 29/12/2026).
  *  - Phòng: có cờ "Phòng in BB" (room.print_packaging) và có định mức In Bao Bì (quota.stage_code = 11) của BTP + thành phẩm.
  *  - Không sớm hơn: ngày bắt đầu sắp lịch, hiện tại, Ngày có đủ BB (after_parkaging_date).
  *  - Theo ca của phòng, tránh ngày nghỉ và mọi lịch đang có trong phòng (kể cả lô ĐGSC cùng phòng).
  *  - Lô cùng chiến dịch + cùng thành phẩm in liền nhau (lô đầu có chuẩn bị, giữa các lô VS-I, cuối VS-II); cả cụm không vừa
  *    thì chia đôi dần tới từng lô.
- * Không tìm được chỗ trong khung 1 → 7 ngày: KHÔNG ghi lịch sai, giữ nguyên hiện trạng và trả về cảnh báo.
+ * Khung 1 → 7 ngày hết chỗ (phòng bận, nghỉ dài): xếp SỚM HƠN 7 ngày, gần ĐGSC nhất có thể (user 29/12/2026), sau khi mọi lô
+ * khác đã được thử trong khung. Vẫn không có chỗ (không đủ 1 ngày để in): giữ nguyên hiện trạng và trả về cảnh báo.
  *
  * 1. run():          cuối lượt sắp lịch tự động: xếp lô chưa có lịch, xếp lại lô nằm ngoài khung vì ĐGSC vừa đổi giờ.
  * 2. follow():       thả / kéo ĐGSC trên Gantt: In BB xếp hoặc dời theo (không đụng dòng In BB người dùng tự kéo cùng lúc).
@@ -31,7 +34,7 @@ class PrintPackagingScheduler
 {
     use FindsRoomSlots;
 
-    /** In xong trước giờ bắt đầu ĐGSC ít nhất 1 ngày (mốc ưu tiên), bắt đầu in không sớm hơn 7 ngày */
+    /** In xong trước giờ bắt đầu ĐGSC ít nhất 1 ngày (mốc ưu tiên); bắt đầu in không sớm hơn 7 ngày, trừ khi hết chỗ */
     public const LEAD_MIN = 86400;
     public const LEAD_MAX = 7 * 86400;
 
@@ -74,7 +77,7 @@ class PrintPackagingScheduler
             }
 
             // ĐGSC vừa có lịch / vừa đổi giờ mà In BB ra ngoài khung 1 → 7 ngày
-            return ($before[$l->primary_id] ?? null) !== $l->due && ! $this->inWindow($l);
+            return $this->dueBefore($l, $before) !== $l->due && ! $this->inWindow($l);
         })->values();
 
         return $this->place($lots, $production, $startDate, $offDates, $reason);
@@ -91,20 +94,33 @@ class PrintPackagingScheduler
     {
         $ids = array_flip(array_map('intval', $rowIds));
         $lots = $this->lots($production)->filter(function ($l) use ($ids, $before) {
-            if (! isset($ids[$l->primary_id]) || isset($ids[$l->id])) {
+            if (! array_intersect_key($ids, array_flip($l->primary_ids)) || isset($ids[$l->id])) {
                 return false;
             }
             if (! $l->start || $l->end_ts > $l->due_ts) {
                 return true;
             }
 
-            return isset($before[$l->primary_id]) ? $before[$l->primary_id] !== $l->due : ! $this->inWindow($l);
+            $was = $this->dueBefore($l, $before);
+
+            return $was ? $was !== $l->due : ! $this->inWindow($l);
         })->values();
 
         return $this->place($lots, $production, null, null, $reason);
     }
 
-    /** ĐGSC của lô không còn lịch thì xoá lịch In BB (trừ lô đã Nhận phòng / hoàn thành). Trả về số dòng đã xoá lịch. */
+    /** Giờ ĐGSC sớm nhất của lô (gồm lô chia) trước khi đổi; null = chưa có lịch */
+    private function dueBefore(object $l, array $before): ?string
+    {
+        $times = array_intersect_key($before, array_flip($l->primary_ids));
+
+        return $times ? min($times) : null;
+    }
+
+    /**
+     * ĐGSC của lô không còn lịch thì xoá lịch In BB (trừ dòng in đã Nhận phòng / hoàn thành). Lô chia thị trường: chỉ xoá khi
+     * KHÔNG còn lô nào trong nhóm có lịch ĐGSC. Trả về số dòng đã xoá lịch.
+     */
     public function clearOrphans(array $planMasterIds): int
     {
         if (! $planMasterIds) {
@@ -112,14 +128,16 @@ class PrintPackagingScheduler
         }
         $ids = DB::table('stage_plan as s')
             ->join('stage_plan as p', fn ($j) => $this->joinPrint($j))
-            ->whereIn('s.plan_master_id', $planMasterIds)
+            ->whereIn('p.plan_master_id', $planMasterIds)
             ->where('p.stage_code', Stage::PRIMARY_PACKAGING)
             ->where('p.active', 1)
-            ->where('p.finished', 0)
-            ->whereNull('p.actual_start')
-            ->whereNull('p.start')
             ->whereNotNull('s.start')
-            ->pluck('s.id');
+            ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('stage_plan as k')
+                ->whereColumn('k.code', 'p.code')
+                ->where('k.stage_code', Stage::PRIMARY_PACKAGING)
+                ->where('k.active', 1)
+                ->where(fn ($w) => $w->whereNotNull('k.start')->orWhereNotNull('k.actual_start')->orWhere('k.finished', 1)))
+            ->pluck('s.id')->unique();
         if ($ids->isEmpty()) {
             return 0;
         }
@@ -132,10 +150,10 @@ class PrintPackagingScheduler
         ]);
     }
 
-    /** Ghép ĐGSC (p) ↔ dòng In Bao Bì chưa in (s) của cùng lô */
+    /** Ghép ĐGSC (p) ↔ dòng In Bao Bì chưa in (s) của lô; lô chia thị trường chung code ĐGSC nên nhiều p ↔ một s */
     private function joinPrint($j): void
     {
-        $j->on('s.plan_master_id', '=', 'p.plan_master_id')
+        $j->on('s.nextcessor_code', '=', 'p.code')
             ->where('s.stage_code', Stage::PRINT_PACKAGING)
             ->where('s.active', 1)
             ->where('s.finished', 0)
@@ -171,23 +189,35 @@ class PrintPackagingScheduler
             }
             $this->busy = [];
 
+            // Từ ĐGSC muộn nhất về sớm nhất: lô sau giữ chỗ sát ĐGSC của nó, lô trước lùi dần ra trước.
+            // Lượt 1 trong khung 1 → 7 ngày; lượt 2 cho các lô hết chỗ: sớm hơn 7 ngày, gần ĐGSC nhất có thể
+            $rest = $this->groups($lots);
+            foreach ([true, false] as $capped) {
+                $failed = [];
+                foreach ($rest as $group) {
+                    if ($left = $this->placeGroup($group, $floor, $reason, $capped)) {
+                        $failed[] = collect($left)->sortBy('due_ts')->values();
+                    }
+                }
+                $rest = $failed;
+            }
+
             $warnings = [];
-            // Từ ĐGSC muộn nhất về sớm nhất: lô sau giữ chỗ sát ĐGSC của nó, lô trước lùi dần ra trước
-            foreach ($this->groups($lots) as $group) {
-                foreach ($this->placeGroup($group, $floor, $reason) as $failed) {
-                    $warnings[] = $this->warning($failed, $floor);
-                    if (isset($old[$failed->id])) {
-                        DB::table('stage_plan')->where('id', $failed->id)->update(['start' => $old[$failed->id]->start]);
-                        $this->busy = [];
+            foreach ($rest as $group) {
+                foreach ($group->reverse() as $lot) {
+                    $warnings[] = $this->warning($lot, $floor);
+                    if (isset($old[$lot->id])) {
+                        DB::table('stage_plan')->where('id', $lot->id)->update(['start' => $old[$lot->id]->start]);
                     }
                 }
             }
+            $this->busy = [];
 
             return array_reverse($warnings);
         });
     }
 
-    /** Mọi lô In Bao Bì chưa in của phân xưởng có ĐGSC đã có lịch và chưa chạy */
+    /** Mọi dòng In Bao Bì chưa in của phân xưởng có ĐGSC đã có lịch và chưa chạy; due = ĐGSC sớm nhất trong nhóm chia lô */
     private function lots(string $production): Collection
     {
         return DB::table('stage_plan as p')
@@ -197,21 +227,28 @@ class PrintPackagingScheduler
             ->leftJoin('product_name as pn', 'pn.id', '=', 'fpc.product_name_id')
             ->where('p.stage_code', Stage::PRIMARY_PACKAGING)
             ->where('p.active', 1)
-            ->where('p.finished', 0)
-            ->whereNull('p.actual_start')
-            ->where('p.start', '>', Carbon::now())
+            ->where(fn ($q) => $q->whereNotNull('p.start')->orWhereNotNull('p.actual_start'))
             ->where('s.deparment_code', $production)
             ->where('s.not_schedule', 0)
             ->orderBy('p.start')->orderBy('s.plan_master_id')
             ->select(
                 's.id', 's.plan_master_id', 's.campaign_code', 's.start', 's.end', 's.submit', 's.required_room_code',
-                'p.id as primary_id', 'p.start as due', 'p.title as primary_title',
-                'pm.percent_parkaging', 'pm.after_parkaging_date',
+                'p.id as primary_id', 'p.plan_master_id as primary_pm', 'p.start as due', 'p.title as primary_title', 'p.actual_start as primary_actual', 'p.finished as primary_finished',
+                'pm.after_parkaging_date',
                 'fpc.intermediate_code', 'fpc.finished_product_code', 'pn.name as product_name',
                 DB::raw('COALESCE(pm.actual_batch, pm.batch) as batch')
             )
             ->get()
-            ->unique('id')
+            ->groupBy('id')
+            // Có lô trong nhóm đã vào ĐGSC (hoặc quá giờ bắt đầu): bao bì phải có rồi, không tự xếp nữa
+            ->reject(fn ($g) => $g->contains(fn ($l) => $l->primary_actual || (int) $l->primary_finished || $l->due <= Carbon::now()->format('Y-m-d H:i:s')))
+            ->map(function ($g) {
+                $l = $g->first(); // ĐGSC sớm nhất
+                $l->primary_title = $g->firstWhere('primary_pm', $l->plan_master_id)->primary_title ?? null; // tên theo lô của dòng in
+                $l->primary_ids = $g->pluck('primary_id')->map(fn ($id) => (int) $id)->all();
+
+                return $l;
+            })
             ->each(function ($l) {
                 $l->due_ts = Carbon::parse($l->due, $this->tz)->getTimestamp();
                 $l->start_ts = $l->start ? Carbon::parse($l->start, $this->tz)->getTimestamp() : null;
@@ -238,9 +275,9 @@ class PrintPackagingScheduler
     }
 
     /** @return object[] các lô không xếp được */
-    private function placeGroup(Collection $group, int $floor, ?string $reason): array
+    private function placeGroup(Collection $group, int $floor, ?string $reason, bool $capped): array
     {
-        if ($this->placeBest($group, $floor, $reason)) {
+        if ($this->placeBest($group, $floor, $reason, $capped)) {
             return [];
         }
         if ($group->count() === 1) {
@@ -251,16 +288,16 @@ class PrintPackagingScheduler
         $half = intdiv($group->count() + 1, 2);
 
         return array_merge(
-            $this->placeGroup($group->slice($half)->values(), $floor, $reason),
-            $this->placeGroup($group->take($half)->values(), $floor, $reason)
+            $this->placeGroup($group->slice($half)->values(), $floor, $reason, $capped),
+            $this->placeGroup($group->take($half)->values(), $floor, $reason, $capped)
         );
     }
 
-    private function placeBest(Collection $group, int $floor, ?string $reason): bool
+    private function placeBest(Collection $group, int $floor, ?string $reason, bool $capped): bool
     {
         $best = null;
         foreach ($this->quotaOf($group->first()) as $quota) {
-            $slot = $this->findLatestSlot($quota, $group, $this->earliest($group, $floor));
+            $slot = $this->findLatestSlot($quota, $group, $this->earliest($group, $floor), $capped);
             if ($slot && (! $best || $slot[0]['start'] > $best[1][0]['start'])) {
                 $best = [$quota, $slot];
             }
@@ -308,11 +345,11 @@ class PrintPackagingScheduler
     }
 
     /**
-     * Giờ bắt đầu MUỘN NHẤT >= $from trong phòng sao cho mỗi lô in xong trước ĐGSC của nó 1 ngày và không sớm hơn 7 ngày.
+     * Giờ bắt đầu MUỘN NHẤT >= $from trong phòng sao cho mỗi lô in xong trước ĐGSC của nó 1 ngày; $capped: không sớm hơn 7 ngày.
      *
      * @return array<int, array{start:int,end:int,clean_end:int}>|null
      */
-    private function findLatestSlot(object $quota, Collection $group, int $from): ?array
+    private function findLatestSlot(object $quota, Collection $group, int $from, bool $capped): ?array
     {
         $room = $this->room((int) $quota->room_id);
         $windows = $this->shiftWindows($room);
@@ -328,10 +365,10 @@ class PrintPackagingScheduler
 
             $plan = $this->chain($quota, $group, $t, $windows);
 
-            // Lô nào in xong trễ hơn mốc 1 ngày trước ĐGSC thì lùi đúng phần vượt; đã sớm quá 7 ngày thì hết chỗ
+            // Lô nào in xong trễ hơn mốc 1 ngày trước ĐGSC thì lùi đúng phần vượt; đã sớm quá 7 ngày thì hết chỗ trong khung
             $over = 0;
             foreach ($plan as $k => $s) {
-                if ($s['start'] < $group[$k]->due_ts - self::LEAD_MAX) {
+                if ($capped && $s['start'] < $group[$k]->due_ts - self::LEAD_MAX) {
                     return null;
                 }
                 $over = max($over, $s['end'] - ($group[$k]->due_ts - self::LEAD_MIN));
@@ -365,9 +402,8 @@ class PrintPackagingScheduler
         $out = [];
         $last = $group->count() - 1;
         foreach ($group as $i => $lot) {
-            $ratio = (float) ($lot->percent_parkaging ?? 1) ?: 1.0;
             $start = $i === 0 ? $t : $this->alignToShift($t, $windows);
-            $end = $this->walk($start, (int) round((($i === 0 ? $quota->p : 0) + $quota->m) * $ratio), $windows);
+            $end = $this->walk($start, (int) round(($i === 0 ? $quota->p : 0) + $quota->m), $windows);
             $t = $this->walk($end, (int) ($i === $last ? $quota->c2 : $quota->c1), $windows);
             $out[] = ['start' => $start, 'end' => $end, 'clean_end' => $t, 'clean' => $i === $last ? 'VS-II' : 'VS-I'];
         }
@@ -409,12 +445,12 @@ class PrintPackagingScheduler
             return "{$name}: chưa có định mức In Bao Bì ở phòng in BB"
                 . ($lot->required_room_code ? " {$lot->required_room_code} (phòng chỉ định)" : '') . ' – chưa xếp được.';
         }
-        $from = max($this->earliest(collect([$lot]), $floor), $lot->due_ts - self::LEAD_MAX);
+        $from = $this->earliest(collect([$lot]), $floor);
         $to = $lot->due_ts - self::LEAD_MIN;
         $at = fn (int $ts) => Carbon::createFromTimestamp($ts, $this->tz)->format('H:i d/m/Y');
         $why = $from >= $to
             ? 'không còn đủ 1 ngày để in trước ĐGSC'
-            : "phòng in BB không còn chỗ trống từ {$at($from)} đến {$at($to)} (trước ĐGSC 1 → 7 ngày)";
+            : "phòng in BB không còn chỗ trống từ {$at($from)} đến {$at($to)}";
 
         return "{$name}: {$why}, ĐGSC lúc {$due}"
             . ($lot->start ? ' – giữ lịch In BB cũ, cần kiểm tra lại.' : ' – In BB chưa xếp được.');

@@ -2026,10 +2026,11 @@ class ProductionPlanController extends Controller
         }
 
         /**
-         * Dòng lịch In Bao Bì (stage_code 11) của một lô khi Gửi kế hoạch – mỗi lô in một lần, độc lập với Bao phim:
-         * code <lô>_11, predecessor NULL, nextcessor = dòng ĐGSC <lô>_7. ĐGSC KHÔNG trỏ về dòng in (giữ công đoạn trước thật),
-         * giống Cân NL khác. Lô chia thị trường: xét ô In Bao Bì theo mã TP của từng lô (mẹ và con), dùng chung code với lô mẹ
-         * như ĐGSC. Mã không làm ĐGSC thì không có dòng in.
+         * Dòng lịch In Bao Bì (stage_code 11) của một lô khi Gửi kế hoạch – độc lập với Bao phim: code <lô>_11, predecessor NULL,
+         * nextcessor = ĐGSC <lô>_7. ĐGSC KHÔNG trỏ về dòng in (giữ công đoạn trước thật), giống Cân NL khác.
+         * Mỗi lô chính CHỈ MỘT dòng in dù có chia lô (user 29/12/2026): in trọn lô một lần, dùng chung cho mọi lô chia. Dòng in
+         * thuộc lô chính; mã TP lô chính không tick In Bao Bì mà mã TP của lô chia có tick thì thuộc lô chia đầu tiên có tick
+         * (để đúng định mức In Bao Bì). Mã không làm ĐGSC thì không có dòng in.
          */
         private function printPackagingRows(object $plan, $children): array
         {
@@ -2037,32 +2038,30 @@ class ProductionPlanController extends Controller
                         return [];
                 }
 
-                $rows = [];
-                foreach (collect([$plan])->concat($children) as $lot) {
-                        if (! (int) ($lot->print_packaging ?? 0) || ! $lot->primary_parkaging) {
-                                continue;
-                        }
-                        $rows[] = [
-                                'plan_list_id'        => $lot->plan_list_id,
-                                'plan_master_id'      => $lot->id,
-                                'product_caterogy_id' => $lot->product_caterogy_id,
-                                'stage_code'          => Stage::PRINT_PACKAGING,
-                                'weigh_index'         => 1,
-                                'weigh_name'          => null,
-                                'order_by'            => 6, // cùng thứ tự với ĐGSC
-                                'code'                => $plan->id . '_' . Stage::PRINT_PACKAGING,
-                                'predecessor_code'    => null,
-                                'nextcessor_code'     => $plan->id . '_' . Stage::PRIMARY_PACKAGING,
-                                'tank'                => 0,
-                                'keep_dry'            => 0,
-                                'deparment_code'      => session('user')['production_code'],
-                                'created_date'        => now(),
-                                'Theoretical_yields'  => $lot->batch_qty,
-                                'Theoretical_yields_qty' => $plan->batch_qty,
-                        ];
+                $lot = collect([$plan])->concat($children)
+                        ->first(fn($l) => (int) ($l->print_packaging ?? 0) && $l->primary_parkaging);
+                if (! $lot) {
+                        return [];
                 }
 
-                return $rows;
+                return [[
+                        'plan_list_id'        => $lot->plan_list_id,
+                        'plan_master_id'      => $lot->id,
+                        'product_caterogy_id' => $lot->product_caterogy_id,
+                        'stage_code'          => Stage::PRINT_PACKAGING,
+                        'weigh_index'         => 1,
+                        'weigh_name'          => null,
+                        'order_by'            => 6, // cùng thứ tự với ĐGSC
+                        'code'                => $plan->id . '_' . Stage::PRINT_PACKAGING,
+                        'predecessor_code'    => null,
+                        'nextcessor_code'     => $plan->id . '_' . Stage::PRIMARY_PACKAGING,
+                        'tank'                => 0,
+                        'keep_dry'            => 0,
+                        'deparment_code'      => session('user')['production_code'],
+                        'created_date'        => now(),
+                        'Theoretical_yields'  => $lot->batch_qty,
+                        'Theoretical_yields_qty' => $plan->batch_qty,
+                ]];
         }
 
         public function send(Request $request)

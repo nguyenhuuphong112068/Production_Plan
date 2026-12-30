@@ -181,10 +181,11 @@ const SELECTED_CLASS = 'is-batch-selected';
 // Các màu chặn submit và ý nghĩa của chúng. Một lô có thể mang nhiều màu cùng lúc:
 // màu nền chính là vi phạm được chấm sau cùng, các vi phạm còn lại nằm ở violation_colors.
 // Giữ đồng bộ với $errorColors trong ValidateSubmitLogic.php và bảng chú thích ở NoteModal.
+const SEQUENCE_COLOR = '#4d4b4bff';
 const ERROR_REASONS = {
   '#920000ff': 'Cảnh Báo Ngày Đáp Ứng NL/BB',
   '#e54a4aff': 'Không Đáp Ứng Ngày Cần Hàng Theo Kế Hoạch',
-  '#4d4b4bff': 'Sai Trình Tự Công Đoạn',
+  [SEQUENCE_COLOR]: 'Sai Trình Tự Công Đoạn',
 };
 
 // Các màu chỉ mang tính cảnh báo, không chặn submit
@@ -2748,6 +2749,11 @@ const ScheduleTest = () => {
   // Kết hợp sửa lỗi chồng lấn, sửa lỗi đen và dồn lịch
   // ==========================================================================
 
+  // Khối sản xuất (không tính vệ sinh) đang hiện có cùng code: lô chính + lô chia thị trường chung code ĐGSC
+  const eventsOfCode = (code) => (calendarRef.current?.getApi()?.getEvents() ?? [])
+    .filter(e => String(e.extendedProps?.code) === String(code) && !e.extendedProps?.is_clearning && e.start);
+  const firstPrimaryStart = (code) => eventsOfCode(code).reduce((min, e) => (!min || e.start < min ? e.start : min), null);
+
   const calculateFrontendColors = (plan, allEventsMap) => {
     let violation_colors = [];
     let textColor = '#fefefee2';
@@ -2812,6 +2818,8 @@ const ScheduleTest = () => {
 
     if (plan.nextcessor_code && allEventsMap[plan.nextcessor_code]) {
       let next = allEventsMap[plan.nextcessor_code];
+      // Lô chia thị trường chung một dòng in và chung code ĐGSC: so với ĐGSC sớm nhất của nhóm
+      if (Number(plan.stage_code) === PRINT_STAGE) next = { ...next, start: firstPrimaryStart(plan.nextcessor_code) ?? next.start };
       // In Bao Bì phải XONG trước khi ĐGSC bắt đầu
       if (dayjs(plan_end).isAfter(dayjs(next.start)) && (Number(plan.stage_code) === PRINT_STAGE || dayjs(plan_start).isAfter(dayjs(next.start)))) {
         color_event = '#4d4b4bff';
@@ -2820,11 +2828,10 @@ const ScheduleTest = () => {
       }
     }
 
-    // ĐGSC bắt đầu trước khi In Bao Bì của chính lô xong (ĐGSC không trỏ predecessor về dòng in)
+    // ĐGSC bắt đầu trước khi In Bao Bì của lô xong (ĐGSC không trỏ predecessor về dòng in; lô chia dùng chung dòng in)
     if (Number(plan.stage_code) === 7) {
-      const print = allEventsMap[String(plan.code ?? '').replace(/_7$/, '_11')];
-      if (print && Number(print.stage_code) === PRINT_STAGE && String(print.plan_master_id) === String(plan.plan_master_id)
-        && dayjs(print.end).isAfter(dayjs(plan_start))) {
+      const print = eventsOfCode(String(plan.code ?? '').replace(/_7$/, '_11'))[0];
+      if (print?.end && dayjs(print.end).isAfter(dayjs(plan_start))) {
         color_event = '#4d4b4bff';
         textColor = '#ffffff';
         violation_colors.push('#4d4b4bff');
@@ -6380,7 +6387,7 @@ const ScheduleTest = () => {
                         ${m.late ? ` <b style="color:#c0392b">– trễ hạn BT ${fmt(m.due)}, không còn khe trống kịp hạn</b>` : ''}</div>`).join('')}` : ''}
                     ${spPushed.length ? `<div style="margin-top:${hardLate.length || maintShifted.length ? 10 : 0}px"><b>ĐGTC Offline tự đẩy lùi theo ĐGSC:</b></div>
                       ${spPushed.map(w => `<div>• ${String(w).replace(/</g, '&lt;')}</div>`).join('')}` : ''}
-                    ${printWarns.length ? `<div style="margin-top:${hardLate.length || maintShifted.length || spPushed.length ? 10 : 0}px"><b>In Bao Bì cần xem lại (phải in trước ĐGSC 1 → 7 ngày):</b></div>
+                    ${printWarns.length ? `<div style="margin-top:${hardLate.length || maintShifted.length || spPushed.length ? 10 : 0}px"><b>In Bao Bì cần xem lại (phải in xong trước ĐGSC ít nhất 1 ngày):</b></div>
                       ${printWarns.map(w => `<div>• ${String(w).replace(/</g, '&lt;')}</div>`).join('')}` : ''}
                   </div>`,
                 });
@@ -6880,7 +6887,9 @@ const ScheduleTest = () => {
       const violations = (evt.extendedProps?.violation_colors || []).map(c => (c || '').toLowerCase());
       // Màu lỗi có thể nằm ở sọc vi phạm phụ chứ không riêng màu nền chính, và một lô có thể
       // vi phạm nhiều thứ cùng lúc (vd Thiếu Khuôn + trễ hạn KCS) nên phải giữ đủ danh sách.
-      const errorColors = [...new Set([bg, ...violations].filter(c => ERROR_REASONS[c]))];
+      // Lỗi đen do sự kiện đã Nhận phòng (sequence_locked) không dời được nữa nên không chặn, các lỗi khác vẫn xét.
+      const seqLocked = !!evt.extendedProps?.sequence_locked;
+      const errorColors = [...new Set([bg, ...violations].filter(c => ERROR_REASONS[c] && !(seqLocked && c === SEQUENCE_COLOR)))];
       const errorColor = errorColors[0];
       if (errorColor) {
         // Tránh trùng lặp nếu backend đã trả về
@@ -6893,6 +6902,7 @@ const ScheduleTest = () => {
           const fullTitle = `${evt.title} (${stageName} - ${roomName})`;
 
           let reason = evt.extendedProps?.subtitle || '';
+          if (seqLocked) reason = reason.split('\n').filter(l => !l.startsWith('⛔ Sai trình tự')).join('\n');
           if (!reason) {
             reason = errorColors.map(c => ERROR_REASONS[c]).join(' | ');
           } else {

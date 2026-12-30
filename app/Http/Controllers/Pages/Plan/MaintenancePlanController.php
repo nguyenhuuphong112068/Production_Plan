@@ -57,7 +57,13 @@ class MaintenancePlanController extends Controller
                 $totalNewDevices = 0;
 
                 // Fetch schedules based on type
-                $schedules = $this->fetchAllSchedules($startDate, $endDate, $type);
+                $failedSources = [];
+                $schedules = $this->fetchAllSchedules($startDate, $endDate, $type, $failedSources, $this->calConnections($departments));
+
+                // Đọc thiếu nguồn nào thì dừng hẳn: tạo tiếp sẽ ra kế hoạch thiếu thiết bị tới hạn mà không ai biết
+                if ($failedSources) {
+                        return redirect()->back()->with('error', $this->calFailedMessage($failedSources))->withInput();
+                }
 
                 if ($schedules->isEmpty()) {
                         return redirect()->back()->with('warning', 'Không tìm thấy lịch bảo trì nào trong khoảng thời gian này.');
@@ -170,11 +176,38 @@ class MaintenancePlanController extends Controller
                 }
         }
 
-        private function fetchAllSchedules($startDate, $endDate, $type = null)
+        /** CSDL hiệu chuẩn các phân xưởng cần đọc: PXV1, PXTN = CAL1 (khối B1); PXVH, PXDN, PXV2 = CAL2 (khối B2); khác = cả hai */
+        private function calConnections(array $departments): array
+        {
+                $connections = [];
+                foreach ($departments as $dept) {
+                        if (in_array($dept, ['PXV1', 'PXTN'])) {
+                                $connections[] = 'cal1';
+                        } elseif (in_array($dept, ['PXVH', 'PXDN', 'PXV2'])) {
+                                $connections[] = 'cal2';
+                        } else {
+                                array_push($connections, 'cal1', 'cal2');
+                        }
+                }
+
+                return array_values(array_unique($connections));
+        }
+
+        /** @param array<string, true> $failedSources [CAL1 – khối B1 (Hiệu chuẩn) => true] */
+        private function calFailedMessage(array $failedSources): string
+        {
+                return 'Không đọc được lịch tới hạn từ ' . implode(', ', array_keys($failedSources))
+                        . '. Chưa tạo kế hoạch nào để tránh thiếu thiết bị. Vui lòng thử lại sau hoặc báo IT kiểm tra kết nối.';
+        }
+
+        /**
+         * Lịch tới hạn (Pending) trên CAL. Nguồn không đọc được ghi vào $failedSources; nơi gọi phải kiểm tra,
+         * không được dùng kết quả khi $failedSources khác rỗng.
+         */
+        private function fetchAllSchedules($startDate, $endDate, $type = null, array &$failedSources = [], array $connections = ['cal1', 'cal2'])
         {
 
                 $schedules = collect();
-                $connections = ['cal1', 'cal2']; // 
                 $suffixes = $type ? [$type] : [1, 2, 3];
 
                 foreach ($connections as $conn) {
@@ -201,6 +234,9 @@ class MaintenancePlanController extends Controller
                                         $schedules = $schedules->merge($result);
                                 } catch (\Exception $e) {
                                         Log::warning("Could not fetch schedules from {$conn}.Schedule_Master_{$suffix}: " . $e->getMessage());
+                                        $source = ($conn === 'cal1' ? 'CAL1 – khối B1' : 'CAL2 – khối B2')
+                                                . ' (' . [1 => 'Hiệu chuẩn', 2 => 'Bảo trì', 3 => 'Tiện ích'][$suffix] . ')';
+                                        $failedSources[$source] = true;
                                 }
                         }
                 }
@@ -240,7 +276,11 @@ class MaintenancePlanController extends Controller
                 $name = "KH {$typeName} T{$month}/{$year} (lần {$version})";
 
                 if (!$schedules) {
-                        $schedules = $this->fetchAllSchedules($startDate, $endDate, $type);
+                        $failedSources = [];
+                        $schedules = $this->fetchAllSchedules($startDate, $endDate, $type, $failedSources, $this->calConnections([$departmentCode]));
+                        if ($failedSources) {
+                                throw new \RuntimeException($this->calFailedMessage($failedSources));
+                        }
                 }
 
                 DB::beginTransaction();

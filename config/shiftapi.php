@@ -184,6 +184,19 @@ return [
     'manual_sync_timeout' => env('SHIFT_API_MANUAL_SYNC_TIMEOUT', 180),
 
     /*
+    | Chặn đồng bộ nhân sự khi danh sách eO2 thiếu người bất thường.
+    |
+    | Người không còn trong danh sách bị VÔ HIỆU HOÁ, nên một phản hồi thiếu
+    | (HTTP 200 nhưng cụt dữ liệu) sẽ xoá nhầm cả loạt người khỏi phân công. Bỏ cả
+    | lượt đồng bộ khi số người mất vượt ĐỒNG THỜI hai ngưỡng dưới đây. Đo
+    | 30/12/2026: PXV1 495 người, lượt giảm hợp lệ lớn nhất nửa cuối năm là 22
+    | người (4,4%). Giảm thật (tái cơ cấu): kiểm tra rồi chạy
+    | `employees:sync-roster --department=.. --force`.
+    */
+    'roster_max_missing' => env('SHIFT_API_ROSTER_MAX_MISSING', 5),
+    'roster_max_missing_percent' => env('SHIFT_API_ROSTER_MAX_MISSING_PERCENT', 10),
+
+    /*
     | Số giờ tối thiểu giữa 2 lần đồng bộ nhân sự.
     |
     | Đồng bộ chính do command `employees:sync-roster` chạy nền đảm nhiệm. Luồng

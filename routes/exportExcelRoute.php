@@ -3,6 +3,7 @@
 use App\Http\Controllers\Pages\Category\ProductCategoryController;
 use App\Http\Controllers\Pages\Plan\ProductionPlanController;
 use App\Http\Controllers\Pages\Schedual\SchedualViewController;
+use App\Http\Middleware\ExportApiKey;
 use Illuminate\Support\Facades\Route;
 
 ///exportExcel/Schedual/list_API
@@ -14,7 +15,7 @@ Route::prefix('/exportExcel')
     ->name('FP.')
     ->controller(ProductCategoryController::class)
     ->group(function(){
-            Route::get('getJsonFPCategory','getJsonFPCategory')->name('getJsonFPCategory'); 
+            Route::get('getJsonFPCategory','getJsonFPCategory')->middleware(ExportApiKey::class)->name('getJsonFPCategory'); 
     });
 
      Route::prefix('/Plan_feekback')
@@ -29,7 +30,8 @@ Route::prefix('/exportExcel')
         ->name('Schedual.')
         ->controller(SchedualViewController::class)
         ->group(function(){
-        Route::get('list_API','list_API')->name('list_API'); 
+        // Dữ liệu cho hệ thống / file Excel bên ngoài: cần ?key= (PM_EXCEL_API_KEY) hoặc đã đăng nhập PMS
+        Route::get('list_API','list_API')->middleware(ExportApiKey::class)->name('list_API'); 
     });
 
 

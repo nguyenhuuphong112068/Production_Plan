@@ -216,6 +216,16 @@ trait ValidateSubmitLogic
                 // Gộp color_event (màu nền chính) và các violation_colors: một lô có thể vi phạm
                 // nhiều thứ cùng lúc (vd Thiếu Khuôn + trễ hạn KCS) nên phải giữ đủ, không break sớm.
                 $allColors = array_map('strtolower', array_merge([$color_event], $violation_colors));
+
+                // Lỗi đen do sự kiện đã Nhận phòng (sequenceLocked): không dời được nữa nên không chặn, các lỗi khác vẫn xét
+                if ($plan->sequence_locked ?? false) {
+                    $allColors = array_values(array_diff($allColors, ['#4d4b4bff']));
+                    $subtitle = implode("\n", array_filter(
+                        explode("\n", (string) $subtitle),
+                        fn($line) => !str_starts_with($line, '⛔ Sai trình tự')
+                    ));
+                }
+
                 $matchedColors = array_values(array_unique(array_filter(
                     $allColors,
                     fn($c) => isset($errorColors[$c])

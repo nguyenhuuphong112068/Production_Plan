@@ -24,6 +24,7 @@ class MaintenanceCategoryController extends Controller
                 ];
 
                 $instruments = collect();
+                $calFailed = [];
                 $connections = ['cal1', 'cal2'];
                 $suffixes = $filter_type ? [$filter_type] : [1, 2, 3];
 
@@ -40,33 +41,40 @@ class MaintenanceCategoryController extends Controller
                                 $type_code = ($suffix == 1) ? 'HC' : (($suffix == 2) ? 'BT' : 'TI');
                                 $internal_block = "{$type_code}-{$block_val}";
 
-                                $result = DB::connection($conn)
-                                        ->table("Schedule_Master_{$suffix} as Sch")
-                                        ->leftJoin("Inst_Master_{$suffix} as Ins", 'Sch.Inst_ID', '=', 'Ins.Inst_id')
-                                        ->leftJoin("Eqp_mst_{$suffix} as Eqp", 'Eqp.Eqp_ID', '=', 'Ins.Parent_Equip_id')
-                                        ->where('Ins.Inst_Status', 'Active')
-                                        ->select(
-                                                'Sch.Inst_id',
-                                                'Sch.Sch_Type',
-                                                'Ins.Inst_Name',
-                                                'Ins.Inst_Installed_Location',
-                                                'Ins.Inst_Type',
-                                                'Ins.Inst_Status',
-                                                'Ins.Created_By',
-                                                'Ins.Created_On',
-                                                'Ins.Parent_Equip_id',
-                                                'Eqp.Eqp_ID as Parent_Eqp_ID',
-                                                'Eqp.Eqp_name'
-                                        )
-                                        ->get()
-                                        ->unique(function ($item) {
-                                                return $item->Inst_id . '_' . $item->Sch_Type;
-                                        })
-                                        ->map(function ($item) use ($internal_block) {
-                                                $item->internal_block = $internal_block;
-                                                $item->block_display = explode('-', $internal_block)[1]; // B1 hoặc B2
-                                                return $item;
-                                        });
+                                // Mất CAL: vẫn hiện danh sách đã lưu trên PMS + báo nguồn không đọc được (không để lỗi 500)
+                                try {
+                                        $result = DB::connection($conn)
+                                                ->table("Schedule_Master_{$suffix} as Sch")
+                                                ->leftJoin("Inst_Master_{$suffix} as Ins", 'Sch.Inst_ID', '=', 'Ins.Inst_id')
+                                                ->leftJoin("Eqp_mst_{$suffix} as Eqp", 'Eqp.Eqp_ID', '=', 'Ins.Parent_Equip_id')
+                                                ->where('Ins.Inst_Status', 'Active')
+                                                ->select(
+                                                        'Sch.Inst_id',
+                                                        'Sch.Sch_Type',
+                                                        'Ins.Inst_Name',
+                                                        'Ins.Inst_Installed_Location',
+                                                        'Ins.Inst_Type',
+                                                        'Ins.Inst_Status',
+                                                        'Ins.Created_By',
+                                                        'Ins.Created_On',
+                                                        'Ins.Parent_Equip_id',
+                                                        'Eqp.Eqp_ID as Parent_Eqp_ID',
+                                                        'Eqp.Eqp_name'
+                                                )
+                                                ->get()
+                                                ->unique(function ($item) {
+                                                        return $item->Inst_id . '_' . $item->Sch_Type;
+                                                })
+                                                ->map(function ($item) use ($internal_block) {
+                                                        $item->internal_block = $internal_block;
+                                                        $item->block_display = explode('-', $internal_block)[1]; // B1 hoặc B2
+                                                        return $item;
+                                                });
+                                } catch (\Illuminate\Database\QueryException $e) {
+                                        Log::warning("Could not fetch instruments from {$conn}.Schedule_Master_{$suffix}: " . $e->getMessage());
+                                        $calFailed[] = ($conn === 'cal1' ? 'CAL1 – khối B1' : 'CAL2 – khối B2') . " ({$type_names[$suffix]})";
+                                        continue;
+                                }
 
                                 $instruments = $instruments->merge($result);
                         }
@@ -179,7 +187,7 @@ class MaintenanceCategoryController extends Controller
                                 'room_ids' => $assigned_room_ids,
                                 'exe_room_name' => implode(', ', $exe_room_names),
                                 'room_code' => $inst->Inst_Installed_Location ?? '',
-                                'sch_type' => $inst->Sch_Type ?? '',
+                                'sch_type' => $inst->Sch_Type ?? $quota->Inst_sch_type ?? '',
                                 'deparment_code' => $quota->deparment_code,
                                 'quota' => $quota->exe_time,
                                 'is_HVAC' => $quota->is_HVAC,
@@ -198,7 +206,8 @@ class MaintenanceCategoryController extends Controller
                         'datas' => $datas,
                         'rooms' => $rooms,
                         'filter_block' => $filter_block,
-                        'filter_type' => $filter_type
+                        'filter_type' => $filter_type,
+                        'calFailed' => $calFailed
                 ]);
         }
 

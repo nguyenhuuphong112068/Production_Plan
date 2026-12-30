@@ -18,7 +18,8 @@ class SyncEmployeeRoster extends Command
 {
     protected $signature = 'employees:sync-roster
                             {--department= : Chỉ đồng bộ một bộ phận (VD: PXV1). Bỏ trống = tất cả}
-                            {--timeout= : Timeout cho mỗi lượt gọi API (giây). Mặc định lấy từ shiftapi.manual_sync_timeout}';
+                            {--timeout= : Timeout cho mỗi lượt gọi API (giây). Mặc định lấy từ shiftapi.manual_sync_timeout}
+                            {--force : Vẫn đồng bộ khi danh sách eO2 thiếu người bất thường (đã kiểm tra là giảm thật); phải kèm --department}';
 
     protected $description = 'Đồng bộ danh sách nhân sự từ API eO2 PMS về bảng employees / employee_assignments';
 
@@ -26,6 +27,12 @@ class SyncEmployeeRoster extends Command
     {
         $only = $this->option('department');
         $timeout = (int) ($this->option('timeout') ?: config('shiftapi.manual_sync_timeout', 180));
+
+        $force = (bool) $this->option('force');
+        if ($force && !$only) {
+            $this->error('--force phải kèm --department=<bộ phận>.');
+            return self::FAILURE;
+        }
 
         $departments = array_keys(EmployeeRosterSync::DEPARTMENTS);
         if ($only) {
@@ -46,7 +53,7 @@ class SyncEmployeeRoster extends Command
             try {
                 // Chạy lần lượt từng bộ phận, KHÔNG song song: máy chủ nguồn có
                 // rate limit, dồn nhiều request nặng cùng lúc sẽ bị trả HTTP 429.
-                $result = $sync->refresh($code, $timeout);
+                $result = $sync->refresh($code, $timeout, false, $force);
             } catch (\Throwable $e) {
                 $failed++;
                 $this->error("  {$code}: lỗi - " . $e->getMessage());

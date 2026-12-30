@@ -22,7 +22,7 @@ const FIRST_STAGE = 1;   // Cân nguyên liệu
 const WEIGH_EXCIPIENT = 2;   // Cân tá dược BP / nang rỗng
 const PRIMARY_PACK = 7;      // Đóng gói sơ cấp (ĐGSC)
 const SECONDARY_PACK = 10;   // Đóng gói thứ cấp (ĐGTC)
-const PRINT_PACK = 11;       // In Bao Bì: nhánh phụ, chỉ nối vào ĐGSC cùng lô
+const PRINT_PACK = 11;       // In Bao Bì: nhánh phụ, chỉ nối vào ĐGSC của lô (gồm lô chia)
 const SVG_ID = 'lot-links-overlay';
 const MISSING_COLOR = '#0f766e';   // cùng màu khối "Thiếu lịch công đoạn liền trước"
 
@@ -138,12 +138,15 @@ const linksOf = (apiEvents, pms) => {
     if (prev) links.push({ source: prev.ev, target: target.ev });
   });
 
-  // In Bao Bì không là predecessor của lịch nào: nối vào ĐGSC của chính lô
+  // In Bao Bì không là predecessor của lịch nào: nối vào ĐGSC của lô; lô chia
+  // thị trường dùng chung một dòng in và chung code ĐGSC nên nối tới mọi ĐGSC của nhóm
   chain
     .filter((e) => Number(e.stage_code) === PRINT_PACK)
     .forEach((source) => {
-      const pack = chain.find((e) => Number(e.stage_code) === PRIMARY_PACK && e.plan_master_id === source.plan_master_id);
-      if (pack) links.push({ source: source.ev, target: pack.ev });
+      const packCode = String(source.code).replace(/_11$/, '_7');
+      chain
+        .filter((e) => Number(e.stage_code) === PRIMARY_PACK && String(e.code) === packCode)
+        .forEach((pack) => links.push({ source: source.ev, target: pack.ev }));
     });
 
   // Cân công đoạn 2 không là predecessor của lịch nào: tá dược BP vào Bao phim,

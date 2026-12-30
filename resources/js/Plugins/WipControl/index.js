@@ -226,7 +226,7 @@ function showReport(data) {
       .map(m => `${esc(m.room)} – ${esc(m.title)}: ${m.to === m.from ? 'giữ ' + d(m.from) : d(m.from) + ' → ' + d(m.to)}${m.to < m.from ? ' (dời sớm để kịp hạn)' : ''}${m.late
         ? ` <b style="color:#c0392b">– trễ hạn BT ${esc(m.due.split('-').reverse().join('/'))}</b>` : ''}`).join('<br/>')}`);
   }
-  if (data.print_warnings?.length) warnings.push(`<b style="color:#e67e22">In Bao Bì cần xem lại (phải in trước ĐGSC 1 → 7 ngày):</b><br/>${data.print_warnings.map(esc).join('<br/>')}`);
+  if (data.print_warnings?.length) warnings.push(`<b style="color:#e67e22">In Bao Bì cần xem lại (phải in xong trước ĐGSC ít nhất 1 ngày):</b><br/>${data.print_warnings.map(esc).join('<br/>')}`);
   if (data.new_overdue?.length) warnings.push(`Campaign mới bị quá hạn biệt trữ: <b>${data.new_overdue.map(esc).join(', ')}</b>.`);
   if (delayed.length) warnings.push('Công đoạn tiêu thụ trở về sau giữ nguyên lịch. Đổi chỗ / giãn lịch chỉ dời lô trong cùng phòng; lô "Sắp lại lô" có thể đã lùi Pha chế: kiểm tra và chạy lại lịch <b>Cân NL (CNL)</b>.');
   if ((data.pulled ?? []).length) warnings.push(`${data.pulled.length} lô được kéo lên sớm (đi sang nhóm không cài Max): tồn của nhóm đó sẽ tăng.`);

@@ -1366,7 +1366,8 @@ class ScheduleRerouteService
 
     /**
      * In Bao Bì (11, 28/12/2026): công đoạn phụ phải xong trước ĐGSC nhưng ĐGSC chỉ trỏ predecessor về công đoạn trước thật
-     * (Bao phim...) → nối thêm dòng in CÙNG LÔ vào ràng buộc của ĐGSC: in trễ thì ĐGSC lùi theo, như công đoạn trước.
+     * (Bao phim...) → nối thêm dòng in vào ràng buộc của ĐGSC: in trễ thì ĐGSC lùi theo, như công đoạn trước.
+     * Lô chia thị trường chung một dòng in: nối theo code ĐGSC (nextcessor_code của dòng in), không theo plan_master_id.
      */
     private function linkPrintPackaging(): void
     {
@@ -1375,18 +1376,18 @@ class ScheduleRerouteService
         }
         $prints = [];
         foreach ($this->nodes as $id => $n) {
-            if ($n['stage'] === Stage::PRINT_PACKAGING && $n['code']) {
-                $prints[$n['pm']] = $id;
+            if ($n['stage'] === Stage::PRINT_PACKAGING && $n['code'] && $n['next_code']) {
+                $prints[(string) $n['next_code']] = $id;
             }
         }
         if (! $prints) {
             return;
         }
         foreach ($this->nodes as $id => $n) {
-            if ($n['stage'] !== Stage::PRIMARY_PACKAGING || ! isset($prints[$n['pm']])) {
+            if ($n['stage'] !== Stage::PRIMARY_PACKAGING || ! isset($prints[(string) $n['code']])) {
                 continue;
             }
-            $printId = $prints[$n['pm']];
+            $printId = $prints[(string) $n['code']];
             $this->nodes[$id]['pred_ids'][] = $printId;
             $this->successorsByCode[(string) $this->nodes[$printId]['code']][] = $id;
         }

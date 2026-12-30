@@ -404,8 +404,12 @@ class SchedualController extends Controller
     // plan_master_id => dòng đóng gói (ĐGSC / ĐGTC) kết thúc muộn nhất của lô
     protected $lotLastPackaging = [];
 
-    // Dòng In Bao Bì (11) của từng lô (plan_master_id => dòng): ĐGSC không trỏ về nó nên tra riêng. Xem loadLotStages().
+    // Dòng In Bao Bì (11) theo code ĐGSC (mỗi lô chính một dòng in, lô chia thị trường chung code ĐGSC nên cùng tra ra dòng này):
+    // ĐGSC không trỏ về nó nên tra riêng. Xem loadLotStages().
     protected $lotPrintPackaging = [];
+
+    // ĐGSC bắt đầu sớm nhất trong nhóm chia lô, chỉ nạp cho lô có In Bao Bì (code ĐGSC => dòng)
+    protected $lotFirstPrimary = [];
 
     // Lịch có ngày bắt đầu cách hôm nay quá số ngày này thì nhắc kiểm tra nhầm năm / tháng
     const FAR_SCHEDULE_DAYS = 180;
@@ -916,6 +920,7 @@ class SchedualController extends Controller
                         'violation_predecessor_end' => $v_pre_end,
                         'violation_successor_id' => $v_suc_id,
                         'violation_successor_start' => $v_suc_start,
+                        'sequence_locked' => $plan->sequence_locked ?? false,
                         'missing_predecessors' => $plan->missing_predecessors ?? null,
                         'campaign_code' => $plan->campaign_code,
                         'status' => $plan->status,
@@ -1413,7 +1418,9 @@ class SchedualController extends Controller
         });
         $events = $events->map(function ($event) use ($percentMap) {
             $plan_id = is_object($event) ? ($event->plan_id ?? null) : ($event['plan_id'] ?? null);
-            if ($plan_id && isset($percentMap[$plan_id])) {
+            $stage = is_object($event) ? ($event->stage_code ?? null) : ($event['stage_code'] ?? null);
+            // In Bao Bì (11) in trọn lô cho cả nhóm chia lô: luôn 100%
+            if ($plan_id && isset($percentMap[$plan_id]) && ! Stage::isPrintPackaging($stage)) {
                 if (is_object($event)) {
                     $event->percent_parkaging = (float) $percentMap[$plan_id];
                 } else {
@@ -1666,6 +1673,8 @@ class SchedualController extends Controller
         $this->lotStages = [];
         $this->lotLastPackaging = [];
         $this->lotPrintPackaging = [];
+        $this->lotFirstPrimary = [];
+        $primaryCodes = [];
 
         // Hạn biệt trữ sau từng công đoạn (giờ) - cùng công thức với getEvents / validateSubmit
         $q = fn($col) => "CASE WHEN ic.quarantine_time_unit = 1 THEN ic.$col * 24 ELSE ic.$col END";
@@ -1689,11 +1698,13 @@ class SchedualController extends Controller
                         ELSE 0 END as quarantine_time_limit_hour"),
                     DB::raw("{$q('quarantine_blending')} as quarantine_blending_hour"))
                 ->get()
-                ->each(function ($row) {
+                ->each(function ($row) use (&$primaryCodes) {
                     $this->lotStages[$row->code] = $row;
 
-                    if (Stage::isPrintPackaging($row->stage_code)) {
-                        $this->lotPrintPackaging[$row->plan_master_id] = $row;
+                    if ((int) $row->stage_code === Stage::PRIMARY_PACKAGING) {
+                        $primaryCodes[$row->code] = true;
+                    } elseif (Stage::isPrintPackaging($row->stage_code)) {
+                        $primaryCodes[$row->nextcessor_code] = true;
                     }
 
                     // Đóng gói (ĐGSC / ĐGTC) kết thúc muộn nhất của lô
@@ -1702,6 +1713,25 @@ class SchedualController extends Controller
                         if (! $last || $row->end > $last->end) {
                             $this->lotLastPackaging[$row->plan_master_id] = $row;
                         }
+                    }
+                });
+        }
+
+        // In Bao Bì dùng chung cho cả nhóm chia lô: dòng in / ĐGSC của lô khác trong nhóm có thể không nằm trong $planMasterIds
+        $cols = ['id', 'code', 'plan_master_id', 'stage_code', 'nextcessor_code', 'resourceId', 'start', 'end', 'actual_start', 'actual_end', 'finished'];
+        foreach (array_chunk(array_map('strval', array_keys($primaryCodes)), 1000) as $chunk) {
+            DB::table('stage_plan')->where('stage_code', Stage::PRINT_PACKAGING)->where('active', 1)
+                ->whereIn('nextcessor_code', $chunk)->get($cols)
+                ->each(fn($row) => $this->lotPrintPackaging[$row->nextcessor_code] = $row);
+        }
+        foreach (array_chunk(array_map('strval', array_keys($this->lotPrintPackaging)), 1000) as $chunk) {
+            DB::table('stage_plan')->where('stage_code', Stage::PRIMARY_PACKAGING)->where('active', 1)
+                ->whereIn('code', $chunk)->get($cols)
+                ->filter(fn($row) => $this->stageScheduled($row))
+                ->each(function ($row) {
+                    $first = $this->lotFirstPrimary[$row->code] ?? null;
+                    if (! $first || $this->stageStartOf($row) < $this->stageStartOf($first)) {
+                        $this->lotFirstPrimary[$row->code] = $row;
                     }
                 });
         }
@@ -1721,6 +1751,23 @@ class SchedualController extends Controller
     protected function stageScheduled($p): bool
     {
         return $p->finished == 1 || ! empty($p->start) || ! empty($p->actual_start);
+    }
+
+    // Đã Nhận phòng (hoặc đã xong): giờ của công đoạn đã chốt, không dời được nữa
+    protected function stageReceived($p): bool
+    {
+        return $p->finished == 1 || ! empty($p->actual_start);
+    }
+
+    /**
+     * Sai trình tự (khối đen) do sự kiện đã Nhận phòng nên Submit bỏ qua: chính công đoạn này đã nhận, hoặc CĐ SAU đã nhận
+     * trước nó (vd khu ĐGTC nhận khi ĐGSC chưa nhận). CĐ TRƯỚC đang chạy mà công đoạn này xếp quá sớm thì vẫn chặn, vì còn
+     * dời công đoạn này ra sau được.
+     */
+    protected function sequenceLocked($plan): bool
+    {
+        return $this->stageReceived($plan)
+            || (! empty($plan->violation_successor_received) && empty($plan->violation_predecessor_id));
     }
 
     protected function stageStartOf($p)
@@ -2063,8 +2110,7 @@ class SchedualController extends Controller
         /* 7️⃣.1 In Bao Bì (11) – công đoạn phụ trước ĐGSC: phải XONG trước khi ĐGSC bắt đầu. ĐGSC không trỏ predecessor về
          * dòng in nên chấm riêng ở cả hai khối: ĐGSC báo khi In BB chưa xếp / xong trễ, In BB báo khi xong sau giờ ĐGSC. */
         $printRow = (int) $plan->stage_code === Stage::PRIMARY_PACKAGING
-            ? ($plans->first(fn($p) => Stage::isPrintPackaging($p->stage_code) && $p->plan_master_id == $plan->plan_master_id)
-                ?? $this->lotPrintPackaging[$plan->plan_master_id] ?? null)
+            ? ($this->lotPrintPackaging[$plan->code] ?? null)
             : null;
 
         if ($printRow && $plan->start && ! $this->stageScheduled($printRow)) {
@@ -2086,9 +2132,8 @@ class SchedualController extends Controller
         }
 
         if (Stage::isPrintPackaging($plan->stage_code)) {
-            // Lô chia thị trường dùng chung code: lấy đúng dòng ĐGSC của chính lô này
-            $primary = $plans->first(fn($p) => (int) $p->stage_code === Stage::PRIMARY_PACKAGING && $p->plan_master_id == $plan->plan_master_id)
-                ?? ($this->lotStages[$plan->nextcessor_code] ?? null);
+            // Lô chia thị trường chung một dòng in: so với ĐGSC sớm nhất trong nhóm
+            $primary = $this->lotFirstPrimary[$plan->nextcessor_code] ?? null;
             $primaryStart = $primary ? $this->stageStartOf($primary) : null;
 
             if ($primaryStart && $plan_end && $plan_end > $primaryStart) {
@@ -2101,6 +2146,7 @@ class SchedualController extends Controller
                 $violation_colors[] = '#4d4b4bff';
                 $plan->violation_successor_id = $primary->id;
                 $plan->violation_successor_start = $primaryStart;
+                $plan->violation_successor_received = $this->stageReceived($primary);
             }
         } elseif ($plan->nextcessor_code) {
 
@@ -2126,6 +2172,7 @@ class SchedualController extends Controller
 
                     $plan->violation_successor_id = $next->id;
                     $plan->violation_successor_start = $next_start;
+                    $plan->violation_successor_received = $this->stageReceived($next);
                 }
             }
         }
@@ -2225,6 +2272,9 @@ class SchedualController extends Controller
         });
 
         $finalSubtitle = implode("\n", $subtitles);
+
+        // Lỗi đen không còn sửa được bằng cách dời lịch → Submit không chặn (khối vẫn tô đen trên Gantt)
+        $plan->sequence_locked = $this->sequenceLocked($plan);
 
         return [
             $color_event,
@@ -2400,7 +2450,7 @@ class SchedualController extends Controller
 
                 'plan_master.material_source_id',
                 'plan_master.only_parkaging',
-                'plan_master.percent_parkaging',
+                DB::raw('CASE WHEN sp.stage_code = ' . Stage::PRINT_PACKAGING . ' THEN 1 ELSE plan_master.percent_parkaging END as percent_parkaging'), // In Bao Bì in trọn lô
                 'plan_master.main_parkaging_id',
                 'plan_list.month',
                 'market.code as market',
@@ -3402,7 +3452,7 @@ class SchedualController extends Controller
                 $secondaryWarnings = $this->syncOnlineSecondary($primaryIds, $request->reason ?? 'Lập Lịch Thủ Công');
             }
 
-            // Vừa xếp ĐGSC: In Bao Bì (11) của lô được xếp theo, trước ĐGSC 1 → 7 ngày (user 28/12/2026)
+            // Vừa xếp ĐGSC: In Bao Bì (11) của lô được xếp theo, trước ĐGSC 1 → 7 ngày, hết chỗ thì sớm hơn (user 28 – 29/12/2026)
             $printWarnings = empty($primaryIds) ? [] : app(PrintPackagingScheduler::class)
                 ->follow(session('user.production_code'), $primaryIds, $primaryBefore, 'In Bao Bì xếp theo ĐGSC');
 
@@ -3581,7 +3631,7 @@ class SchedualController extends Controller
             $p_time_adj = (float) $quotaTimes['p'];
             $m_time_adj = (float) $quotaTimes['m'];
 
-            if (Stage::isByProduct($product['stage_code'])) {
+            if (Stage::isPackaging($product['stage_code'])) { // In Bao Bì (11) in trọn lô, không chia tỷ lệ
                 $pm = DB::table('plan_master')
                     ->where('id', $product['plan_master_id'])
                     ->select('only_parkaging', 'percent_parkaging')
@@ -4197,7 +4247,7 @@ class SchedualController extends Controller
                                 $reqMTime = $newMTime;
                                 $reqPTime = $pTime;
 
-                                if (Stage::isByProduct($ev->stage_code)) {
+                                if (Stage::isPackaging($ev->stage_code)) {
                                     $pm = DB::table('plan_master')->where('id', $ev->plan_master_id)->select('percent_parkaging')->first();
                                     if ($pm) {
                                         $ratio = (float) ($pm->percent_parkaging ?? 1);
@@ -4306,7 +4356,7 @@ class SchedualController extends Controller
                         if ($reqNewMTime > 0) {
                             $reqPTime = (float) $request->input('pTime', 0);
                             $task_ratio = 1;
-                            if ($original_event && Stage::isByProduct($original_event->stage_code)) {
+                            if ($original_event && Stage::isPackaging($original_event->stage_code)) {
                                 $pm = DB::table('plan_master')->where('id', $original_event->plan_master_id)->select('percent_parkaging')->first();
                                 if ($pm) {
                                     $task_ratio = (float) ($pm->percent_parkaging ?? 1);
@@ -4644,15 +4694,15 @@ class SchedualController extends Controller
      * Phạm vi xoá lan tỏa từ lịch $plan (cùng lô): chính nó + mọi công đoạn sau. Công đoạn tách nhiều lần (PC, THT -
      * WeighSplit), song song hay nối tiếp đều như nhau (user 10/12/2026): xoá lần k thì xoá cả các lần sau nó
      * (xoá PC1 → xoá PC2, xoá THT1 → xoá THT2), giữ các lần trước (xoá PC2 → giữ PC1).
-     * In Bao Bì (11) là công đoạn phụ của ĐGSC: xoá theo khi xoá ĐGSC hoặc công đoạn trước ĐGSC, giữ khi chỉ xoá ĐGTC (10).
+     * In Bao Bì (11) không nằm trong phạm vi này: dùng chung cho cả nhóm chia lô nên chỉ xoá khi mọi ĐGSC của nhóm hết lịch
+     * (PrintPackagingScheduler::clearOrphans, gọi sau khi xoá).
      */
     private function deleteCascadeScope(object $plan): \Closure
     {
         $stage = (int) $plan->stage_code;
 
         return function ($q) use ($plan, $stage) {
-            $q->where(fn($later) => $later->where('stage_code', '>', $stage)
-                    ->when($stage > Stage::PRIMARY_PACKAGING, fn($x) => $x->where('stage_code', '!=', Stage::PRINT_PACKAGING)))
+            $q->where(fn($later) => $later->where('stage_code', '>', $stage)->where('stage_code', '!=', Stage::PRINT_PACKAGING))
                 ->orWhere(function ($same) use ($plan, $stage) {
                     $same->where('stage_code', $stage);
                     if (WeighSplit::isSplitStage($stage)) {
@@ -4751,6 +4801,8 @@ class SchedualController extends Controller
                             'receive_packaging_date' => DB::raw("CASE WHEN received = 0 THEN NULL ELSE receive_packaging_date END"),
                             'receive_second_packaging_date' => DB::raw("CASE WHEN received_second_packaging = 0 THEN NULL ELSE receive_second_packaging_date END"),
                         ]);
+
+                    app(PrintPackagingScheduler::class)->clearOrphans([$plan->plan_master_id]);
                 }
             }
         } catch (\Exception  $e) {
@@ -4909,15 +4961,6 @@ class SchedualController extends Controller
                 }
             }
 
-            // In Bao Bì (11) đứng trước ĐGSC tới 7 ngày nên có thể nằm trước ngày bắt đầu xoá: xoá ĐGSC thì xoá theo
-            $ids = $ids->merge(DB::table('stage_plan')
-                ->where('stage_code', Stage::PRINT_PACKAGING)
-                ->where('active', 1)
-                ->whereNotNull('start')
-                ->whereIn('plan_master_id', DB::table('stage_plan')->whereIn('id', $ids)
-                    ->where('stage_code', Stage::PRIMARY_PACKAGING)->pluck('plan_master_id'))
-                ->pluck('id'))->unique();
-
             // Lịch đang thực thi (đã Nhận phòng) và lịch đã hoàn thành giữ nguyên — kể cả khi bị gộp theo chiến dịch
             // hay theo công đoạn sau của lô (2 bước đó không lọc finished)
             $keptMessage = $this->keptOnDelete($ids);
@@ -4946,6 +4989,12 @@ class SchedualController extends Controller
                     'comfirm_of_lead_by' => null,
                     'comfirm_of_lead_at' => null,
                 ]);
+
+            // In Bao Bì (11) đứng trước ĐGSC nên có thể nằm trước ngày bắt đầu xoá: ĐGSC hết lịch thì xoá theo
+            foreach ($ids->chunk(1000) as $chunk) {
+                app(PrintPackagingScheduler::class)->clearOrphans(DB::table('stage_plan')->whereIn('id', $chunk)
+                    ->where('stage_code', Stage::PRIMARY_PACKAGING)->pluck('plan_master_id')->all());
+            }
         } catch (\Exception  $e) {
 
             Log::error('Lỗi cập nhật sự kiện:', ['error' => $e->getMessage()]);
@@ -9081,7 +9130,7 @@ class SchedualController extends Controller
                         ->whereNotNull('prev.start');
                 })
                 ->where('sp.deparment_code', session('user.production_code'))
-                ->orderBy('order_by_line', 'asc')
+                ->orderBy('sp.order_by_line', 'asc')
                 ->get();
         }
 
@@ -9158,7 +9207,7 @@ class SchedualController extends Controller
         return null;
     }
 
-    /** @var array<int, object>|null plan_master_id => dòng In Bao Bì chưa in của phân xưởng, nạp 1 lần mỗi lượt sắp lịch */
+    /** @var array<string, object>|null code ĐGSC (chung cho cả nhóm chia lô) => dòng In Bao Bì chưa in của phân xưởng, nạp 1 lần mỗi lượt sắp lịch */
     protected ?array $pendingPrintRows = null;
 
     /**
@@ -9180,7 +9229,7 @@ class SchedualController extends Controller
             ->where('s.deparment_code', session('user.production_code'))
             ->where('s.active', 1)
             ->where('s.finished', 0)
-            ->select('s.plan_master_id', 's.end', 'pm.after_parkaging_date', 'pm.percent_parkaging')
+            ->select('s.nextcessor_code', 's.end', 'pm.after_parkaging_date')
             ->selectSub(
                 DB::table('quota as q')->join('room as r', 'r.id', '=', 'q.room_id')
                     ->whereColumn('q.intermediate_code', 'fpc.intermediate_code')
@@ -9190,9 +9239,9 @@ class SchedualController extends Controller
                     ->selectRaw('MIN(TIME_TO_SEC(q.p_time) + TIME_TO_SEC(q.m_time))'),
                 'print_seconds'
             )
-            ->get()->keyBy('plan_master_id')->all();
+            ->get()->keyBy('nextcessor_code')->all();
 
-        $row = $this->pendingPrintRows[$task->plan_master_id] ?? null;
+        $row = $this->pendingPrintRows[$task->code] ?? null;
         if (! $row) {
             return null;
         }
@@ -9206,7 +9255,7 @@ class SchedualController extends Controller
         $from = collect([Carbon::now(), $start_date, $row->after_parkaging_date ? Carbon::parse($row->after_parkaging_date) : null])
             ->filter()->max()->copy();
         // Làm tròn lên 15 phút theo lưới Gantt
-        $ts = $from->addSeconds((int) round($row->print_seconds * ((float) ($row->percent_parkaging ?? 1) ?: 1)) + PrintPackagingScheduler::LEAD_MIN)->getTimestamp();
+        $ts = $from->addSeconds((int) $row->print_seconds + PrintPackagingScheduler::LEAD_MIN)->getTimestamp();
 
         return Carbon::createFromTimestamp((int) (ceil($ts / 900) * 900), config('app.timezone'));
     }

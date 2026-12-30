@@ -39,6 +39,8 @@ return [
     // Khoá API cho file Excel lấy lô thực tế (/api/excel/*)
     'pm_excel' => [
         'key' => env('PM_EXCEL_API_KEY'),
+        // false = tạm cho /exportExcel/Schedual/list_API và /exportExcel/FP/getJsonFPCategory chạy không khoá và ghi log nơi gọi (để tìm file / hệ thống đang dùng)
+        'require_key' => (bool) env('EXPORT_API_REQUIRE_KEY', true),
     ],
 
 ];
